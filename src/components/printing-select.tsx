@@ -61,28 +61,37 @@ export function PrintingSelect({
         onChange={onCommit}
         disabled={options.length === 0}
       >
-        <ListboxButton ref={buttonRef} className="mm-selector-button">
-          <span className="mm-selector-value mm-selector-value--full">
-            {valueLabel}
-          </span>
-          {chipLabel !== undefined && (
-            <span className="mm-selector-value mm-selector-value--chip">
-              {chipLabel}
-            </span>
-          )}
-          <SelectChevron />
-        </ListboxButton>
-        <ListboxOptions modal={false} className="mm-selector-options">
-          {options.map((option) => (
-            <ListboxOption
-              key={option.id}
-              value={option.id}
-              className="mm-selector-option"
-            >
-              {option.label}
-            </ListboxOption>
-          ))}
-        </ListboxOptions>
+        {({ open }) => (
+          <>
+            <ListboxButton ref={buttonRef} className="mm-selector-button">
+              <span className="mm-selector-value mm-selector-value--full">
+                {valueLabel}
+              </span>
+              {chipLabel !== undefined && (
+                <span className="mm-selector-value mm-selector-value--chip">
+                  {chipLabel}
+                </span>
+              )}
+              <SelectChevron />
+            </ListboxButton>
+            {/* The sheet's scrim (critique RL-3, A11Y-1): a real element
+                outside the list, shown by CSS below 768 px only. A tap on
+                the dimmed page hits it, Headless UI's outside click closes
+                the list, and nothing painted under it activates. */}
+            {open && <div className="mm-selector-scrim" aria-hidden="true" />}
+            <ListboxOptions modal={false} className="mm-selector-options">
+              {options.map((option) => (
+                <ListboxOption
+                  key={option.id}
+                  value={option.id}
+                  className="mm-selector-option"
+                >
+                  {option.label}
+                </ListboxOption>
+              ))}
+            </ListboxOptions>
+          </>
+        )}
       </Listbox>
     </Field>
   );

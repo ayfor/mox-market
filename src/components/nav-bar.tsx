@@ -29,7 +29,10 @@ function SoonTab({
   return (
     <span
       className="mm-nav-link mm-nav-link--soon"
-      role={inTablist ? "tab" : undefined}
+      // Outside the tablist a generic span cannot carry aria-disabled, so
+      // the sheet's items are disabled links with no href and no tabindex
+      // (critique A11Y-4): announced as unavailable, still never focused.
+      role={inTablist ? "tab" : "link"}
       aria-disabled="true"
       aria-selected={inTablist ? "false" : undefined}
     >

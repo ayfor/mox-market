@@ -132,6 +132,12 @@
    commit). The finish Listbox gives way to one toggle per offered finish.
    The field labels hide visually; the button keeps its name (S2.5d7).
    ───────────────────────────────────────────────────────── */
+/* The printing sheet's scrim (S2.5d7): rendered only while the list is
+   open, and shown only below 768 px. */
+.mm-selector-scrim {
+  display: none;
+}
+
 @media (max-width: 767px) {
   .mm-selector-row .mm-selector {
     display: flex;
@@ -197,7 +203,15 @@
       max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
     border-width: 1px 0 0;
     border-radius: 16px 16px 0 0;
-    box-shadow: 0 0 0 100vmax var(--panel-base);
+  }
+  /* The scrim is an element, not a box-shadow, so a tap on the dimmed page
+     lands on it and only closes the sheet (critique RL-3, A11Y-1). It comes
+     before the sheet in the DOM, so the sheet paints over it. */
+  .mm-selector-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: var(--panel-base);
   }
   .mm-selector--printing .mm-selector-option {
     display: flex;

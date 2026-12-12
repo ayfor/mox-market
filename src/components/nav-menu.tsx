@@ -8,7 +8,12 @@
 // backdrop, and focus goes back to the menu button when it closes. No tab
 // bar and no account entry: the product has neither.
 import { NAV_LABELS } from "@/lib/copy/entry-points";
-import { Dialog, DialogBackdrop, DialogPanel } from "@headlessui/react";
+import {
+  CloseButton,
+  Dialog,
+  DialogBackdrop,
+  DialogPanel,
+} from "@headlessui/react";
 import { useRef, useState, type ReactNode } from "react";
 
 export function NavMenu({ children }: { children: ReactNode }) {
@@ -47,7 +52,29 @@ export function NavMenu({ children }: { children: ReactNode }) {
         aria-label={NAV_LABELS.menu}
       >
         <DialogBackdrop className="mm-nav-sheet-backdrop" />
-        <DialogPanel className="mm-nav-sheet">{children}</DialogPanel>
+        <DialogPanel className="mm-nav-sheet">
+          {/* The expanded Menu button collapses the sheet from inside it
+              (critique A11Y-5): a touch screen reader has no Escape key and
+              the backdrop is outside the accessibility tree. It reuses
+              NAV_LABELS.menu, so no copy is added. */}
+          <CloseButton
+            className="mm-nav-sheet-close"
+            aria-label={NAV_LABELS.menu}
+            aria-expanded={true}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </CloseButton>
+          {children}
+        </DialogPanel>
       </Dialog>
     </>
   );

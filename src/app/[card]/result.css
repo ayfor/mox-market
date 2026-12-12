@@ -407,7 +407,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .mm-skeleton-block,
-  .mm-skeleton-tile {
+  .mm-skeleton-tile,
+  .mm-skeleton-chips {
     animation: none;
   }
 }
@@ -477,8 +478,11 @@
     min-height: 0;
     text-align: center;
   }
+  /* A long one-word name wraps rather than spilling past both edges of
+     the centred heading (critique RL-4). */
   .mm-card-name {
     line-height: 32px;
+    overflow-wrap: anywhere;
   }
   .mm-card-set {
     line-height: 20px;
@@ -486,6 +490,22 @@
   .mm-card-heading > .mm-category-chips,
   .mm-card-heading > .mm-skeleton-chips {
     margin-top: 4px;
+  }
+  /* The centred heading would shrink the chip row to its chips, and the
+     bubble's max-width: 100% with it, to one word a line for a lone chip
+     (critique RL-2). Full width; justify-content centres the chips. */
+  .mm-card-heading > .mm-category-chips {
+    align-self: stretch;
+  }
+
+  /* Focus scrolling keeps every focusable above the dock clear of it
+     (WCAG 2.4.11, critique A11Y-2): the dock's 77 px plus its bottom inset,
+     and 8 px. A margin on the targets, since S2.2's footer contract keeps
+     html and body rules out of this file. */
+  .mm-result[data-status="ok"]
+    .mm-result-grid
+    :is(a, button, input, [tabindex]) {
+    scroll-margin-bottom: calc(85px + max(12px, env(safe-area-inset-bottom)));
   }
 
   /* The printing chip and the finish toggles on one centred row. */
@@ -618,5 +638,10 @@
 @media (max-width: 767px) and (max-height: 500px) {
   .mm-skeleton[data-dock] .mm-skeleton-dock {
     position: static;
+  }
+  .mm-result[data-status="ok"]
+    .mm-result-grid
+    :is(a, button, input, [tabindex]) {
+    scroll-margin-bottom: 0;
   }
 }

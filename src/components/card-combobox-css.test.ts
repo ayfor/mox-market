@@ -80,7 +80,8 @@ describe("set-select.css (T6)", () => {
 describe("the landing form on narrow screens (UI-1; S2.5 AC-1, AC-16)", () => {
   const CSS = read("src/app/landing.css");
   // S2.5: the 768 and 480 px rules gave way to the one mobile breakpoint.
-  const MOBILE = ["@media (max-width: 767px)"];
+  // The landing stacks through 768 px (S2.5 critique RL-1).
+  const MOBILE = ["@media (max-width: 768px)"];
 
   test("below 768 px the row wraps and the card and Set each take a full line", () => {
     expect(declared(CSS, ".landing-form", MOBILE)["flex-wrap"]).toBe("wrap");

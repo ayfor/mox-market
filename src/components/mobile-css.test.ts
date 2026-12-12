@@ -17,6 +17,9 @@ const ROOT = path.resolve(__dirname, "..", "..");
 const read = (rel: string) => readFileSync(path.join(ROOT, rel), "utf8");
 
 const MOBILE = "@media (max-width: 767px)";
+// The landing's stacked layout covers 768 px too (critique RL-1): its scaled
+// desktop grid is clipped there, so the form is unreachable.
+const LANDING_STACK = "@media (max-width: 768px)";
 const SHORT_LANDSCAPE = "@media (max-width: 767px) and (max-height: 500px)";
 const WRAP_960 = "@media (max-width: 960px)";
 
@@ -58,11 +61,14 @@ function declared(
 const mobile = (css: string, selector: string) =>
   declared(css, selector, [MOBILE]);
 const desktop = (css: string, selector: string) => declared(css, selector);
+const landing = (selector: string) =>
+  declared(CSS.landing, selector, [LANDING_STACK]);
 
 describe("one breakpoint (T1, AC-1)", () => {
   test("every width query in the eleven stylesheets is (max-width: 767px), but the 960 px wrap and the short-landscape dock", () => {
     const allowed: Record<string, string[]> = {
       [FILES.entry]: [WRAP_960],
+      [FILES.landing]: [LANDING_STACK],
       [FILES.result]: [SHORT_LANDSCAPE],
       [FILES.dock]: [SHORT_LANDSCAPE],
     };
@@ -78,12 +84,41 @@ describe("one breakpoint (T1, AC-1)", () => {
     }
   });
 
-  test("no stylesheet keeps a 760, 768 or 480 px at-rule", () => {
+  test("no stylesheet keeps a 760, 768 or 480 px at-rule, but the landing's stack (RL-1)", () => {
     for (const [key, file] of Object.entries(FILES)) {
       for (const at of extractAtRules(CSS[key as keyof typeof FILES])) {
+        if (key === "landing" && at.replace(/\s+/g, " ") === LANDING_STACK)
+          continue;
         expect(at, file).not.toMatch(/\b(760|768|480)px\b/);
       }
     }
+  });
+
+  test("the landing stacks at 768 px too, so its form is reachable there (critique RL-1)", () => {
+    const queries = extractAtRules(CSS.landing).map((a) =>
+      a.replace(/\s+/g, " "),
+    );
+    expect(queries).toContain(LANDING_STACK);
+    expect(queries).not.toContain(MOBILE);
+  });
+
+  test("every animated skeleton part stops under prefers-reduced-motion (critique A11Y-3)", () => {
+    const reduced = extractRules(CSS.result)
+      .filter((r) =>
+        r.atRules.includes("@media (prefers-reduced-motion: reduce)"),
+      )
+      .flatMap((r) => r.selector.split(",").map((s) => s.trim()));
+    const animated = extractRules(CSS.result)
+      .filter((r) =>
+        r.declarations.some(
+          (d) =>
+            d.property === "animation" && /mm-skeleton-pulse/.test(d.value),
+        ),
+      )
+      .flatMap((r) => r.selector.split(",").map((s) => s.trim()));
+    expect(animated.length).toBeGreaterThan(0);
+    for (const selector of animated)
+      expect(reduced, selector).toContain(selector);
   });
 
   test("the skeleton's prefers-reduced-motion rule is untouched", () => {
@@ -93,9 +128,11 @@ describe("one breakpoint (T1, AC-1)", () => {
     expect(reduced.animation).toBe("none");
   });
 
-  test("each of the eight story files has a MOBILE block", () => {
+  test("each story file has a MOBILE block (the landing its 768 px stack)", () => {
+    expect(
+      extractAtRules(CSS.landing).map((a) => a.replace(/\s+/g, " ")),
+    ).toContain(LANDING_STACK);
     for (const key of [
-      "landing",
       "result",
       "evaluate",
       "nav",
@@ -103,6 +140,8 @@ describe("one breakpoint (T1, AC-1)", () => {
       "selection",
       "chips",
       "dock",
+      "set",
+      "combobox",
     ] as const) {
       expect(
         extractAtRules(CSS[key]).map((a) => a.replace(/\s+/g, " ")),
@@ -115,9 +154,7 @@ describe("one breakpoint (T1, AC-1)", () => {
 describe("touch and input sizing (T4, AC-3)", () => {
   test("text inputs compute to 16 px below 768 px", () => {
     expect(mobile(CSS.entry, ".mm-input")["font-size"]).toBe("16px");
-    expect(mobile(CSS.landing, ".landing-form-input")["font-size"]).toBe(
-      "16px",
-    );
+    expect(landing(".landing-form-input")["font-size"]).toBe("16px");
     expect(mobile(CSS.dock, ".mm-price-dock-input").font).toMatch(/\b16px\//);
   });
 
@@ -161,11 +198,11 @@ describe("touch and input sizing (T4, AC-3)", () => {
 
 describe("Landing A (T5, AC-4)", () => {
   test("one column; panels drop the aspect ratio and the fixed height; no scale", () => {
-    expect(mobile(CSS.landing, ".landing-grid")["grid-template-columns"]).toBe(
+    expect(landing(".landing-grid")["grid-template-columns"]).toBe(
       "minmax(0, 1fr)",
     );
-    expect(mobile(CSS.landing, ".landing-grid").transform).toBe("none");
-    const panel = mobile(CSS.landing, ".landing-panel");
+    expect(landing(".landing-grid").transform).toBe("none");
+    const panel = landing(".landing-panel");
     expect(panel["aspect-ratio"]).toBe("auto");
     expect(panel.height).toBe("auto");
   });
@@ -180,7 +217,7 @@ describe("Landing A (T5, AC-4)", () => {
     ".landing-deco-diamond-text",
     ".landing-divider-top",
   ])("%s is hidden", (selector) => {
-    expect(mobile(CSS.landing, selector).display).toBe("none");
+    expect(landing(selector).display).toBe("none");
   });
 
   test.each([
@@ -194,14 +231,12 @@ describe("Landing A (T5, AC-4)", () => {
     ".landing-form-set-label",
     ".landing-form-messages",
   ])("%s is static (in flow)", (selector) => {
-    expect(mobile(CSS.landing, selector).position).toBe("static");
+    expect(landing(selector).position).toBe("static");
   });
 
   test("the breaks hide, so the designed lines reflow with spaces", () => {
-    expect(mobile(CSS.landing, ".landing-prompt br").display).toBe("none");
-    expect(mobile(CSS.landing, ".landing-ruby-question br").display).toBe(
-      "none",
-    );
+    expect(landing(".landing-prompt br").display).toBe("none");
+    expect(landing(".landing-ruby-question br").display).toBe("none");
   });
 });
 
@@ -410,9 +445,76 @@ describe("Set picker on phones (T17, AC-16)", () => {
   });
 
   test("below 768 px the landing Set picker takes a full row with its label in flow", () => {
-    expect(mobile(CSS.landing, ".landing-form-set").flex).toBe("1 1 100%");
-    expect(mobile(CSS.landing, ".landing-form-set-label").position).toBe(
-      "static",
+    expect(landing(".landing-form-set").flex).toBe("1 1 100%");
+    expect(landing(".landing-form-set-label").position).toBe("static");
+  });
+});
+
+// The PR #29 adversarial review (plan, Critique): each finding's CSS half.
+describe("critique fixes (PR #29 review)", () => {
+  test("RL-2: the heading's chip row spans the heading, so a lone chip's bubble is not one word wide", () => {
+    expect(
+      mobile(CSS.result, ".mm-card-heading > .mm-category-chips")["align-self"],
+    ).toBe("stretch");
+  });
+
+  test("RL-3, A11Y-1: the printing sheet's scrim is a real element that takes taps, not a box-shadow", () => {
+    expect(
+      mobile(CSS.selection, ".mm-selector--printing .mm-selector-options")[
+        "box-shadow"
+      ],
+    ).toBeUndefined();
+    expect(desktop(CSS.selection, ".mm-selector-scrim").display).toBe("none");
+    const scrim = mobile(CSS.selection, ".mm-selector-scrim");
+    expect(scrim).toMatchObject({
+      display: "block",
+      position: "fixed",
+      inset: "0",
+      background: "var(--panel-base)",
+    });
+    expect(scrim["pointer-events"]).toBeUndefined();
+  });
+
+  test("RL-4: a long one-word card name wraps instead of spilling past both edges", () => {
+    expect(mobile(CSS.result, ".mm-card-name")["overflow-wrap"]).toBe(
+      "anywhere",
     );
+  });
+
+  test("RL-5: the chip's pill keeps 12 px of inner padding inside its 8 px inset outline", () => {
+    const chip = mobile(CSS.chips, ".mm-category-chip");
+    expect(chip["outline-offset"]).toBe("-9px");
+    expect(chip["padding-inline"]).toBe("20px");
+    expect(mobile(CSS.chips, ".mm-category-chips")["column-gap"]).toBe("0");
+  });
+
+  test("A11Y-2: focus scrolling keeps the panel's focusables clear of the dock, but not in short landscape", () => {
+    const target =
+      '.mm-result[data-status="ok"] .mm-result-grid :is(a, button, input, [tabindex])';
+    const margin = (atRules: string[]) =>
+      extractRules(CSS.result)
+        .filter(
+          (r) =>
+            r.atRules.join("|") === atRules.join("|") &&
+            r.selector.replace(/\s+/g, " ").trim() === target,
+        )
+        .flatMap((r) => r.declarations)
+        .find((d) => d.property === "scroll-margin-bottom")?.value;
+    expect(margin([MOBILE])).toBe(
+      "calc(85px + max(12px, env(safe-area-inset-bottom)))",
+    );
+    expect(margin([SHORT_LANDSCAPE])).toBe("0");
+  });
+
+  test("S25-SPEC-1: suggestion rows and Set options are 44 px targets below 768 px", () => {
+    for (const [css, selector] of [
+      [CSS.combobox, ".mm-combobox-option"],
+      [CSS.set, ".mm-set-options .mm-selector-option"],
+    ] as const) {
+      const rule = mobile(css, selector);
+      expect(rule["min-height"], selector).toBe("44px");
+      expect(rule.display, selector).toBe("flex");
+      expect(rule["align-items"], selector).toBe("center");
+    }
   });
 });

@@ -219,6 +219,30 @@ describe("the printing chip (S2.5 T9, AC-8)", () => {
     expect(onCommit).not.toHaveBeenCalled();
   });
 
+  // Critique RL-3 / A11Y-1: the dimmed area is a real element, so a tap on
+  // it lands on the scrim (which closes the list) rather than on the link
+  // or button painted under it.
+  test("while open, a scrim element outside the list sits under it, and a tap on it closes the list with 0 commits", async () => {
+    const onCommit = renderChip();
+    expect(document.querySelector(".mm-selector-scrim")).toBeNull();
+    const list = await open();
+    const scrim = document.querySelector<HTMLElement>(".mm-selector-scrim");
+    expect(scrim).not.toBeNull();
+    expect(scrim).toHaveAttribute("aria-hidden", "true");
+    expect(list.contains(scrim)).toBe(false);
+    expect(button().contains(scrim)).toBe(false);
+    await act(async () => {
+      fireEvent.pointerDown(scrim!);
+      fireEvent.mouseDown(scrim!);
+      fireEvent.pointerUp(scrim!);
+      fireEvent.mouseUp(scrim!);
+      fireEvent.click(scrim!);
+    });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(document.querySelector(".mm-selector-scrim")).toBeNull();
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
   test("the selected option is marked aria-selected", async () => {
     renderChip();
     const list = await open();

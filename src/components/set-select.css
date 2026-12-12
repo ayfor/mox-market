@@ -23,3 +23,13 @@
   top: auto;
   bottom: calc(100% + 4px);
 }
+
+/* MOBILE (S2.5 AC-3 and AC-16, critique S25-SPEC-1): each Set option is a
+   44 px target below 768 px. */
+@media (max-width: 767px) {
+  .mm-set-options .mm-selector-option {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}

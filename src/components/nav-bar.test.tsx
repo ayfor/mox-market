@@ -119,8 +119,11 @@ describe("the nav tabs (T19, AC-14)", () => {
 // are; these find the mobile pieces by their own names.
 describe("the mobile top bar and menu (S2.5 T8, AC-7)", () => {
   // hidden: the open Dialog marks the rest of the page inert for assistive tech.
+  // The bar's button, not the open sheet's own Menu button (critique A11Y-5).
   const menuButton = () =>
-    screen.getByRole("button", { name: NAV_LABELS.menu, hidden: true });
+    screen
+      .getAllByRole("button", { name: NAV_LABELS.menu, hidden: true })
+      .find((b) => b.classList.contains("mm-nav-menu-btn"))!;
 
   test("the brand link keeps its name; the CTA keeps its name and holds the short text", () => {
     render(<NavBar />);
@@ -173,6 +176,9 @@ describe("the mobile top bar and menu (S2.5 T8, AC-7)", () => {
       ) as HTMLElement | undefined;
       expect(item, label).toBeDefined();
       expect(item!.tagName).toBe("SPAN");
+      // A role that supports aria-disabled, so the state is announced
+      // (critique A11Y-4); still no href and no tabindex.
+      expect(item).toHaveAttribute("role", "link");
       expect(item).toHaveAttribute("aria-disabled", "true");
       expect(item).not.toHaveAttribute("href");
       expect(item).not.toHaveAttribute("tabindex");
@@ -219,6 +225,25 @@ describe("the mobile top bar and menu (S2.5 T8, AC-7)", () => {
       fireEvent.click(outside);
     });
     expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(menuButton());
+  });
+
+  // Critique A11Y-5: a touch screen-reader user has no Escape key and the
+  // backdrop is outside the accessibility tree, so the sheet carries its own
+  // expanded Menu button that collapses it (no new copy: NAV_LABELS.menu).
+  test("inside the sheet an expanded Menu button closes it and returns focus to the bar's menu button", async () => {
+    render(<NavBar />);
+    menuButton().focus();
+    fireEvent.click(menuButton());
+    const sheet = screen.getByRole("dialog");
+    const close = within(sheet).getByRole("button", { name: NAV_LABELS.menu });
+    expect(close).toHaveAttribute("aria-expanded", "true");
+    expect(close).not.toBe(menuButton());
+    await act(async () => {
+      fireEvent.click(close);
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(menuButton()).toHaveAttribute("aria-expanded", "false");
     expect(document.activeElement).toBe(menuButton());
   });
 

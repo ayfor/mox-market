@@ -434,12 +434,15 @@
 
 /* Viewport-width responsiveness at 768 px and up is the transform: scale()
    on .landing-grid above; internal content stays in design coordinates.
-   Below 768 px the MOBILE block at the end of this file lays the page out
-   as Landing A (S2.5). */
+   At 768 px and below the MOBILE block at the end of this file lays the
+   page out as Landing A (S2.5; 768 included, critique RL-1). */
 
 /* ─────────────────────────────────────────────────────────
    MOBILE (S2.5, AC-4, AC-16; Figma 260:6, Landing A "stacked editorial").
-   One breakpoint, (max-width: 767px) (S2.5d2). The grid becomes one column
+   (max-width: 768px), one px past the app's (max-width: 767px) (S2.5d2):
+   at exactly 768 px the scaled desktop grid sits right of the viewport and
+   clips the form (critique RL-1), and main stacked there too. The grid
+   becomes one column
    in DOM order: the wordmark panel, the ruby band, the prompt and the form,
    then the site footer. Panels drop the 660 × 804 aspect and the absolute
    layout and size to their content; decorations hide; the scale is off.
@@ -447,7 +450,7 @@
    field and the price row (S2.5d5), and the budget fits the Evaluate button
    inside a 390 × 664 viewport (S2.5d4).
    ───────────────────────────────────────────────────────── */
-@media (max-width: 767px) {
+@media (max-width: 768px) {
   .landing-page {
     display: block;
     height: auto;

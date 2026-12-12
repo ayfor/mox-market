@@ -294,10 +294,11 @@ describe("the selector row's geometry (T15, AC-12)", () => {
     expect(base(".mm-skeleton-selector").width).toBe("100%");
   });
 
-  // S2.5 (AC-8, AC-9, AC-13): below 768 px the row is one 44 px line (the
-  // printing chip and the finish toggles), which the controls and the
-  // skeleton's slots fill alike, so the S2.3 invariant holds there at 44 px.
-  test("no rule anywhere changes those heights: every breakpoint keeps the row's height and two tracks", () => {
+  // S2.5 (AC-8, AC-9, AC-13): below 768 px the row is one 44 px flex line
+  // (the printing chip and the finish toggles), not a two-track grid, so the
+  // S2.3 invariant is split: desktop keeps two tracks and the 100% fills;
+  // mobile is asserted on its own (critique S25-SPEC-4).
+  test("no rule changes the controls' heights, and every grid row keeps two tracks", () => {
     const MOBILE = "@media (max-width: 767px)";
     const desktopRowHeight = base(".mm-selector-row").height;
     for (const [css, name] of [
@@ -331,22 +332,32 @@ describe("the selector row's geometry (T15, AC-12)", () => {
         }
       }
     }
-    // The narrow breakpoint does restyle the row, so the loop above saw it.
+  });
+
+  test("below 768 px the row is a 44 px flex line and each control and skeleton slot in it is 44 px", () => {
+    const MOBILE = "@media (max-width: 767px)";
+    const mobileDecls = (css: string, selector: string) =>
+      Object.fromEntries(
+        rulesFor(css, selector)
+          .filter((r) => r.atRules.includes(MOBILE))
+          .flatMap((r) => r.declarations)
+          .map((d) => [d.property, d.value]),
+      );
+    const row = mobileDecls(RESULT_CSS, ".mm-selector-row");
+    expect(row.display).toBe("flex");
+    expect(row.height).toBe("44px");
+    expect(row["grid-template-columns"]).toBeUndefined();
     expect(
-      rulesFor(RESULT_CSS, ".mm-selector-row").some(
-        (r) => r.atRules.length > 0,
-      ),
-    ).toBe(true);
-    // Below 768 px each control in the row is the row's 44 px.
-    const mobileControl = rulesFor(
-      SELECTOR_CSS,
-      ".mm-selector-row .mm-selector",
-    )
-      .filter((r) => r.atRules.includes(MOBILE))
-      .flatMap((r) => r.declarations);
-    expect(mobileControl).toEqual(
-      expect.arrayContaining([{ property: "height", value: "44px" }]),
-    );
+      mobileDecls(SELECTOR_CSS, ".mm-selector-row .mm-selector").height,
+    ).toBe("44px");
+    // The skeleton's slots keep the base 100% of the 44 px row.
+    expect(base(".mm-skeleton-selector").height).toBe("100%");
+    expect(
+      mobileDecls(
+        RESULT_CSS,
+        ".mm-selector-row > .mm-skeleton-selector:first-child",
+      ).height,
+    ).toBeUndefined();
   });
 
   test("a control's label row, gap and 40 px button fill the row's height exactly", () => {

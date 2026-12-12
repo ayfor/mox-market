@@ -74,14 +74,20 @@
    above and below, the pill's edge drawn 8 px inside as an inset outline,
    and a matching negative margin, so the row's layout is unchanged. */
 @media (max-width: 767px) {
+  /* The 8 px between pills comes from the chips' own inline padding
+     (critique RL-5), so the hit areas meet without overlapping. */
   .mm-category-chips {
     justify-content: center;
+    column-gap: 0;
   }
   .mm-category-chip {
     position: static;
     height: 44px;
     margin-block: -8px;
     padding-block: 8px;
+    /* The inset outline draws the pill 8 px inside each side, so 20 px keeps
+       the desktop pill's 12 px between text and edge (critique RL-5). */
+    padding-inline: 20px;
     border-width: 0;
     outline: 1px solid var(--glass-stroke-strong);
     outline-offset: -9px;
