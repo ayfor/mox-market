@@ -138,7 +138,7 @@ If `initdb` and `pg_ctl` are not on your `PATH`, use their full paths (EDB insta
 
 ## Database and migrations
 
-Prisma Migrate is the only schema tool (ruling C1.01 = A). Migrations live in `prisma/migrations/` and are numbered `0000_baseline` (S1.1), `0001_price_history` (S0.1), `0002_recommendation_log` (S5.1). Apply them locally with:
+Prisma Migrate is the only schema tool (ruling C1.01 = A). Migrations live in `prisma/migrations/` and are numbered `0000_baseline` (S1.1), `0001_price_history` (S0.1), `0002_recommendation_log` (S5.1): three migrations. `0002` creates F5's `recommendation_log` table, which the result page's `logRecommendation` Server Action writes. Apply them locally with:
 
 ```bash
 npx prisma migrate deploy
@@ -178,6 +178,29 @@ Step (a) compares against the baseline-era schema because `prisma/schema.prisma`
 **If step (c) fails:** stop. Because `0001` is one transaction, none of its objects is left behind; Prisma marks the migration failed, and a second deploy refuses with P3009. With the same inline prefix, run `migrate status` to confirm, then `migrate resolve --rolled-back 0001_price_history`, find the cause with Bitey, and only then re-run step (c). Prisma may print "current transaction is aborted" instead of the first error. Never use `migrate resolve --applied 0001_price_history` unless all three tables, their enums, the CHECK, both autovacuum settings and row level security are present.
 
 **(e) Runtime read path, before production deploys resume.** Steps (a) to (d) go through the Prisma CLI, which encrypts but does not verify the server certificate. The app's runtime client (`src/lib/prisma-pool.ts`) always verifies a remote host's certificate and host name, and Supabase signs its certificates with its own root CA, which Node does not trust by default. So: download that root certificate from the Supabase dashboard (Database settings, SSL configuration), set its PEM text as `POSTGRES_SSL_ROOT_CERT` in Vercel for Production and Preview, redeploy a preview, and open `/Esper%20Sentinel?price=74.99` there. Expect "No price history yet for this printing." (the tables stay empty until Josh's path C ingest, `docs/runbooks/mtgjson-ingest.md`), not "Price history temporarily unavailable", and no `history_read_failed` or `freshness_read_failed` line in the function logs. A failure line ends with its codes: `TlsConnectionError` means the certificate is missing or wrong, `TableDoesNotExist 42P01` means step (c) has not reached that database.
+
+### Production: `0002_recommendation_log` (Josh only, before the S5.1 merge)
+
+`0002` is additive: it creates F5's `recommendation_log` table and its two indexes, turns on row level security for it, and touches no other table, so `0002` needs no `pg_dump`. It runs in one transaction, so it applies completely or not at all. Production is live and every merge to `main` deploys, so `0002` is applied before the S5.1 PR merges: Josh runs the steps below from a checkout of the S5.1 PR head (`git switch --detach <the S5.1 PR head commit>`), then ticks the PR's checkbox, and only then does Bitey merge. Until then the PR stays unmerged; if code that writes the log ever reached production first, each write would fail soft (`write_failed`, `42P01`) and the result page would be unchanged. Run from Josh's laptop; the URL is typed at a hidden prompt, and `ALLOW_PROD_MIGRATE=1` is set inline on each command:
+
+```bash
+read -rs 'PROD_DB_URL?Production session-pooler URL (host *.pooler.supabase.com, port 5432): '; echo
+# (c0) Pre-check: this checkout holds exactly the three migrations, and production has only 0002 pending.
+test "$(ls -1 prisma/migrations | grep -E '^[0-9]{4}_' | tr '\n' ' ')" = "0000_baseline 0001_price_history 0002_recommendation_log " && echo "migrations: OK" || echo "STOP: this checkout has other migrations"
+POSTGRES_URL_NON_POOLING="$PROD_DB_URL" ALLOW_PROD_MIGRATE=1 npx prisma migrate status
+# expect "migrations: OK", and status naming 0002_recommendation_log as the only migration not yet applied. Anything else: stop, apply nothing, ask Bitey.
+# (c) Apply 0002_recommendation_log (additive, one transaction).
+POSTGRES_URL_NON_POOLING="$PROD_DB_URL" ALLOW_PROD_MIGRATE=1 npx prisma migrate deploy
+# (d) Confirm: all three migrations applied, and production matches the schema.
+POSTGRES_URL_NON_POOLING="$PROD_DB_URL" ALLOW_PROD_MIGRATE=1 npx prisma migrate status
+POSTGRES_URL_NON_POOLING="$PROD_DB_URL" ALLOW_PROD_MIGRATE=1 npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma
+# expect "No difference detected."
+unset PROD_DB_URL
+```
+
+**After step (d)**, in the Supabase dashboard: the Security Advisor lists no `rls_disabled_in_public` finding for `recommendation_log`.
+
+**If step (c) fails:** stop. Because `0002` is one transaction, nothing is left behind; Prisma marks it failed and a second deploy refuses with P3009. With the same inline prefix, run `migrate status` to confirm, then `migrate resolve --rolled-back 0002_recommendation_log`, find the cause with Bitey, and only then re-run step (c).
 
 ## MTGJson price history
 

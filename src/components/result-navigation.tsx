@@ -12,6 +12,13 @@
 // the error panel's Retry focuses itself (S2.3 ADV-2), so a switch never
 // leaves focus on <body> and a stale request never moves focus on a later
 // Back or Forward. Any other navigation or a refresh clears it.
+//
+// S5.1 (F5 W2, S5.1d10): a switch also parks one log for the page it pushed.
+// The selectors' change handler parks it right after navigating; the next
+// panel's RecommendationLogger takes it only on that page and then invokes
+// the Server Action. The action is never dispatched while the switch's own
+// navigation is pending: Next's router holds a navigation's commit behind a
+// Server Action queued after it (S5.1 Deviation 9).
 import { useRouter } from "next/navigation";
 import {
   createContext,
@@ -59,6 +66,16 @@ export interface ResultNavigation {
   refresh(): void;
   /** The pending focus request, cleared as it is returned; null when none. */
   takeFocus(): FocusRequest | null;
+  /**
+   * Parks one recommendation log for the page `href` names (pathname plus
+   * search), replacing any parked one (S5.1d10).
+   */
+  logSwitch(href: string): void;
+  /**
+   * True once when a log is parked for `href`, which it then clears; false
+   * otherwise, leaving a log parked for another page in place.
+   */
+  takeSwitchLog(href: string): boolean;
 }
 
 const ResultNavigationContext = createContext<ResultNavigation | null>(null);
@@ -68,10 +85,19 @@ function useOwnNavigation(): ResultNavigation {
   const [isPending, startTransition] = useTransition();
   const [switches, setSwitches] = useState(0);
   const focusRequest = useRef<FocusRequest | null>(null);
+  const parkedLog = useRef<string | null>(null);
   const takeFocus = useCallback(() => {
     const request = focusRequest.current;
     focusRequest.current = null;
     return request;
+  }, []);
+  const logSwitch = useCallback((href: string) => {
+    parkedLog.current = href;
+  }, []);
+  const takeSwitchLog = useCallback((href: string) => {
+    if (parkedLog.current !== href) return false;
+    parkedLog.current = null;
+    return true;
   }, []);
   return useMemo(
     () => ({
@@ -83,6 +109,9 @@ function useOwnNavigation(): ResultNavigation {
         focusRequest.current =
           options?.focus === undefined ? null : { target: options.focus, href };
         if (options?.focus !== undefined) setSwitches((n) => n + 1);
+        // A navigation that is not a switch (a form submit) drops a parked
+        // switch log: that submit's own marker logs its page.
+        else parkedLog.current = null;
         // A selector switch re-evaluates the card in place, so it keeps the
         // scroll position instead of jumping to the top (S2.3 Deviation 3).
         startTransition(() =>
@@ -96,8 +125,10 @@ function useOwnNavigation(): ResultNavigation {
         startTransition(() => router.refresh());
       },
       takeFocus,
+      logSwitch,
+      takeSwitchLog,
     }),
-    [isPending, switches, router, takeFocus],
+    [isPending, switches, router, takeFocus, logSwitch, takeSwitchLog],
   );
 }
 

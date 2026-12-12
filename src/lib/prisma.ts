@@ -1,6 +1,7 @@
 import { PrismaClient } from "@/generated/prisma/client";
 import {
   HISTORY_POOL_LIMITS,
+  LOG_POOL_LIMITS,
   type PoolLimits,
   rootCertFrom,
   runtimePoolConfig,
@@ -24,6 +25,7 @@ const caCert = rootCertFrom(process.env.POSTGRES_SSL_ROOT_CERT);
 const globalForPrisma = globalThis as unknown as {
   prisma: InstanceType<typeof PrismaClient> | undefined;
   historyPrisma: InstanceType<typeof PrismaClient> | undefined;
+  logPrisma: InstanceType<typeof PrismaClient> | undefined;
 };
 
 function createClient(url: string, limits?: PoolLimits) {
@@ -42,7 +44,17 @@ export const historyPrisma =
   globalForPrisma.historyPrisma ??
   createClient(connectionString, HISTORY_POOL_LIMITS);
 
+/**
+ * The recommendation log's own client (S5.1d4): a third bounded pool with
+ * the same TLS posture, so a log write never shares the history reader's
+ * pool or marks it warm (#26's cold budget, S0.1d15). Only the log writer
+ * uses it, through a lazy import. No connection opens until the first write.
+ */
+export const logPrisma =
+  globalForPrisma.logPrisma ?? createClient(connectionString, LOG_POOL_LIMITS);
+
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;
   globalForPrisma.historyPrisma = historyPrisma;
+  globalForPrisma.logPrisma = logPrisma;
 }

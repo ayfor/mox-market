@@ -105,3 +105,33 @@ model PriceSyncRun {
   @@index([status, finishedAt])
   @@map("price_sync_runs")
 }
+
+// F5 Recommendation Log (S5.1, 0002_recommendation_log). One row per user
+// submit or printing/finish switch, written by the logRecommendation Server
+// Action only. String columns hold the engine's union values (no enum type)
+// and there is no foreign key (F5 model notes). The migration hand-adds
+// BEGIN/COMMIT and row level security, as 0001 does (S0.1d24, S0.1d25).
+
+model RecommendationLog {
+  id               String    @id @default(cuid(2))
+  createdAt        DateTime  @default(now()) @map("created_at")
+  cardId           String    @map("card_id")
+  setCode          String    @map("set_code")
+  finish           String
+  appliedFinish    String?   @map("applied_finish")
+  askingPriceCents Int       @map("asking_price_cents")
+  marketPriceCents Int?      @map("market_price_cents")
+  kind             String
+  confidence       String
+  paramsVersion    String    @map("params_version")
+  category         Json?
+  rawKind          String    @map("raw_kind")
+  adjustedKind     String?   @map("adjusted_kind")
+  disagreed        Boolean   @default(false)
+  disagreedAt      DateTime? @map("disagreed_at")
+  disagreeReason   String?   @map("disagree_reason") @db.VarChar(200)
+
+  @@index([createdAt])
+  @@index([kind, paramsVersion])
+  @@map("recommendation_log")
+}
