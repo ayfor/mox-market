@@ -10,16 +10,13 @@ import { describe, expect, test } from "vitest";
 import {
   extractRules,
   FOOTER_SELECTOR,
+  LITERAL_COLOUR,
   selectorsOf,
 } from "../../../tests/helpers/site-footer-css";
 
 const ROOT = path.resolve(__dirname, "..", "..", "..");
 const read = (rel: string) => readFileSync(path.join(ROOT, rel), "utf8");
 const RESULT_CSS = read("src/app/[card]/result.css");
-
-/** A colour written as a literal: hex, rgb()/hsl() and friends, or a named colour. */
-const LITERAL_COLOUR =
-  /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(|\b(?:white|black|red|green|blue|gray|grey|transparent|currentcolor)\b/i;
 
 function declarationsOf(css: string, selector: string) {
   const rules = extractRules(css).filter(
@@ -213,11 +210,18 @@ describe("the decision panel's density", () => {
     ).toBeGreaterThanOrEqual(0.8);
   });
 
-  test(".mm-rec-panel layers the strong glass tint over --panel-base and keeps blur, stroke, radius and shadow", () => {
+  // S2.6 T7 (S2.6d2, S2.6d3): the panel's literal layer stack moved into the
+  // --glass-surface token, so the panel takes the token and the token holds
+  // the old stack.
+  test(".mm-rec-panel takes --glass-surface, which layers the strong glass tint over --panel-base, and keeps blur, stroke, radius and shadow", () => {
     const panel = declarationsOf(RESULT_CSS, ".mm-rec-panel").reduce<
       Record<string, string>
     >((all, d) => ({ ...all, [d.property]: d.value }), {});
-    expect(panel.background).toBe(
+    expect(panel.background).toBe("var(--glass-surface)");
+    const root = extractRules(TOKENS_CSS)
+      .filter((r) => r.selector === ":root")
+      .flatMap((r) => r.declarations);
+    expect(root.find((d) => d.property === "--glass-surface")?.value).toBe(
       "linear-gradient(var(--glass-fill-strong), var(--glass-fill-strong)), var(--panel-base)",
     );
     expect(panel["backdrop-filter"]).toBe("blur(var(--glass-blur))");
@@ -227,13 +231,32 @@ describe("the decision panel's density", () => {
     expect(`background: ${panel.background}`).not.toMatch(LITERAL_COLOUR);
   });
 
-  test("no other glass surface takes --panel-base", () => {
+  // S2.6 T7 (Deviation 4): UI patch #23 held --panel-base to the decision
+  // panel alone; S2.6 AC-1 extends the dense treatment on purpose, to the
+  // named dense surfaces only. The mobile skeleton's dock slot is not among
+  // them (S2.7 owns skeleton styling).
+  test("only the dense surfaces take --glass-surface or --panel-base", () => {
+    const dense = (r: { declarations: { value: string }[] }) =>
+      r.declarations.some((d) =>
+        /--(glass-surface|panel-base)\b/.test(d.value),
+      );
     const users = extractRules(RESULT_CSS)
-      .filter((r) =>
-        r.declarations.some((d) => d.value.includes("--panel-base")),
+      .filter((r) => r.atRules.length === 0 && dense(r))
+      .map((r) => r.selector);
+    expect(users).toEqual([
+      ".mm-rec-panel",
+      ".mm-stale-banner",
+      ".mm-result-message",
+    ]);
+    const mobileUsers = extractRules(RESULT_CSS)
+      .filter(
+        (r) => r.atRules.includes("@media (max-width: 767px)") && dense(r),
       )
       .map((r) => r.selector);
-    expect(users).toEqual([".mm-rec-panel"]);
+    expect(mobileUsers).not.toContain(
+      ".mm-skeleton[data-dock] .mm-skeleton-dock",
+    );
+    expect(mobileUsers).toEqual([]);
   });
 });
 

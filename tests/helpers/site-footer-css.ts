@@ -251,6 +251,14 @@ export function resolveVars(
   return { value: collapse(out), unresolved };
 }
 
+/**
+ * A colour written as a literal: hex, rgb()/hsl() and friends, or a named
+ * colour. Moved here from result-css.test.ts (S2.6 T2) so the legibility
+ * guard imports the same pattern instead of retyping it.
+ */
+export const LITERAL_COLOUR =
+  /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(|\b(?:white|black|red|green|blue|gray|grey|transparent|currentcolor)\b/i;
+
 export type Rgba = { r: number; g: number; b: number; a: number };
 
 const NAMED: Record<string, Rgba> = {

@@ -17,9 +17,9 @@ const ROOT = path.resolve(__dirname, "..", "..");
 const read = (rel: string) => readFileSync(path.join(ROOT, rel), "utf8");
 
 const MOBILE = "@media (max-width: 767px)";
-// The landing's stacked layout covers 768 px too (critique RL-1): its scaled
-// desktop grid is clipped there, so the form is unreachable.
-const LANDING_STACK = "@media (max-width: 768px)";
+// S2.6 T9 (AC-6): S2.5's 768 px landing stack (critique RL-1) is gone. S2.6
+// centres the desktop grid (RL-6), so it is whole at 768 px and the landing
+// takes the app's one breakpoint like every other stylesheet.
 const SHORT_LANDSCAPE = "@media (max-width: 767px) and (max-height: 500px)";
 const WRAP_960 = "@media (max-width: 960px)";
 
@@ -61,14 +61,12 @@ function declared(
 const mobile = (css: string, selector: string) =>
   declared(css, selector, [MOBILE]);
 const desktop = (css: string, selector: string) => declared(css, selector);
-const landing = (selector: string) =>
-  declared(CSS.landing, selector, [LANDING_STACK]);
+const landing = (selector: string) => declared(CSS.landing, selector, [MOBILE]);
 
 describe("one breakpoint (T1, AC-1)", () => {
   test("every width query in the eleven stylesheets is (max-width: 767px), but the 960 px wrap and the short-landscape dock", () => {
     const allowed: Record<string, string[]> = {
       [FILES.entry]: [WRAP_960],
-      [FILES.landing]: [LANDING_STACK],
       [FILES.result]: [SHORT_LANDSCAPE],
       [FILES.dock]: [SHORT_LANDSCAPE],
     };
@@ -84,22 +82,31 @@ describe("one breakpoint (T1, AC-1)", () => {
     }
   });
 
-  test("no stylesheet keeps a 760, 768 or 480 px at-rule, but the landing's stack (RL-1)", () => {
-    for (const [key, file] of Object.entries(FILES)) {
-      for (const at of extractAtRules(CSS[key as keyof typeof FILES])) {
-        if (key === "landing" && at.replace(/\s+/g, " ") === LANDING_STACK)
-          continue;
+  test("no stylesheet keeps a 760, 768 or 480 px at-rule", () => {
+    for (const [, file] of Object.entries(FILES)) {
+      for (const at of extractAtRules(read(file))) {
         expect(at, file).not.toMatch(/\b(760|768|480)px\b/);
       }
     }
   });
 
-  test("the landing stacks at 768 px too, so its form is reachable there (critique RL-1)", () => {
+  test("the landing stacks below 768 px and centres the desktop grid at 768 px (S2.6 RL-6)", () => {
     const queries = extractAtRules(CSS.landing).map((a) =>
       a.replace(/\s+/g, " "),
     );
-    expect(queries).toContain(LANDING_STACK);
-    expect(queries).not.toContain(MOBILE);
+    expect(queries).toContain(MOBILE);
+    expect(queries).not.toContain("@media (max-width: 768px)");
+    // At 768 px and up the grid's one track centres even when it overflows,
+    // so the scaled grid is whole there (S2.6 T8, T12).
+    const page = extractRules(CSS.landing)
+      .filter((r) => r.atRules.length === 0 && r.selector === ".landing-page")
+      .flatMap((r) => r.declarations);
+    for (const property of ["justify-content", "align-content"]) {
+      expect(
+        page.filter((d) => d.property === property).map((d) => d.value),
+        property,
+      ).toEqual(["center", "unsafe center"]);
+    }
   });
 
   test("every animated skeleton part stops under prefers-reduced-motion (critique A11Y-3)", () => {
@@ -128,11 +135,9 @@ describe("one breakpoint (T1, AC-1)", () => {
     expect(reduced.animation).toBe("none");
   });
 
-  test("each story file has a MOBILE block (the landing its 768 px stack)", () => {
-    expect(
-      extractAtRules(CSS.landing).map((a) => a.replace(/\s+/g, " ")),
-    ).toContain(LANDING_STACK);
+  test("each story file has a MOBILE block", () => {
     for (const key of [
+      "landing",
       "result",
       "evaluate",
       "nav",
