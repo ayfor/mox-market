@@ -5,6 +5,12 @@
 // evaluation, and rendering ResultView for each, leaves recommendation_log
 // empty: the logger is a client component that posts only after a submit or
 // a switch, and the Server Action is never called during a render.
+//
+// PR #28 review S51-TC-1: every tree is rendered in full, as Next's server
+// render does: async server components are awaited (ResultPage's
+// ResultPanel included, with fixture deps instead of Scryfall), then
+// react-dom/server renders the rest, so OkView, the logger and every client
+// component's render body run. Effects never run on the server.
 import type { PrismaClient } from "@/generated/prisma/client";
 import {
   aRisingDeps,
@@ -13,7 +19,12 @@ import {
   mh2Card,
 } from "@/lib/__fixtures__/log-evaluation";
 import type { EvaluationDeps } from "@/lib/evaluation/build-evaluation";
-import { isValidElement, type ReactElement, type ReactNode } from "react";
+import {
+  cloneElement,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { logRowCount, migratedScratch } from "../../../tests/helpers/log-db";
 import {
@@ -26,12 +37,54 @@ import {
 
 const server = await probeScratchServer();
 
-/** Every element in a tree (props.children followed), functions not run. */
-function elements(node: ReactNode): ReactElement[] {
-  if (Array.isArray(node)) return node.flatMap(elements);
-  if (!isValidElement(node)) return [];
-  const props = node.props as { children?: ReactNode };
-  return [node, ...elements(props.children)];
+// The client components' router (no app router is mounted in a test).
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    refresh: vi.fn(),
+    prefetch: vi.fn(),
+    back: vi.fn(),
+    forward: vi.fn(),
+  }),
+  usePathname: () => "/Esper%20Sentinel",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+type AnyComponent = (props: object) => ReactNode | Promise<ReactNode>;
+const isAsync = (type: unknown): type is AnyComponent =>
+  typeof type === "function" && type.constructor.name === "AsyncFunction";
+
+/**
+ * The tree with every async server component replaced by what it renders,
+ * recursively; `props` may override an async component's props (fixture
+ * deps for ResultPanel). Synchronous components are left for react-dom.
+ */
+async function resolveAsync(
+  node: ReactNode,
+  props: (type: AnyComponent, given: object) => object = (_, given) => given,
+): Promise<ReactNode> {
+  if (Array.isArray(node)) {
+    return Promise.all(node.map((child) => resolveAsync(child, props)));
+  }
+  if (!isValidElement(node)) return node;
+  if (isAsync(node.type)) {
+    const given = node.props as object;
+    return resolveAsync(await node.type(props(node.type, given)), props);
+  }
+  const { children } = node.props as { children?: ReactNode };
+  if (children === undefined) return node;
+  return cloneElement(node, undefined, await resolveAsync(children, props));
+}
+
+/** Server-renders `node` in full, as HTML. */
+async function renderFully(
+  node: ReactNode,
+  props?: (type: AnyComponent, given: object) => object,
+): Promise<string> {
+  const { renderToString } = await import("react-dom/server");
+  return renderToString(await resolveAsync(node, props));
 }
 
 describe.runIf(IN_CI && !server.reachable)(
@@ -80,14 +133,29 @@ describe.skipIf(!server.reachable)("renders write nothing (T8, AC-6)", () => {
       { price: "74.99", finish: "foil", printing: ID_A },
     ],
   ])(
-    "ResultPage for /Esper%%20Sentinel with %s writes nothing",
+    "ResultPage for /Esper%%20Sentinel with %s, rendered in full with its panel, writes nothing",
     async (_, search) => {
       const { default: ResultPage } = await import("./page");
-      const tree = await ResultPage({
-        params: Promise.resolve({ card: "Esper%20Sentinel" }),
-        searchParams: Promise.resolve(search),
-      });
-      expect(isValidElement(tree)).toBe(true);
+      const { ResultPanel } = await import("./result-panel");
+      const action = await import("./actions");
+      const spy = vi.spyOn(action, "logRecommendation");
+      const panels: unknown[] = [];
+      const html = await renderFully(
+        await ResultPage({
+          params: Promise.resolve({ card: "Esper%20Sentinel" }),
+          searchParams: Promise.resolve(search),
+        }),
+        (type, given) => {
+          if (type !== (ResultPanel as unknown)) return given;
+          panels.push(given);
+          return { ...given, deps: aRisingDeps() };
+        },
+      );
+      // A price renders the panel, OkView included; none renders the form only.
+      const priced = search.price === "74.99";
+      expect(panels).toHaveLength(priced ? 1 : 0);
+      expect(html.includes('data-status="ok"')).toBe(priced);
+      expect(spy).not.toHaveBeenCalled();
       expect(await logRowCount(db.url)).toBe(0);
     },
   );
@@ -133,10 +201,9 @@ describe.skipIf(!server.reachable)("renders write nothing (T8, AC-6)", () => {
     ["error", async () => failing(), "error"],
     ["not_found", notFound, "not_found"],
   ])(
-    "awaiting ResultPanel and rendering ResultView for %s writes nothing",
+    "ResultPanel for %s, rendered in full, writes nothing",
     async (_, deps, status) => {
       const { ResultPanel } = await import("./result-panel");
-      const { ResultView } = await import("./result-view");
       const action = await import("./actions");
       const spy = vi.spyOn(action, "logRecommendation");
       const panel = await ResultPanel({
@@ -149,19 +216,15 @@ describe.skipIf(!server.reachable)("renders write nothing (T8, AC-6)", () => {
         },
         deps: await deps(),
       });
-      const props = (panel as ReactElement<Parameters<typeof ResultView>[0]>)
-        .props;
+      const props = (
+        panel as ReactElement<
+          Parameters<typeof import("./result-view").ResultView>[0]
+        >
+      ).props;
       expect(props.evaluation.status).toBe(status);
-      const view = ResultView(props);
-      const rendered = elements(view);
-      expect(rendered.length).toBeGreaterThan(0);
-      if (status === "ok") {
-        // The logger is in the tree with the action as a prop, not called.
-        const logger = rendered.find(
-          (e) => (e.props as { action?: unknown }).action !== undefined,
-        );
-        expect(logger).toBeDefined();
-      }
+      // Every component below ResultView runs, OkView and the logger included.
+      const html = await renderFully(panel);
+      expect(html).toContain(`data-status="${status}"`);
       expect(spy).not.toHaveBeenCalled();
       expect(await logRowCount(db.url)).toBe(0);
     },

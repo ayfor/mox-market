@@ -4,12 +4,14 @@
 // parked for this page). A reload, Back or Forward, a shared link or a
 // direct GET sends nothing. useLogRowId() is the row id or null, and the
 // panel renders the same whatever the action does.
+import { ResultSlot } from "@/app/[card]/result-slot";
 import { consumerMarkerKey, submitMarkerKey } from "@/lib/entry-submit";
 import type { LogRequest, LogResult } from "@/lib/recommendation-log/types";
 import { act, render, screen } from "@testing-library/react";
-import { StrictMode, type ReactNode } from "react";
+import { StrictMode, useEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
+  LogTriggerHandoff,
   RecommendationLogger,
   useLogRowId,
   type LogAction,
@@ -210,5 +212,164 @@ describe("the row id (T13, AC-5)", () => {
   test("outside a logger, useLogRowId() is null", () => {
     render(<RowId />);
     expect(rowId()).toHaveTextContent("none");
+  });
+});
+
+// PR #28 review S51-UNHAPPY-1 (AC-10): a switch or submit the user abandoned,
+// or one that landed on a panel that cannot log, never logs a later Back,
+// Forward or reload. S51-SPEC-1: a resubmit of the same query logs once more.
+describe("stale triggers (S51-UNHAPPY-1, S51-SPEC-1)", () => {
+  const B = "/Esper%20Sentinel?price=74.99&finish=foil";
+
+  /** Exposes the provider's navigation to the test. */
+  const grabbed: { nav?: ReturnType<typeof useResultNavigation> } = {};
+  function Grab() {
+    const navigation = useResultNavigation();
+    useEffect(() => {
+      grabbed.nav = navigation;
+    });
+    return null;
+  }
+  const nav = () => grabbed.nav!;
+
+  function Page({
+    show,
+    action,
+    error = false,
+    miss = false,
+  }: {
+    show: "none" | "logger" | "handoff";
+    action: LogAction;
+    error?: boolean;
+    miss?: boolean;
+  }) {
+    return (
+      <ResultNavigationProvider>
+        <Grab />
+        {show === "logger" && (
+          <RecommendationLogger request={REQUEST} action={action}>
+            {PANEL}
+          </RecommendationLogger>
+        )}
+        {show === "handoff" && <LogTriggerHandoff retryable={error && !miss} />}
+      </ResultNavigationProvider>
+    );
+  }
+
+  test("a switch parked for B, then A's panel mounts (Back): B's later mount sends nothing", async () => {
+    const action = vi.fn(async () => ({ rowId: null }));
+    const { rerender } = render(<Page show="none" action={action} />);
+    act(() => nav().logSwitch(B));
+    // A's panel comes back (HREF is the current location).
+    rerender(<Page show="logger" action={action} />);
+    await settle();
+    rerender(<Page show="none" action={action} />);
+    // Forward to B.
+    window.history.replaceState(null, "", B);
+    rerender(<Page show="logger" action={action} />);
+    await settle();
+    expect(action).not.toHaveBeenCalled();
+  });
+
+  test("a switch parked for B, then a popstate before any panel mounts: B's mount sends nothing", async () => {
+    const action = vi.fn(async () => ({ rowId: null }));
+    const { rerender } = render(<Page show="none" action={action} />);
+    act(() => nav().logSwitch(B));
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    window.history.replaceState(null, "", B);
+    rerender(<Page show="logger" action={action} />);
+    await settle();
+    expect(action).not.toHaveBeenCalled();
+  });
+
+  test("a submit to B abandoned with Back: its marker goes, and a later visit to B sends nothing", async () => {
+    const action = vi.fn(async () => ({ rowId: null }));
+    const { rerender } = render(<Page show="none" action={action} />);
+    window.sessionStorage.setItem(submitMarkerKey(B), "uuid");
+    act(() => nav().navigate(B));
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(window.sessionStorage.getItem(submitMarkerKey(B))).toBeNull();
+    window.history.replaceState(null, "", B);
+    rerender(<Page show="logger" action={action} />);
+    await settle();
+    expect(action).not.toHaveBeenCalled();
+  });
+
+  test("a parked switch and a marker for the same page: one call, and both are consumed", async () => {
+    const action = vi.fn(async () => ({ rowId: null }));
+    const { rerender, unmount } = render(<Page show="none" action={action} />);
+    window.sessionStorage.setItem(submitMarkerKey(HREF), "uuid");
+    act(() => nav().logSwitch(HREF));
+    rerender(<Page show="logger" action={action} />);
+    await settle();
+    expect(action).toHaveBeenCalledOnce();
+    expect(window.sessionStorage.length).toBe(0);
+    unmount();
+    // A reload: a fresh provider, a fresh logger.
+    render(<Page show="logger" action={action} />);
+    await settle();
+    expect(action).toHaveBeenCalledOnce();
+  });
+
+  test("a submit that lands on the error panel: a reload sends nothing, but Retry's ok panel logs once", async () => {
+    const action = vi.fn(async () => ({ rowId: null }));
+    window.sessionStorage.setItem(submitMarkerKey(HREF), "uuid");
+    const first = render(<Page show="handoff" error action={action} />);
+    await settle();
+    expect(window.sessionStorage.length).toBe(0);
+    // Retry: the same provider, the ok panel mounts.
+    first.rerender(<Page show="logger" error action={action} />);
+    await settle();
+    expect(action).toHaveBeenCalledOnce();
+    first.unmount();
+
+    window.sessionStorage.setItem(submitMarkerKey(HREF), "uuid");
+    const second = render(<Page show="handoff" error action={action} />);
+    await settle();
+    second.unmount();
+    // Reload: a fresh provider.
+    render(<Page show="logger" action={action} />);
+    await settle();
+    expect(action).toHaveBeenCalledOnce();
+  });
+
+  test("a submit that lands on a lookup miss: its marker goes and nothing is parked", async () => {
+    const action = vi.fn(async () => ({ rowId: null }));
+    window.sessionStorage.setItem(submitMarkerKey(HREF), "uuid");
+    const { rerender } = render(
+      <Page show="handoff" error miss action={action} />,
+    );
+    await settle();
+    expect(window.sessionStorage.length).toBe(0);
+    rerender(<Page show="logger" action={action} />);
+    await settle();
+    expect(action).not.toHaveBeenCalled();
+  });
+
+  test("a resubmit of the same query inside ResultSlot logs once more and leaves no marker", async () => {
+    const action = vi.fn(async () => ({ rowId: null }));
+    window.sessionStorage.setItem(submitMarkerKey(HREF), "uuid");
+    render(
+      <ResultNavigationProvider>
+        <Grab />
+        <ResultSlot>
+          <RecommendationLogger request={{ ...REQUEST }} action={action}>
+            {PANEL}
+          </RecommendationLogger>
+        </ResultSlot>
+      </ResultNavigationProvider>,
+    );
+    await settle();
+    expect(action).toHaveBeenCalledOnce();
+    // The entry form's submit path, with nothing pending: marker, then push.
+    window.sessionStorage.setItem(submitMarkerKey(HREF), "uuid-2");
+    await act(async () => nav().navigate(HREF));
+    await settle();
+    expect(action).toHaveBeenCalledTimes(2);
+    expect(window.sessionStorage.length).toBe(0);
   });
 });

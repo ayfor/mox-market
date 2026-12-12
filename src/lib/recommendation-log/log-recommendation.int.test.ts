@@ -106,11 +106,12 @@ describe.skipIf(!server.reachable)(
         disagreed_at: null,
         disagree_reason: null,
       });
-      expect(row.category).toEqual({
+      // S4.1d12 / F4 AC-5's database half, pinned (PR #28 review S51-TC-4).
+      expect(row.category).toStrictEqual({
         reservedList: false,
         age: "modern-era",
-        popularity: expect.any(String),
-        formatProfile: expect.any(String),
+        popularity: "unranked",
+        formatProfile: "casual",
         digital: false,
       });
       expect(Number(row.age_s)).toBeLessThan(2);

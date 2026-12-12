@@ -145,15 +145,23 @@ describe.skipIf(!server.reachable)("writeLogRow fault injection (T7)", () => {
     await locker.connect();
     const creates = { n: 0 };
     const counting: LogWriteClient = {
-      recommendationLog: {
-        count: (args) => fullClient.recommendationLog.count(args),
-        create: (args) => {
-          creates.n++;
-          return fullClient.recommendationLog.create(
-            args as Parameters<PrismaClient["recommendationLog"]["create"]>[0],
-          ) as PromiseLike<{ id: string }>;
-        },
-      },
+      $transaction: (fn) =>
+        fullClient.$transaction((tx) =>
+          fn({
+            $executeRaw: (query, ...values) => tx.$executeRaw(query, ...values),
+            recommendationLog: {
+              count: (args) => tx.recommendationLog.count(args),
+              create: (args) => {
+                creates.n++;
+                return tx.recommendationLog.create(
+                  args as Parameters<
+                    PrismaClient["recommendationLog"]["create"]
+                  >[0],
+                ) as PromiseLike<{ id: string }>;
+              },
+            },
+          }),
+        ),
     };
     try {
       const before = await logRowCount(full.url);
@@ -216,6 +224,9 @@ describe.skipIf(!server.reachable)(
       if (db) await dropScratchDatabase(serverUrl, db.name);
     });
 
+    // isWarm() flips only on the reader's own query, so this shows the cold
+    // budget survives a write; the guard that the write never uses
+    // historyPrisma is default-client.test.ts (PR #28 review S51-TC-2).
     test("a successful write through the default client on a fresh module graph leaves isWarm() false and the cold budget in place", async () => {
       vi.resetModules();
       const g = globalThis as Record<string, unknown>;

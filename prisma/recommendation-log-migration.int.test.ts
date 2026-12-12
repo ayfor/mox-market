@@ -15,6 +15,7 @@ import path from "node:path";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { withClient } from "../tests/helpers/local-db";
+import { migratedScratch } from "../tests/helpers/log-db";
 import {
   CI_UNREACHABLE_TEST,
   createScratchDatabase,
@@ -387,6 +388,118 @@ describe.skipIf(!server.reachable)(
             { migration_name: "0002_recommendation_log", finished: false },
           ]);
         });
+      });
+    });
+  },
+);
+
+// PR #28 review S51-TC-3: the production rollout itself (README (c0), (c),
+// (d)). A database already at 0001 that holds rows in every earlier table
+// gets 0002 alone from the real config: status lists only 0002 as pending,
+// deploy applies only 0002, the rows survive untouched, and the history
+// table gains exactly one finished row.
+describe.skipIf(!server.reachable)(
+  "0002 applied incrementally to a populated database at 0001 (T2)",
+  () => {
+    const serverUrl = server.url!;
+    let db: ScratchDatabase;
+
+    const SEED = [
+      `INSERT INTO tracked_cards (id, name, "set", set_name, collector_number, created_at)
+         VALUES ('tc1', 'Esper Sentinel', 'mh2', 'Modern Horizons 2', '12', '2026-10-01T00:00:00Z')`,
+      `INSERT INTO price_snapshots (id, card_id, "timestamp", usd, usd_foil)
+         VALUES ('ps1', 'tc1', '2026-10-02T00:00:00Z', 74.99, 120.5)`,
+      `INSERT INTO price_history (scryfall_id, finish, date, price_cents, synced_at)
+         VALUES ('f3537373-ef54-4578-9d05-6216420ee349', 'normal', '2026-10-03', 7499, '2026-10-03T17:00:00Z')`,
+      `INSERT INTO mtgjson_identifiers (mtgjson_uuid, scryfall_id, side, edhrec_rank, loaded_at)
+         VALUES ('11111111-1111-4111-8111-111111111111', 'f3537373-ef54-4578-9d05-6216420ee349', NULL, 42, '2026-10-03T17:00:00Z')`,
+      `INSERT INTO price_sync_runs (trigger, status, started_at, finished_at, rows_written)
+         VALUES ('cron', 'ok', '2026-10-03T17:00:00Z', '2026-10-03T17:01:00Z', 1)`,
+    ];
+
+    /** Every earlier table's rows, as JSON text, in a stable order. */
+    const snapshot = () =>
+      withClient(db.url, async (c) => {
+        const out: Record<string, unknown[]> = {};
+        for (const table of EARLIER_TABLES) {
+          const { rows } = await c.query(
+            `SELECT row_to_json(t)::text AS r FROM "${table}" t ORDER BY 1`,
+          );
+          out[table] = rows.map((row: { r: string }) => row.r);
+        }
+        return out;
+      });
+
+    let before: Record<string, unknown[]>;
+    let status: { status: number | null; output: string };
+    let deploy: { status: number | null; output: string };
+
+    beforeAll(async () => {
+      db = await migratedScratch(serverUrl, "mox_s51_inc", [
+        "0000_baseline",
+        "0001_price_history",
+      ]);
+      await withClient(db.url, async (c) => {
+        for (const sql of SEED) await c.query(sql);
+      });
+      before = await snapshot();
+      status = prismaCli(["migrate", "status"], db.url);
+      deploy = prismaCli(["migrate", "deploy"], db.url);
+    });
+
+    afterAll(async () => {
+      if (db) await dropScratchDatabase(serverUrl, db.name);
+    });
+
+    test("(c0) status lists 0002 as the only pending migration", () => {
+      const pending = status.output.slice(
+        status.output.search(/not yet been applied/i),
+      );
+      expect(pending, status.output).toMatch(/not yet been applied/i);
+      expect(pending).toContain("0002_recommendation_log");
+      expect(pending).not.toContain("0000_baseline");
+      expect(pending).not.toContain("0001_price_history");
+    });
+
+    test("(c) deploy exits 0 and applies 0002 only", () => {
+      expect(deploy.status, deploy.output).toBe(0);
+      expect(deploy.output).toContain("0002_recommendation_log");
+      expect(deploy.output).not.toContain("0000_baseline");
+      expect(deploy.output).not.toContain("0001_price_history");
+    });
+
+    test("(d) the seeded rows are unchanged, one per earlier table", async () => {
+      expect(Object.values(before).map((rows) => rows.length)).toEqual(
+        EARLIER_TABLES.map(() => 1),
+      );
+      expect(await snapshot()).toEqual(before);
+    });
+
+    test("(d) _prisma_migrations gains exactly one finished row, 0002", async () => {
+      await withClient(db.url, async (c) => {
+        const { rows } = await c.query(
+          `SELECT migration_name, finished_at IS NOT NULL AS finished
+             FROM _prisma_migrations ORDER BY started_at, migration_name`,
+        );
+        expect(rows).toEqual([
+          { migration_name: "0000_baseline", finished: true },
+          { migration_name: "0001_price_history", finished: true },
+          { migration_name: "0002_recommendation_log", finished: true },
+        ]);
+      });
+    });
+
+    test("(d) recommendation_log exists, empty, with row level security on", async () => {
+      await withClient(db.url, async (c) => {
+        const { rows } = await c.query(
+          `SELECT relrowsecurity FROM pg_class
+            WHERE relname = 'recommendation_log' AND relkind = 'r'`,
+        );
+        expect(rows).toEqual([{ relrowsecurity: true }]);
+        const count = await c.query(
+          "SELECT count(*)::int AS n FROM recommendation_log",
+        );
+        expect(count.rows).toEqual([{ n: 0 }]);
       });
     });
   },

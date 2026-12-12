@@ -9,7 +9,7 @@ import {
 } from "@/lib/evaluation/build-evaluation";
 import { describe, expect, test, vi } from "vitest";
 import { logRecommendationWith, type LogDeps } from "./log-recommendation";
-import type { LogWriteClient } from "./write";
+import type { LogWriteClient, LogWriteTx } from "./write";
 
 const VALID = {
   card: "Esper Sentinel",
@@ -22,7 +22,8 @@ const VALID = {
 /** A fake log client that records inserts and answers at once. */
 function fakeClient() {
   const created: unknown[] = [];
-  const client: LogWriteClient = {
+  const tx: LogWriteTx = {
+    $executeRaw: async () => 1,
     recommendationLog: {
       count: async () => 0,
       create: async ({ data }) => {
@@ -31,6 +32,7 @@ function fakeClient() {
       },
     },
   };
+  const client: LogWriteClient = { $transaction: (fn) => fn(tx) };
   return { client, created };
 }
 

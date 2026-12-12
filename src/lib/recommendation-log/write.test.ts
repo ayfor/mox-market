@@ -7,7 +7,7 @@ import { LOG_DAILY_CAP, LOG_WRITE_BUDGET_MS } from "@/lib/ops/limits";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { logLine } from "./log";
 import type { LogRow } from "./types";
-import { writeLogRow, type LogWriteClient } from "./write";
+import { writeLogRow, type LogWriteClient, type LogWriteTx } from "./write";
 
 const after = vi.hoisted(() => vi.fn());
 vi.mock("next/server", async (importOriginal) => ({
@@ -57,14 +57,21 @@ function fakeClient({
 } = {}) {
   const rows: LogRow[] = [];
   const counts: unknown[] = [];
-  const client: LogWriteClient = {
+  const steps: string[] = [];
+  const tx: LogWriteTx = {
+    $executeRaw: async (query) => {
+      steps.push(query.join("?"));
+      return 1;
+    },
     recommendationLog: {
       count: async (args) => {
+        steps.push("count");
         counts.push(args);
         if (countError !== undefined) throw countError;
         return count;
       },
       create: async ({ data }) => {
+        steps.push("create");
         await delay(insertMs);
         if (insertError !== undefined) throw insertError;
         rows.push(data);
@@ -72,7 +79,15 @@ function fakeClient({
       },
     },
   };
-  return { getter: async () => client, rows, counts };
+  const client: LogWriteClient = {
+    $transaction: async (fn) => {
+      steps.push("begin");
+      const result = await fn(tx);
+      steps.push("commit");
+      return result;
+    },
+  };
+  return { getter: async () => client, rows, counts, steps };
 }
 
 const fresh = () => ({ warned: false });
@@ -88,6 +103,23 @@ describe("writeLogRow (T7 d, e, f)", () => {
     });
     expect(outcome).toEqual({ status: "ok", rowId: "row1".padEnd(24, "x") });
     expect(rows).toEqual([ROW]);
+  });
+
+  test("the lock, the count and the insert run in that order in one transaction (S51-UNHAPPY-2)", async () => {
+    const { getter, steps } = fakeClient();
+    await writeLogRow(ROW, {
+      client: getter,
+      detach: vi.fn(),
+      log: vi.fn(),
+      breakerState: fresh(),
+    });
+    expect(steps).toEqual([
+      "begin",
+      "SELECT pg_advisory_xact_lock(5100001)",
+      "count",
+      "create",
+      "commit",
+    ]);
   });
 
   test("the breaker counts since now − 24 h from the clock passed in", async () => {

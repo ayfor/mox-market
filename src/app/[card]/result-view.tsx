@@ -4,7 +4,10 @@
 // insufficient_data one included, carries the printing and finish selectors
 // (S2.3, AC-10); their option labels are built here, on the server.
 import { CategoryChips } from "@/components/category-chips";
-import { RecommendationLogger } from "@/components/recommendation-logger";
+import {
+  LogTriggerHandoff,
+  RecommendationLogger,
+} from "@/components/recommendation-logger";
 import {
   SelectionControls,
   type SelectionOption,
@@ -237,7 +240,8 @@ function logRequestOf(query: EvaluationQuery): LogRequest {
  * One evaluation's panel: the result, the error panel, a lookup miss
  * (S2.4d9), or the validation message. With its query, an ok panel is
  * wrapped in F5's logger (S5.1d9), which writes nothing during the render:
- * the browser posts the Server Action after a submit or a switch.
+ * the browser posts the Server Action after a submit or a switch. The other
+ * panels consume those triggers instead (LogTriggerHandoff, S51-UNHAPPY-1).
  */
 export function ResultView({
   evaluation,
@@ -267,11 +271,17 @@ export function ResultView({
         >
           <p className="mm-result-message-text">{UI_COPY.errorPanel}</p>
           <RetryButton />
+          <LogTriggerHandoff retryable />
         </div>
       );
     case "ambiguous":
     case "not_found":
-      return <LookupMiss status={evaluation.status} />;
+      return (
+        <>
+          <LookupMiss status={evaluation.status} />
+          <LogTriggerHandoff retryable={false} />
+        </>
+      );
     case "invalid":
       return (
         <div
@@ -280,6 +290,7 @@ export function ResultView({
           role="alert"
         >
           <p className="mm-result-message-text">{UI_COPY.validationError}</p>
+          <LogTriggerHandoff retryable={false} />
         </div>
       );
   }

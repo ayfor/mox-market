@@ -11,6 +11,10 @@
 // neither and sends nothing. It renders nothing of its own, never delays the
 // panel, and gives the row id (or null) to useLogRowId() for S5.2's control.
 // The id lives only in client state, never in the server-rendered HTML.
+//
+// Both triggers are always consumed together, and LogTriggerHandoff consumes
+// them on the panels that cannot log, so no trigger outlives the navigation
+// it belongs to (PR #28 review, S51-UNHAPPY-1).
 import { consumerMarkerKey } from "@/lib/entry-submit";
 import type { LogRequest, LogResult } from "@/lib/recommendation-log/types";
 import {
@@ -71,7 +75,10 @@ export function RecommendationLogger({
   useEffect(() => {
     if (sent.current) return;
     const href = window.location.pathname + window.location.search;
-    if (!takeSwitchLog(href) && !takeSubmitMarker()) return;
+    // Both are taken, so neither is left for a later visit (S51-UNHAPPY-1).
+    const switched = takeSwitchLog(href);
+    const submitted = takeSubmitMarker();
+    if (!switched && !submitted) return;
     sent.current = true;
     Promise.resolve()
       .then(() => action(request))
@@ -89,4 +96,25 @@ export function RecommendationLogger({
       {children}
     </LogRowIdContext.Provider>
   );
+}
+
+/**
+ * Rendered by the panels that cannot log (S51-UNHAPPY-1): the error panel
+ * (`retryable`) and a lookup miss or validation message. On mount it takes
+ * this page's parked switch log and submit marker, so neither logs a later
+ * reload, Back or Forward. The error panel parks them again, in memory only,
+ * for its Retry: the retry's ok panel logs once (F5 counts an explicit
+ * re-evaluate), while a reload loses them. Renders nothing; writes nothing.
+ */
+export function LogTriggerHandoff({ retryable }: { retryable: boolean }) {
+  const { takeSwitchLog, logSwitch } = useResultNavigation();
+  useEffect(() => {
+    const href = window.location.pathname + window.location.search;
+    const switched = takeSwitchLog(href);
+    const submitted = takeSubmitMarker();
+    if (retryable && (switched || submitted)) logSwitch(href);
+    // Once per mount, like the logger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return null;
 }

@@ -19,11 +19,23 @@
 // the Server Action. The action is never dispatched while the switch's own
 // navigation is pending: Next's router holds a navigation's commit behind a
 // Server Action queued after it (S5.1 Deviation 9).
+//
+// A parked log never outlives the navigation it was parked for (PR #28
+// review, S51-UNHAPPY-1; AC-10): the next panel to mount takes it whatever
+// page it shows, so a panel for another page (Back to the previous query)
+// drops it, and a Back or Forward (popstate) drops it before any panel
+// mounts. A popstate also removes the marker of this provider's last submit,
+// so a submit abandoned with Back or Forward never logs a later visit. A
+// panel that cannot log (the error panel, a lookup miss) consumes the page's
+// triggers too; the error panel re-parks them in memory for its Retry, so a
+// reload drops them (LogTriggerHandoff).
+import { clearSubmitMarker } from "@/lib/submit-marker";
 import { useRouter } from "next/navigation";
 import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -72,8 +84,9 @@ export interface ResultNavigation {
    */
   logSwitch(href: string): void;
   /**
-   * True once when a log is parked for `href`, which it then clears; false
-   * otherwise, leaving a log parked for another page in place.
+   * True once when a log is parked for `href`; false otherwise. Either way
+   * the parked log is cleared: a panel mounting for another page means the
+   * parked navigation was abandoned (S51-UNHAPPY-1).
    */
   takeSwitchLog(href: string): boolean;
 }
@@ -86,6 +99,18 @@ function useOwnNavigation(): ResultNavigation {
   const [switches, setSwitches] = useState(0);
   const focusRequest = useRef<FocusRequest | null>(null);
   const parkedLog = useRef<string | null>(null);
+  // The href of the last submit (a navigation without a focus target), whose
+  // marker a Back or Forward removes.
+  const lastSubmit = useRef<string | null>(null);
+  useEffect(() => {
+    const onPopState = () => {
+      parkedLog.current = null;
+      if (lastSubmit.current !== null) clearSubmitMarker(lastSubmit.current);
+      lastSubmit.current = null;
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
   const takeFocus = useCallback(() => {
     const request = focusRequest.current;
     focusRequest.current = null;
@@ -95,9 +120,9 @@ function useOwnNavigation(): ResultNavigation {
     parkedLog.current = href;
   }, []);
   const takeSwitchLog = useCallback((href: string) => {
-    if (parkedLog.current !== href) return false;
+    const parked = parkedLog.current === href;
     parkedLog.current = null;
-    return true;
+    return parked;
   }, []);
   return useMemo(
     () => ({
@@ -111,7 +136,10 @@ function useOwnNavigation(): ResultNavigation {
         if (options?.focus !== undefined) setSwitches((n) => n + 1);
         // A navigation that is not a switch (a form submit) drops a parked
         // switch log: that submit's own marker logs its page.
-        else parkedLog.current = null;
+        else {
+          parkedLog.current = null;
+          lastSubmit.current = href;
+        }
         // A selector switch re-evaluates the card in place, so it keeps the
         // scroll position instead of jumping to the top (S2.3 Deviation 3).
         startTransition(() =>

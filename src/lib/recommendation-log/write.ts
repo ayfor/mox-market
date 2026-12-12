@@ -2,7 +2,10 @@ import "server-only";
 
 // F5's bounded, fail-soft log write (S5.1d4, S5.1d5; C1.62, C1.65 = A,
 // C1.66). One chain, the breaker's count and then the insert, raced to one
-// LOG_WRITE_BUDGET_MS budget (S5.1 Deviation 4):
+// LOG_WRITE_BUDGET_MS budget (S5.1 Deviation 4). The count and the insert
+// run in one transaction behind a transaction-scoped advisory lock, so
+// concurrent writes on any number of instances never overshoot the cap
+// (PR #28 review, S51-UNHAPPY-2); query_timeout bounds the lock wait.
 //   ok       the row id, inside the budget
 //   capped   the breaker said no; nothing written
 //   failed   the chain rejected (missing table, refused, TLS); write_failed
@@ -21,14 +24,23 @@ import {
 import { consoleSink, type RecommendationLogSink } from "./log";
 import type { LogRow } from "./types";
 
-/** The two queries the writer issues, on logPrisma in production. */
-export interface LogWriteClient extends BreakerClient {
+/** The queries the writer issues inside its transaction. */
+export interface LogWriteTx extends BreakerClient {
   readonly recommendationLog: BreakerClient["recommendationLog"] & {
     create(args: {
       data: LogRow;
       select: { id: true };
     }): PromiseLike<{ id: string }>;
   };
+  $executeRaw(
+    query: TemplateStringsArray,
+    ...values: unknown[]
+  ): PromiseLike<number>;
+}
+
+/** The writer's client, logPrisma in production: one interactive transaction. */
+export interface LogWriteClient {
+  $transaction<T>(fn: (tx: LogWriteTx) => Promise<T>): Promise<T>;
 }
 
 /** Returns the client on first use, so importing the writer reads no env. */
@@ -81,18 +93,24 @@ export async function writeLogRow(
   const startedAt = now();
   const chain: Promise<WriteOutcome> = (async () => {
     const db = await client();
-    const allowed = await breakerAllows(db, {
-      now: startedAt,
-      cap,
-      log,
-      state: breakerState,
+    return db.$transaction(async (tx): Promise<WriteOutcome> => {
+      // Serialises count-then-insert across every writer (S51-UNHAPPY-2).
+      // 5100001 is an arbitrary key ("S5.1"); the lock ends with the
+      // transaction.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(5100001)`;
+      const allowed = await breakerAllows(tx, {
+        now: startedAt,
+        cap,
+        log,
+        state: breakerState,
+      });
+      if (!allowed) return { status: "capped" };
+      const { id } = await tx.recommendationLog.create({
+        data: row,
+        select: { id: true },
+      });
+      return { status: "ok", rowId: id };
     });
-    if (!allowed) return { status: "capped" } as const;
-    const { id } = await db.recommendationLog.create({
-      data: row,
-      select: { id: true },
-    });
-    return { status: "ok", rowId: id } as const;
   })();
 
   let timer: ReturnType<typeof setTimeout> | undefined;

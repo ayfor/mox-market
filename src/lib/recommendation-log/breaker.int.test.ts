@@ -27,7 +27,7 @@ import {
   type ScratchDatabase,
 } from "../../../tests/helpers/scratch-db";
 import type { LogRow } from "./types";
-import { writeLogRow } from "./write";
+import { writeLogRow, type LogWriteClient } from "./write";
 
 const server = await probeScratchServer();
 
@@ -126,4 +126,72 @@ describe.skipIf(!server.reachable)("the daily breaker (T9)", () => {
     expect((await write()).status).toBe("ok");
     expect(await logRowCount(db.url)).toBe(4);
   });
+
+  // PR #28 review S51-UNHAPPY-2: the count and the insert are serialised by
+  // one transaction-scoped advisory lock, so a burst at the threshold never
+  // overshoots the cap, on one instance or across many.
+  test("(d) 2 recent rows and 5 concurrent writes, cap 3: exactly 3 rows", async () => {
+    await seed(2, 1);
+    const clients = [client, logClientFor(db.url), logClientFor(db.url)];
+    // Warm every pool, then hold each count's answer 50 ms, so the five
+    // counts overlap whatever the scheduler does.
+    await Promise.all(clients.map((c) => c.$queryRaw`SELECT 1`));
+    try {
+      const outcomes = await Promise.all(
+        [0, 1, 2, 0, 1].map((i) =>
+          writeLogRow(ROW, {
+            client: async () => slowCount(clients[i]) as LogWriteClient,
+            cap: 3,
+            budgetMs: 5_000,
+            detach: vi.fn(),
+            log: vi.fn(),
+            breakerState: { warned: false },
+          }),
+        ),
+      );
+      expect(await logRowCount(db.url)).toBe(3);
+      expect(outcomes.filter((o) => o.status === "ok")).toHaveLength(1);
+      expect(outcomes.filter((o) => o.status === "capped")).toHaveLength(4);
+    } finally {
+      for (const c of clients.slice(1)) {
+        await c.$disconnect().catch(() => undefined);
+      }
+    }
+  });
 });
+
+/**
+ * The client (or, inside $transaction, the transaction client) with each
+ * recommendationLog.count answer held 50 ms.
+ */
+function slowCount(target: object): unknown {
+  return new Proxy(target, {
+    get(obj, key, receiver) {
+      const value = Reflect.get(obj, key, receiver);
+      if (key === "recommendationLog") {
+        return new Proxy(value as object, {
+          get(model, name, r) {
+            const fn = Reflect.get(model, name, r);
+            if (name !== "count") return fn;
+            return async (...args: unknown[]) => {
+              const n = await (
+                fn as (...a: unknown[]) => Promise<number>
+              ).apply(model, args);
+              await new Promise((done) => setTimeout(done, 50));
+              return n;
+            };
+          },
+        });
+      }
+      if (key === "$transaction") {
+        return (fn: (tx: object) => unknown, options?: unknown) =>
+          (value as (f: unknown, o?: unknown) => unknown).call(
+            obj,
+            (tx: object) => fn(slowCount(tx) as object),
+            options,
+          );
+      }
+      return typeof value === "function" ? value.bind(obj) : value;
+    },
+  });
+}

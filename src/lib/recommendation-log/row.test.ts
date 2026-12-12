@@ -55,7 +55,14 @@ describe("logRowOf (T4)", () => {
       rawKind: "fair",
       adjustedKind: "buy",
       paramsVersion: "d722f7b5",
-      category: { ...evaluation.recommendation.signals.category! },
+      // Pinned, not read back from the evaluation (PR #28 review S51-TC-4).
+      category: {
+        reservedList: false,
+        age: "modern-era",
+        popularity: "unranked",
+        formatProfile: "casual",
+        digital: false,
+      },
     });
     for (const absent of ["id", "createdAt", "disagreed", "disagreedAt"]) {
       expect(row).not.toHaveProperty(absent);
