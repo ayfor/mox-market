@@ -9,6 +9,11 @@
 // fallback), the button still shows its label and no option is selected.
 // Classes are whole strings; state styling uses Headless UI's data
 // attributes (S2.4 ADV.1).
+//
+// S2.5 (AC-8, S2.5d7): below 768 px the same button is a chip. It holds the
+// full label and, with `chipLabel`, the short one ("MH2 · #12"), and CSS
+// shows one; the options become a bottom sheet in CSS only, so S2.3's
+// keyboard, commit and focus behaviour is unchanged.
 import { UI_COPY } from "@/lib/recommendation/ui-copy";
 import {
   Field,
@@ -36,6 +41,8 @@ export interface PrintingSelectProps {
   /** Called once per commit (Enter or a click), never on arrow keys. */
   readonly onCommit: (printingId: string) => void;
   readonly buttonRef?: Ref<HTMLButtonElement>;
+  /** The shown printing's chip label, built on the server (UI_COPY.printingChip). */
+  readonly chipLabel?: string;
 }
 
 export function PrintingSelect({
@@ -44,6 +51,7 @@ export function PrintingSelect({
   valueLabel,
   onCommit,
   buttonRef,
+  chipLabel,
 }: PrintingSelectProps) {
   return (
     <Field className="mm-selector mm-selector--printing">
@@ -54,7 +62,14 @@ export function PrintingSelect({
         disabled={options.length === 0}
       >
         <ListboxButton ref={buttonRef} className="mm-selector-button">
-          <span className="mm-selector-value">{valueLabel}</span>
+          <span className="mm-selector-value mm-selector-value--full">
+            {valueLabel}
+          </span>
+          {chipLabel !== undefined && (
+            <span className="mm-selector-value mm-selector-value--chip">
+              {chipLabel}
+            </span>
+          )}
           <SelectChevron />
         </ListboxButton>
         <ListboxOptions modal={false} className="mm-selector-options">

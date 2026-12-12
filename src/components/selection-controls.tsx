@@ -35,6 +35,8 @@ export interface SelectionControlsProps {
   /** The evaluated printing. */
   readonly printingId: string;
   readonly printingLabel: string;
+  /** The evaluated printing's chip label below 768 px, e.g. "MH2 · #12" (S2.5 AC-8). */
+  readonly printingChip?: string;
   /** The requested finish (the URL's), which FinishSelect shows. */
   readonly finish: ShownFinish;
   /** The evaluated printing's offered finishes. */
@@ -45,6 +47,7 @@ export function SelectionControls({
   options,
   printingId,
   printingLabel,
+  printingChip,
   finish,
   offeredFinishes,
 }: SelectionControlsProps) {
@@ -52,6 +55,7 @@ export function SelectionControls({
   const searchParams = useSearchParams();
   const printingButton = useRef<HTMLButtonElement>(null);
   const finishButton = useRef<HTMLButtonElement>(null);
+  const finishToggles = useRef<HTMLDivElement>(null);
   const { takeFocus } = navigation;
 
   // A switch unmounted the control just used; this mount takes the request,
@@ -61,10 +65,21 @@ export function SelectionControls({
     printing: printingId,
     finish,
   });
+  // A dock request is left for the price dock (S2.5d9). A finish switch
+  // focuses the pressed toggle where the toggles are the shown presentation
+  // (below 768 px, S2.5d8), else the Listbox button.
   useEffect(() => {
-    const request = takeFocus();
+    const request = takeFocus(["printing", "finish"]);
     if (request === null || request.href !== shownHref) return;
-    if (request.target === "printing") printingButton.current?.focus();
+    if (request.target === "printing") {
+      printingButton.current?.focus();
+      return;
+    }
+    const group = finishToggles.current;
+    const pressed = group?.querySelector<HTMLButtonElement>(
+      '[aria-pressed="true"]',
+    );
+    if (group && pressed && group.getClientRects().length > 0) pressed.focus();
     else finishButton.current?.focus();
   }, [takeFocus, shownHref]);
 
@@ -86,10 +101,12 @@ export function SelectionControls({
         options={options}
         value={printingId}
         valueLabel={printingLabel}
+        chipLabel={printingChip}
         onCommit={(id) => commitSelection({ printing: id }, "printing")}
       />
       <FinishSelect
         buttonRef={finishButton}
+        toggleGroupRef={finishToggles}
         options={offeredFinishes}
         value={finish}
         onCommit={(next) => commitSelection({ finish: next }, "finish")}

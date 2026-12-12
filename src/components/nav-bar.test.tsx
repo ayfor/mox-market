@@ -4,7 +4,7 @@
 // the copy modules.
 import { NAV_LABELS } from "@/lib/copy/entry-points";
 import { UI_COPY } from "@/lib/recommendation/ui-copy";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, test, vi } from "vitest";
@@ -111,5 +111,121 @@ describe("the nav tabs (T19, AC-14)", () => {
     const cta = screen.getByRole("link", { name: NAV_LABELS.ctaName });
     expect(cta).toHaveAttribute("href", "/");
     expect(cta).toHaveTextContent(NAV_LABELS.cta);
+  });
+});
+
+// S2.5 T8 (AC-7, S2.5d6): the mobile top bar's pieces. Both presentations
+// render (CSS shows one), so the desktop tablist tests above hold as they
+// are; these find the mobile pieces by their own names.
+describe("the mobile top bar and menu (S2.5 T8, AC-7)", () => {
+  // hidden: the open Dialog marks the rest of the page inert for assistive tech.
+  const menuButton = () =>
+    screen.getByRole("button", { name: NAV_LABELS.menu, hidden: true });
+
+  test("the brand link keeps its name; the CTA keeps its name and holds the short text", () => {
+    render(<NavBar />);
+    expect(
+      screen.getByRole("link", { name: NAV_LABELS.brandHome }),
+    ).toHaveAttribute("href", "/");
+    const cta = screen.getByRole("link", { name: NAV_LABELS.ctaName });
+    const short = cta.querySelector(".mm-nav-cta-short");
+    expect(short?.tagName).toBe("SPAN");
+    expect(short?.textContent).toBe(NAV_LABELS.ctaShort);
+    expect(cta.querySelector(".mm-nav-cta-long")?.textContent).toBe(
+      NAV_LABELS.cta,
+    );
+  });
+
+  test("the copy rows: ctaShort is New and menu is Menu, every other label unchanged (T15, AC-14)", () => {
+    expect(NAV_LABELS).toStrictEqual({
+      brand: "Mox Market",
+      brandHome: "Mox Market home",
+      evaluate: "Evaluate",
+      import: "Import",
+      about: "About",
+      cta: "New Listing Analysis",
+      ctaName: "New listing analysis",
+      ctaShort: "New",
+      menu: "Menu",
+    });
+  });
+
+  test("a menu button named Menu: aria-expanded false, then true once clicked", () => {
+    render(<NavBar />);
+    expect(menuButton()).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(menuButton());
+    expect(menuButton()).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  test("the sheet holds Evaluate as a link to /evaluate, and Import and About as soon items that never navigate or take focus", () => {
+    render(<NavBar />);
+    fireEvent.click(menuButton());
+    const sheet = screen.getByRole("dialog");
+    const evaluate = within(sheet).getByRole("link", {
+      name: NAV_LABELS.evaluate,
+    });
+    expect(evaluate).toHaveAttribute("href", "/evaluate");
+    for (const label of [NAV_LABELS.import, NAV_LABELS.about]) {
+      const item = [...sheet.querySelectorAll(".mm-nav-link--soon")].find(
+        (el) => el.textContent?.startsWith(label),
+      ) as HTMLElement | undefined;
+      expect(item, label).toBeDefined();
+      expect(item!.tagName).toBe("SPAN");
+      expect(item).toHaveAttribute("aria-disabled", "true");
+      expect(item).not.toHaveAttribute("href");
+      expect(item).not.toHaveAttribute("tabindex");
+      expect(item!.closest("a")).toBeNull();
+      expect(item!.textContent).toBe(`${label}${UI_COPY.navSoon}`);
+      item!.focus();
+      expect(document.activeElement).not.toBe(item);
+      fireEvent.click(item!);
+      expect(router.push).not.toHaveBeenCalled();
+      expect(router.prefetch).not.toHaveBeenCalled();
+    }
+    // Only the one link: no /import or /about anywhere in the sheet.
+    expect(
+      [...sheet.querySelectorAll("a")].map((a) => a.getAttribute("href")),
+    ).toEqual(["/evaluate"]);
+  });
+
+  test("Escape closes the sheet and focus returns to the menu button", async () => {
+    render(<NavBar />);
+    menuButton().focus();
+    fireEvent.click(menuButton());
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement ?? document.body, {
+        key: "Escape",
+      });
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(menuButton()).toHaveAttribute("aria-expanded", "false");
+    expect(document.activeElement).toBe(menuButton());
+  });
+
+  test("a click outside the sheet (the backdrop) closes it with focus on the menu button", async () => {
+    render(<NavBar />);
+    menuButton().focus();
+    fireEvent.click(menuButton());
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await act(async () => {
+      const outside = document.body;
+      fireEvent.pointerDown(outside);
+      fireEvent.mouseDown(outside);
+      fireEvent.pointerUp(outside);
+      fireEvent.mouseUp(outside);
+      fireEvent.click(outside);
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(menuButton());
+  });
+
+  test("closed, the menu adds no link to the bar (the S2.4 href list holds)", () => {
+    const { container } = render(<NavBar />);
+    expect(
+      [...container.querySelectorAll("a")].map((a) => a.getAttribute("href")),
+    ).toEqual(["/", "/evaluate", "/"]);
   });
 });

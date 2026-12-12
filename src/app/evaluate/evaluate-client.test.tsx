@@ -7,6 +7,8 @@ import {
   ENTRY_SUBMISSIONS,
   REJECTED_ENTRIES,
 } from "@/lib/__fixtures__/entry-submissions";
+import { EVALUATE_COPY, NAV_LABELS } from "@/lib/copy/entry-points";
+import { FORM_LABELS, SET_PICKER_LABELS } from "@/lib/copy/result-labels";
 import { submitMarkerKey } from "@/lib/entry-submit";
 import { UI_COPY } from "@/lib/recommendation/ui-copy";
 import { act, fireEvent, render, screen } from "@testing-library/react";
@@ -184,5 +186,64 @@ describe("/evaluate submits to resultHref (T7, AC-3, AC-15)", () => {
     expect(submit()).toHaveAccessibleDescription(UI_COPY.submitHelper);
     send();
     expect(router.push).not.toHaveBeenCalled();
+  });
+});
+
+// S2.5 T6 (AC-5): Evaluate A is CSS only. The page is the top bar, then the
+// hero, then the form, with unchanged strings; the form's fields are card,
+// Set, price, then the button, the order they stack in below 768 px.
+describe("Evaluate A (S2.5 T6, AC-5)", () => {
+  test("the hero strings are EVALUATE_COPY's and the labels FORM_LABELS'", () => {
+    const { container } = render(<EvaluatePageClient />);
+    expect(container.querySelector(".mm-hero-eyebrow")?.textContent).toBe(
+      EVALUATE_COPY.eyebrow,
+    );
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      EVALUATE_COPY.headline,
+    );
+    expect(container.querySelector(".mm-hero-subhead")?.textContent).toBe(
+      EVALUATE_COPY.description,
+    );
+    expect(EVALUATE_COPY).toStrictEqual({
+      title: "Evaluate",
+      eyebrow: "Evaluate",
+      headline: "Evaluate a card.",
+      description:
+        "Enter a card and a price. We'll tell you whether it's a deal.",
+    });
+    const labels = [...container.querySelectorAll(".mm-field-label")].map(
+      (l) => l.textContent,
+    );
+    expect(labels).toEqual([
+      FORM_LABELS.card,
+      SET_PICKER_LABELS.label,
+      FORM_LABELS.price,
+    ]);
+  });
+
+  test("top bar, hero, form in DOM order; the fields stack card, Set, price, button", () => {
+    const { container } = render(<EvaluatePageClient />);
+    const nav = container.querySelector("nav.mm-nav")!;
+    const hero = container.querySelector(".mm-hero")!;
+    const form = container.querySelector("form.mm-form-panel")!;
+    expect(
+      nav.compareDocumentPosition(hero) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      hero.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: NAV_LABELS.menu }),
+    ).toBeInTheDocument();
+    const fields = [...form.querySelectorAll(".mm-form-row > .mm-field")].map(
+      (f) =>
+        [...f.classList].find((c) => c.startsWith("mm-field--")) ?? "mm-field",
+    );
+    expect(fields).toEqual([
+      "mm-field--grow",
+      "mm-field--set",
+      "mm-field--price",
+      "mm-field--btn",
+    ]);
   });
 });

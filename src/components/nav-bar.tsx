@@ -2,8 +2,10 @@
 
 import { NAV_LABELS } from "@/lib/copy/entry-points";
 import { UI_COPY } from "@/lib/recommendation/ui-copy";
+import { CloseButton } from "@headlessui/react";
 import Link from "next/link";
 import "./nav-bar.css";
+import { NavMenu } from "./nav-menu";
 
 /** The one section with a page today; Import and About are "soon" (C1.45 = B). */
 type NavSection = "evaluate";
@@ -17,13 +19,19 @@ type NavBarProps = {
  * A tab with no page yet (S2.4d11, AC-14): a span, not a link, so it has no
  * href, takes no focus, never navigates and is never prefetched.
  */
-function SoonTab({ label }: { label: string }) {
+function SoonTab({
+  label,
+  inTablist = true,
+}: {
+  label: string;
+  inTablist?: boolean;
+}) {
   return (
     <span
       className="mm-nav-link mm-nav-link--soon"
-      role="tab"
+      role={inTablist ? "tab" : undefined}
       aria-disabled="true"
-      aria-selected="false"
+      aria-selected={inTablist ? "false" : undefined}
     >
       {label}
       <span className="mm-nav-soon">{UI_COPY.navSoon}</span>
@@ -40,6 +48,11 @@ function SoonTab({ label }: { label: string }) {
  *     active section gets a Ruby-tinted glass background (state indicator);
  *     Import and About are disabled "soon" segments until they exist
  *   - Solid Ruby `+ New Listing Analysis` CTA on the right (action)
+ *
+ * Below 768 px (S2.5 AC-7, S2.5d6) CSS makes it a 56 px top bar: the
+ * tablist hides, the CTA shows its short text (its accessible name is
+ * unchanged), and a menu button opens a sheet with the same three sections.
+ * Both presentations render; CSS shows one (S2.5d3).
  *
  * Per the design grammar in `software--mox-market-design-language.md`:
  *   solid = action, glass with tint = state. The CTA is solid Ruby; the
@@ -84,8 +97,34 @@ export function NavBar({ active = "evaluate" }: NavBarProps) {
             <path d="M12 4.5v15m7.5-7.5h-15" />
           </svg>
         </span>
-        <span>{NAV_LABELS.cta}</span>
+        <span className="mm-nav-cta-long">{NAV_LABELS.cta}</span>
+        <span className="mm-nav-cta-short">{NAV_LABELS.ctaShort}</span>
       </Link>
+
+      <NavMenu>
+        <ul className="mm-nav-sheet-list">
+          <li>
+            <CloseButton
+              as={Link}
+              className={
+                active === "evaluate"
+                  ? "mm-nav-sheet-link on"
+                  : "mm-nav-sheet-link"
+              }
+              href="/evaluate"
+              aria-current={active === "evaluate" ? "page" : undefined}
+            >
+              {NAV_LABELS.evaluate}
+            </CloseButton>
+          </li>
+          <li>
+            <SoonTab label={NAV_LABELS.import} inTablist={false} />
+          </li>
+          <li>
+            <SoonTab label={NAV_LABELS.about} inTablist={false} />
+          </li>
+        </ul>
+      </NavMenu>
     </nav>
   );
 }

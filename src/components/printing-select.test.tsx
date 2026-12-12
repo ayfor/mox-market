@@ -147,3 +147,86 @@ describe("PrintingSelect (T10, AC-1, AC-11)", () => {
     expect(button()).toBeDisabled();
   });
 });
+
+// S2.5 T9 (AC-8, S2.5d7): below 768 px the same button is the printing chip.
+// It holds the full label and the chip label (CSS shows one), keeps its
+// name, and the list behaves exactly as before when CSS makes it a sheet.
+describe("the printing chip (S2.5 T9, AC-8)", () => {
+  function renderChip() {
+    const onCommit = vi.fn();
+    render(
+      <div>
+        <PrintingSelect
+          options={OPTIONS}
+          value="mh2-12"
+          valueLabel="Modern Horizons 2 (MH2) · #12"
+          chipLabel="MH2 · #12"
+          onCommit={onCommit}
+        />
+        <p>outside</p>
+      </div>,
+    );
+    return onCommit;
+  }
+
+  test("the button keeps a name starting with Printing and holds both labels", () => {
+    renderChip();
+    expect(button()).toHaveAccessibleName(
+      new RegExp(`^${UI_COPY.printingLabel}`),
+    );
+    expect(
+      button().querySelector(".mm-selector-value--chip")?.textContent,
+    ).toBe("MH2 · #12");
+    expect(
+      button().querySelector(".mm-selector-value--full")?.textContent,
+    ).toBe("Modern Horizons 2 (MH2) · #12");
+  });
+
+  test("without a chip label only the full label renders", () => {
+    renderSelect();
+    expect(button().querySelector(".mm-selector-value--chip")).toBeNull();
+  });
+
+  test("in the sheet: three ArrowDown commit 0 times, then Enter exactly once", async () => {
+    const onCommit = renderChip();
+    await open();
+    for (let i = 0; i < 3; i++) await key("ArrowDown");
+    expect(onCommit).not.toHaveBeenCalled();
+    await key("Enter");
+    expect(onCommit).toHaveBeenCalledTimes(1);
+  });
+
+  test("Escape closes it with 0 commits", async () => {
+    const onCommit = renderChip();
+    await open();
+    await key("Escape");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  test("a click outside the open list (the scrim) closes it with 0 commits", async () => {
+    const onCommit = renderChip();
+    await open();
+    const outside = screen.getByText("outside");
+    await act(async () => {
+      fireEvent.pointerDown(outside);
+      fireEvent.mouseDown(outside);
+      fireEvent.pointerUp(outside);
+      fireEvent.mouseUp(outside);
+      fireEvent.click(outside);
+    });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  test("the selected option is marked aria-selected", async () => {
+    renderChip();
+    const list = await open();
+    const selected = [...list.querySelectorAll('[role="option"]')].filter(
+      (o) => o.getAttribute("aria-selected") === "true",
+    );
+    expect(selected.map((o) => o.textContent)).toEqual([
+      "Modern Horizons 2 (MH2) · #12",
+    ]);
+  });
+});

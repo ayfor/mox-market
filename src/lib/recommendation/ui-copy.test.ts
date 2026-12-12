@@ -9,7 +9,7 @@ import { MAX_ASKING_PRICE_CENTS, MIN_ASKING_PRICE_CENTS } from "./limits";
 import { FINISH_LABELS, UI_COPY } from "./ui-copy";
 
 describe("UI_COPY is F1's UI-strings table (T14)", () => {
-  test("every string equals F1's text, 15 keys", () => {
+  test("every string equals F1's text, 16 keys (S2.5 AC-14 adds printingChip)", () => {
     expect(UI_COPY).toStrictEqual({
       errorPanel: "Couldn't reach price data — try again.",
       submitHelper: "Enter a card and a price.",
@@ -26,8 +26,9 @@ describe("UI_COPY is F1's UI-strings table (T14)", () => {
       finishLabel: "Finish",
       printingOption: "{set_name} ({SET}) · #{collector_number}",
       navSoon: "soon",
+      printingChip: "{SET} · #{collector_number}",
     });
-    expect(Object.keys(UI_COPY)).toHaveLength(15);
+    expect(Object.keys(UI_COPY)).toHaveLength(16);
   });
 
   test("FINISH_LABELS is Normal and Foil, with no etched key (C1.08 = A)", () => {

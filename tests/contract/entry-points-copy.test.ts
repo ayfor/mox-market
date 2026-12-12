@@ -34,6 +34,9 @@ const STORY_TSX = [
   "src/app/layout.tsx",
   "src/app/evaluate/page.tsx",
   "src/app/evaluate/evaluate-client.tsx",
+  // S2.5 (T15, AC-14): the price dock and the mobile menu.
+  "src/components/price-dock.tsx",
+  "src/components/nav-menu.tsx",
 ];
 
 /**

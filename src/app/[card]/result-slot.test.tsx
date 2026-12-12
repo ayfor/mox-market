@@ -14,10 +14,12 @@ import {
 } from "@/lib/__fixtures__/esper-sentinel-prints";
 import { LOADING_LABEL } from "@/lib/copy/result-labels";
 import type { Evaluation } from "@/lib/evaluation/build-evaluation";
+import { withCategory } from "@/lib/recommendation/classify";
 import {
   computeTieredRecommendation,
   servedRecommendation,
 } from "@/lib/recommendation/engine";
+import { classifyFixtureNamed } from "@/lib/recommendation/fixtures";
 import { UI_COPY } from "@/lib/recommendation/ui-copy";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Suspense, use } from "react";
@@ -494,5 +496,115 @@ describe("the stale banner across a switch (ADV-1, AC-12)", () => {
   test("the first load's fallback has no banner: nothing has reported one yet", () => {
     render(<SlotPage paramsKey="a" streaming />);
     expect(aboveGrid(skeleton()!)).toEqual([]);
+  });
+});
+
+// S2.5 T14 (AC-13, S2.5d10, S2.5d12): the mobile skeleton reserves the dock
+// and the chip line the last settled panel had. The slot reads that panel
+// from its own DOM: an ok panel marks the next skeleton data-dock (which
+// also keeps the entry form hidden below 768 px); an error or a miss does
+// not. Before any panel settles, the fallback assumes an ok panel.
+describe("the mobile skeleton's dock and chip line (S2.5 T14)", () => {
+  test("PanelSkeleton holds one dock slot and one chip-line slot; data-dock only when asked", () => {
+    const { container, rerender } = render(<PanelSkeleton />);
+    const root = () => container.querySelector(".mm-skeleton")!;
+    expect(root().querySelectorAll('[data-skeleton-part="dock"]')).toHaveLength(
+      1,
+    );
+    expect(
+      root().querySelectorAll('[data-skeleton-part="chips"]'),
+    ).toHaveLength(1);
+    // The chip line sits in the heading, after the set line.
+    expect(
+      root().querySelector(
+        '.mm-card-heading > [data-skeleton-part="set"] + [data-skeleton-part="chips"]',
+      ),
+    ).not.toBeNull();
+    // The dock slot is the skeleton's last child, as the dock is the panel's.
+    expect(root().lastElementChild).toHaveAttribute(
+      "data-skeleton-part",
+      "dock",
+    );
+    expect(root()).not.toHaveAttribute("data-dock");
+    rerender(<PanelSkeleton dock chipRowHeight={0} />);
+    expect(root()).toHaveAttribute("data-dock");
+    expect(root().querySelector('[data-skeleton-part="chips"]')).toBeNull();
+  });
+
+  test("the first load's fallback carries data-dock and one chip line", () => {
+    render(<SlotPage paramsKey="a" streaming />);
+    const fallback = skeleton()!;
+    expect(fallback).toHaveAttribute("data-dock");
+    expect(
+      fallback.querySelector<HTMLElement>('[data-skeleton-part="chips"]')!.style
+        .height,
+    ).toBe("28px");
+  });
+
+  test("after an ok panel settled, the pending skeleton carries data-dock; with no chips it reserves no chip line", async () => {
+    const nav = pendingNavigation();
+    router.push.mockImplementation(() => nav.promise);
+    render(<SlotPage paramsKey="a" evaluation={okEvaluation(false)} />);
+    await switchToFoil();
+    const pending = skeleton()!;
+    expect(pending).toHaveAttribute("data-dock");
+    expect(pending.querySelector('[data-skeleton-part="chips"]')).toBeNull();
+    await nav.settle();
+  });
+
+  test("after an ok panel with chips settled, the pending skeleton reserves its chip line", async () => {
+    const nav = pendingNavigation();
+    router.push.mockImplementation(() => nav.promise);
+    const e = okEvaluation(false);
+    const tiers = withCategory(
+      e.tiers,
+      classifyFixtureNamed("CL-RESERVED").expected,
+    );
+    const withChips = {
+      ...e,
+      tiers,
+      recommendation: servedRecommendation(tiers),
+    };
+    const { container } = render(
+      <SlotPage paramsKey="a" evaluation={withChips} />,
+    );
+    expect(container.querySelector(".mm-category-chips")).not.toBeNull();
+    await switchToFoil();
+    expect(
+      skeleton()!.querySelector<HTMLElement>('[data-skeleton-part="chips"]')!
+        .style.height,
+    ).toBe("28px");
+    await nav.settle();
+  });
+
+  test("after an error panel settled, a retry's pending skeleton has no data-dock", async () => {
+    const nav = pendingNavigation();
+    router.refresh.mockImplementation(() => nav.promise);
+    render(<SlotPage paramsKey="a" evaluation={{ status: "error" }} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    });
+    const pending = skeleton()!;
+    expect(pending).not.toBeNull();
+    expect(pending).not.toHaveAttribute("data-dock");
+    await nav.settle();
+  });
+
+  test("after a miss settled, a Back's streaming fallback has no data-dock", () => {
+    const { rerender } = render(
+      <SlotPage paramsKey="a" evaluation={okEvaluation(false)} />,
+    );
+    rerender(<SlotPage paramsKey="b" evaluation={{ status: "not_found" }} />);
+    rerender(<SlotPage paramsKey="c" streaming />);
+    expect(skeleton()).not.toHaveAttribute("data-dock");
+  });
+
+  test("an ok panel after a miss brings data-dock back for the next fallback", () => {
+    const { rerender } = render(
+      <SlotPage paramsKey="a" evaluation={{ status: "not_found" }} />,
+    );
+    rerender(<SlotPage paramsKey="b" evaluation={okEvaluation(false)} />);
+    rerender(<SlotPage paramsKey="c" streaming />);
+    expect(skeleton()).toHaveAttribute("data-dock");
   });
 });

@@ -115,3 +115,123 @@
   background: var(--bg-amethyst-15);
   font-weight: var(--fw-semibold);
 }
+
+/* The mobile presentations (S2.5d3): the printing chip's short label and
+   the finish toggles hide at 768 px and up, so the desktop row is as
+   before. */
+.mm-selector-value--chip,
+.mm-finish-toggles {
+  display: none;
+}
+
+/* ─────────────────────────────────────────────────────────
+   MOBILE (S2.5 AC-8, AC-9; Figma 262:262 "Selector chips"). The printing
+   button becomes a 44 px pill showing "MH2 · #12" whose list is a bottom
+   sheet (fixed, 70vh at most, 48 px rows, over a scrim drawn by its own
+   shadow in --panel-base, so a tap on the scrim is outside the list and closes it with no
+   commit). The finish Listbox gives way to one toggle per offered finish.
+   The field labels hide visually; the button keeps its name (S2.5d7).
+   ───────────────────────────────────────────────────────── */
+@media (max-width: 767px) {
+  .mm-selector-row .mm-selector {
+    display: flex;
+    align-items: center;
+    height: 44px;
+  }
+  .mm-selector--printing {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .mm-selector--finish {
+    flex: 0 0 auto;
+  }
+  .mm-selector--printing .mm-selector-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .mm-selector--finish .mm-selector-label,
+  .mm-selector--finish .mm-selector-button {
+    display: none;
+  }
+
+  .mm-selector--printing .mm-selector-button {
+    gap: 6px;
+    width: auto;
+    max-width: 100%;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border-color: var(--glass-stroke);
+    background: var(--glass-fill);
+    font: 500 14px/1 var(--font-sans);
+  }
+  .mm-selector--printing .mm-selector-chevron {
+    flex-basis: 12px;
+    width: 12px;
+    height: 12px;
+  }
+  .mm-selector-value--full {
+    display: none;
+  }
+  .mm-selector-value--chip {
+    display: inline;
+  }
+
+  .mm-selector--printing .mm-selector-options {
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    min-width: 0;
+    max-height: 70vh;
+    overflow-y: auto;
+    padding: 8px max(8px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    border-width: 1px 0 0;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 0 0 100vmax var(--panel-base);
+  }
+  .mm-selector--printing .mm-selector-option {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 8px 12px;
+    font-size: 16px;
+  }
+
+  .mm-finish-toggles {
+    display: flex;
+    gap: 4px;
+  }
+  .mm-finish-toggle {
+    height: 44px;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: var(--mox-radius-md);
+    background: none;
+    color: var(--fg-primary);
+    font: 500 14px/1 var(--font-sans);
+    cursor: pointer;
+  }
+  .mm-finish-toggle[aria-pressed="true"] {
+    background: var(--bg-ruby-soft);
+  }
+  .mm-finish-toggle:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+  .mm-finish-toggle:focus-visible {
+    outline: 2px solid var(--mox-sapphire-bright);
+    outline-offset: 2px;
+  }
+}

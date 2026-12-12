@@ -66,29 +66,6 @@
   box-shadow: 0 8px 32px -4px rgba(0, 0, 0, 0.4);
 }
 
-/* ───── Mobile ─ stack vertically, no scale ───── */
-@media (max-width: 768px) {
-  .landing-page {
-    display: block;
-    overflow-y: auto;
-    overflow-x: hidden;
-    height: auto;
-    min-height: 100vh;
-  }
-  .landing-grid {
-    grid-template-columns: 1fr;
-    gap: 16px;
-    padding: 16px;
-    width: 100%;
-    height: auto;
-    transform: none;
-  }
-  .landing-panel {
-    height: auto;
-    aspect-ratio: 660 / 804;
-  }
-}
-
 /* ───── LEFT PANEL — agate ground + wordmark ───── */
 .landing-panel-left::before {
   content: "";
@@ -455,66 +432,168 @@
   color: var(--mox-white);
 }
 
-/* Note: viewport-width responsiveness for desktop is handled by the
-   transform: scale() on .landing-grid above. The 768px mobile-stack
-   block at the top of this file handles small viewports.
-   Internal content stays in design coordinates; below ~660px width,
-   internal text/layout is not pixel-perfect — TODO when V2 mobile
-   spec exists. */
+/* Viewport-width responsiveness at 768 px and up is the transform: scale()
+   on .landing-grid above; internal content stays in design coordinates.
+   Below 768 px the MOBILE block at the end of this file lays the page out
+   as Landing A (S2.5). */
 
-/* Narrow screens (review UI-1). The panel keeps its 660 × 804 aspect but
-   not its scale, so the dark section under the ruby band shrinks with the
-   viewport. Up to 768 px the row wraps: the card on its own line, the Set
-   picker on its own full-width line under it (with room for its label),
-   then the price and the button. */
-@media (max-width: 768px) {
-  /* The panel's content is taller than the panel here, and focusing the
-     card field scrolled the overflow: hidden panel by about 17 px, which
-     pushed the suggestion list past its top edge. clip cannot scroll. */
-  .landing-panel {
-    overflow: clip;
+/* ─────────────────────────────────────────────────────────
+   MOBILE (S2.5, AC-4, AC-16; Figma 260:6, Landing A "stacked editorial").
+   One breakpoint, (max-width: 767px) (S2.5d2). The grid becomes one column
+   in DOM order: the wordmark panel, the ruby band, the prompt and the form,
+   then the site footer. Panels drop the 660 × 804 aspect and the absolute
+   layout and size to their content; decorations hide; the scale is off.
+   The form keeps the Set picker on its own full-width row between the card
+   field and the price row (S2.5d5), and the budget fits the Evaluate button
+   inside a 390 × 664 viewport (S2.5d4).
+   ───────────────────────────────────────────────────────── */
+@media (max-width: 767px) {
+  .landing-page {
+    display: block;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
   }
+  .landing-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    width: auto;
+    height: auto;
+    padding: 12px max(12px, env(safe-area-inset-right)) 16px
+      max(12px, env(safe-area-inset-left));
+    transform: none;
+  }
+  .landing-panel {
+    height: auto;
+    aspect-ratio: auto;
+    border-radius: var(--mox-radius-xl);
+  }
+
+  /* Decorations hide (AC-4). */
+  .landing-deco-plus-left,
+  .landing-deco-diamond-text,
+  .landing-deco-diamond,
+  .landing-divider-top,
+  .landing-dots-vert,
+  .landing-dots-horiz,
+  .landing-iso-gem-wrap,
+  .landing-dark-deco-plus,
+  .landing-ruby-band-line,
+  .landing-ruby-band-dot {
+    display: none;
+  }
+
+  /* The designed line breaks give way to the narrow measure: each break
+     follows a space (Lines in page.tsx), so the text reflows with spaces. */
+  .landing-ruby-question br,
+  .landing-prompt br {
+    display: none;
+  }
+  /* Except the prompt's break after its first sentence, as the draft sets
+     it: "Enter a Card and a Price." / "We'll Tell You." */
+  .landing-prompt br:nth-of-type(3) {
+    display: inline;
+  }
+
+  /* Wordmark panel: logo mark, the two-line wordmark, the tagline. */
+  .landing-panel-left {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 20px;
+  }
+  /* The mark's PNG is about half padding: at 80 px the gem is the
+     draft's 40 px, and the negative margins keep 40 px of layout. */
+  .landing-hex-gem {
+    position: static;
+    width: 80px;
+    height: 80px;
+    margin: -20px;
+  }
+  .landing-wordmark {
+    position: static;
+    font: 900 64px/60px var(--font-sans);
+  }
+  .landing-wordmark.mox {
+    margin-top: 2px;
+  }
+  .landing-wordmark.market {
+    margin-top: -10px;
+  }
+  .landing-tagline {
+    position: static;
+    font: 500 14px/18px var(--font-sans);
+  }
+
+  /* The right panel's three parts flow on the page's own ground. */
+  .landing-panel-right {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .landing-ruby-band {
+    position: static;
+    height: auto;
+    padding: 20px 24px;
+    border-radius: var(--mox-radius-xl);
+  }
+  .landing-ruby-question {
+    position: static;
+    font: 900 32px/36px var(--font-sans);
+  }
+  .landing-dark-section {
+    position: static;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding-top: 16px;
+    background: transparent;
+  }
+  .landing-prompt {
+    position: static;
+    font: 900 22px/26px var(--font-sans);
+    letter-spacing: -0.01em;
+  }
+
+  /* The form: the card field, the Set picker (label in flow above a 44 px
+     button), then the price and Evaluate on one row. */
   .landing-form {
+    position: relative;
+    inset: auto;
     flex-wrap: wrap;
-    row-gap: 26px;
+    align-items: flex-end;
+    gap: 10px;
   }
   .landing-form-card,
   .landing-form-set {
     flex: 1 1 100%;
   }
-  .landing-form-input.price {
-    flex: 1 1 auto;
-  }
-}
-
-/* Below 480 px three lines would climb into the ruby band, so the Set
-   picker is hidden and the form keeps main's one line; the result page's
-   form still offers it. The card field keeps at least 72 px (on main it
-   reached 0 px at 320 px wide), the price and the button giving way first.
-   The suggestion list, which opens upward, is capped to the room between
-   the field and the panel's top edge: the panel is (100vw - 32px) × 804 /
-   660 tall, the field's top sits 85 px above its bottom (measured at 320
-   and 390 px), and the list keeps its 6 px gap, with 5 px to spare. */
-@media (max-width: 480px) {
-  .landing-form {
-    flex-wrap: nowrap;
-  }
   .landing-form-set {
-    display: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
   }
-  .landing-form-card {
-    flex: 1 1 0;
-    min-width: 72px;
+  .landing-form-set-label {
+    position: static;
+  }
+  .landing-form-input {
+    height: 48px;
+    font-size: 16px;
   }
   .landing-form-input.price {
-    flex: 0 1 110px;
-    min-width: 64px;
+    flex: 1 1 0;
+    min-width: 0;
   }
   .landing-form-submit {
-    flex: 0 1 88px;
-    min-width: 72px;
+    flex: 0 0 120px;
+    width: 120px;
+    height: 48px;
   }
-  .landing-form .mm-combobox-options--above {
-    max-height: min(280px, calc((100vw - 32px) * 804 / 660 - 96px));
+  .landing-form-messages {
+    position: static;
+    flex: 1 1 100%;
   }
 }

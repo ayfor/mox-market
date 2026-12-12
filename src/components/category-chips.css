@@ -67,11 +67,24 @@
   opacity: 1;
 }
 
-/* Narrow screens: the bubble anchors to the row's left edge and never
-   outgrows it, so .mm-app's overflow-x never clips it (S3.2 ADV UB-1). */
-@media (max-width: 760px) {
+/* MOBILE (S2.5d2): the bubble anchors to the row's left edge and never
+   outgrows it, so .mm-app's overflow-x never clips it (S3.2 ADV UB-1). The
+   row centres under the printing line (S2.5d14), and each chip keeps its
+   28 px pill but takes a 44 px hit area (AC-3, S2.5d16): 8 px of padding
+   above and below, the pill's edge drawn 8 px inside as an inset outline,
+   and a matching negative margin, so the row's layout is unchanged. */
+@media (max-width: 767px) {
+  .mm-category-chips {
+    justify-content: center;
+  }
   .mm-category-chip {
     position: static;
+    height: 44px;
+    margin-block: -8px;
+    padding-block: 8px;
+    border-width: 0;
+    outline: 1px solid var(--glass-stroke-strong);
+    outline-offset: -9px;
   }
   .mm-category-chip::after {
     left: 0;

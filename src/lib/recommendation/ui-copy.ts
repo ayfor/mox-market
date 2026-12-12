@@ -36,6 +36,8 @@ export const UI_COPY = Object.freeze({
   printingOption: "{set_name} ({SET}) · #{collector_number}",
   /** The disabled Import and About nav tabs (S2.4 AC-14, C1.45 = B). */
   navSoon: "soon",
+  /** PrintingSelect's chip below 768 px, e.g. "MH2 · #12" (S2.5 AC-8, AC-14). */
+  printingChip: "{SET} · #{collector_number}",
 } as const);
 
 /** The finishes Phase 1 shows; etched is hidden (C1.08 = A). */

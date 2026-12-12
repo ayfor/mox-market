@@ -30,7 +30,7 @@ export const LANDING_COPY = Object.freeze({
   pricePlaceholder: "$ Price",
 } as const);
 
-/** The nav bar's link and tab labels, and the accessible names of its two icon links. */
+/** The nav bar's link and tab labels, and the accessible names of its two icon links and its menu button. */
 export const NAV_LABELS = Object.freeze({
   brand: "Mox Market",
   brandHome: "Mox Market home",
@@ -39,6 +39,10 @@ export const NAV_LABELS = Object.freeze({
   about: "About",
   cta: "New Listing Analysis",
   ctaName: "New listing analysis",
+  /** The CTA's visible text below 768 px; its accessible name stays ctaName (S2.5 AC-7). */
+  ctaShort: "New",
+  /** The mobile menu button's accessible name (S2.5 AC-7). */
+  menu: "Menu",
 } as const);
 
 /**

@@ -112,7 +112,8 @@ describe("the shock annotation's rules (S3.2 T16; S3.2d9)", () => {
   // bubble's containing block is the head (the icon is static), it starts
   // at the head's left edge, and its border box never outgrows the head.
   test("on narrow screens the bubble anchors to the head and stays inside it", () => {
-    const NARROW = "@media (max-width: 760px)";
+    // S2.5 (AC-1): the narrow rules moved to the one mobile breakpoint.
+    const NARROW = "@media (max-width: 767px)";
     const narrow = (selector: string) =>
       extractRules(RESULT_CSS)
         .filter(
@@ -293,8 +294,12 @@ describe("the selector row's geometry (T15, AC-12)", () => {
     expect(base(".mm-skeleton-selector").width).toBe("100%");
   });
 
+  // S2.5 (AC-8, AC-9, AC-13): below 768 px the row is one 44 px line (the
+  // printing chip and the finish toggles), which the controls and the
+  // skeleton's slots fill alike, so the S2.3 invariant holds there at 44 px.
   test("no rule anywhere changes those heights: every breakpoint keeps the row's height and two tracks", () => {
-    const rowHeight = base(".mm-selector-row").height;
+    const MOBILE = "@media (max-width: 767px)";
+    const desktopRowHeight = base(".mm-selector-row").height;
     for (const [css, name] of [
       [RESULT_CSS, "result.css"],
       [SELECTOR_CSS, "selection-controls.css"],
@@ -312,6 +317,9 @@ describe("the selector row's geometry (T15, AC-12)", () => {
               where,
             ).not.toContain(property);
             if (property === "height") {
+              const rowHeight = rule.atRules.includes(MOBILE)
+                ? "44px"
+                : desktopRowHeight;
               expect(value, where).toBe(
                 selector === ".mm-selector-row" ? rowHeight : "100%",
               );
@@ -329,6 +337,16 @@ describe("the selector row's geometry (T15, AC-12)", () => {
         (r) => r.atRules.length > 0,
       ),
     ).toBe(true);
+    // Below 768 px each control in the row is the row's 44 px.
+    const mobileControl = rulesFor(
+      SELECTOR_CSS,
+      ".mm-selector-row .mm-selector",
+    )
+      .filter((r) => r.atRules.includes(MOBILE))
+      .flatMap((r) => r.declarations);
+    expect(mobileControl).toEqual(
+      expect.arrayContaining([{ property: "height", value: "44px" }]),
+    );
   });
 
   test("a control's label row, gap and 40 px button fill the row's height exactly", () => {

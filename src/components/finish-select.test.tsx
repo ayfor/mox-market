@@ -105,3 +105,94 @@ describe("FinishSelect (T11, AC-4, AC-9, AC-11)", () => {
     expect(onCommit).toHaveBeenCalledExactlyOnceWith("foil");
   });
 });
+
+// S2.5 T10 (AC-9, S2.5d8): the finish toggles CSS shows below 768 px. One
+// toggle per offered finish in FINISH order, aria-pressed on the value; in
+// the S2.3 AC-9 state the requested finish is pressed and disabled; a click
+// (Enter and Space are native clicks) commits, arrow keys never do, and the
+// pressed toggle commits nothing. Never Etched.
+describe("the finish toggles (S2.5 T10, AC-9)", () => {
+  const group = () => screen.getByRole("group", { name: UI_COPY.finishLabel });
+  const toggle = (name: string) =>
+    Array.from(group().querySelectorAll("button")).find(
+      (b) => b.textContent === name,
+    )!;
+
+  test('a group named Finish: "Normal" pressed and "Foil" not, for normal and foil offered', () => {
+    renderSelect(["normal", "foil"], "normal");
+    const buttons = [...group().querySelectorAll("button")];
+    expect(buttons.map((b) => b.textContent)).toEqual(["Normal", "Foil"]);
+    expect(toggle("Normal")).toHaveAttribute("aria-pressed", "true");
+    expect(toggle("Foil")).toHaveAttribute("aria-pressed", "false");
+    for (const b of buttons) {
+      expect(b).toHaveAttribute("type", "button");
+      expect(b).toBeEnabled();
+    }
+  });
+
+  test('the AC-9 state: only foil offered, normal requested → "Normal" pressed and disabled, "Foil" enabled and not pressed', () => {
+    renderSelect(["foil"], "normal");
+    const buttons = [...group().querySelectorAll("button")];
+    expect(buttons.map((b) => b.textContent)).toEqual(["Normal", "Foil"]);
+    expect(toggle("Normal")).toHaveAttribute("aria-pressed", "true");
+    expect(toggle("Normal")).toBeDisabled();
+    expect(toggle("Foil")).toHaveAttribute("aria-pressed", "false");
+    expect(toggle("Foil")).toBeEnabled();
+  });
+
+  test('only foil offered with foil requested → "Foil" alone; never Etched', () => {
+    renderSelect(["foil"], "foil");
+    expect(
+      [...group().querySelectorAll("button")].map((b) => b.textContent),
+    ).toEqual(["Foil"]);
+    expect(group()).not.toHaveTextContent(/etched/i);
+  });
+
+  test("a click on Foil commits foil once", () => {
+    const onCommit = renderSelect(["normal", "foil"], "normal");
+    fireEvent.click(toggle("Foil"));
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith("foil");
+  });
+
+  test.each(["Enter", " "])(
+    "%j on a focused Foil commits once (a native button click)",
+    async (k) => {
+      const onCommit = renderSelect(["normal", "foil"], "normal");
+      toggle("Foil").focus();
+      expect(document.activeElement).toBe(toggle("Foil"));
+      // jsdom does not synthesise the click a browser fires for Enter or
+      // Space on a button, so the test fires it as the browser would.
+      await key(k);
+      expect(onCommit).not.toHaveBeenCalled();
+      fireEvent.click(document.activeElement!);
+      expect(onCommit).toHaveBeenCalledTimes(1);
+      expect(onCommit).toHaveBeenCalledWith("foil");
+    },
+  );
+
+  test("arrow keys on a toggle commit 0 times", async () => {
+    const onCommit = renderSelect(["normal", "foil"], "normal");
+    toggle("Normal").focus();
+    for (const k of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]) {
+      await key(k);
+    }
+    toggle("Foil").focus();
+    for (const k of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]) {
+      await key(k);
+    }
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  test("a click on the pressed toggle commits 0 times; a disabled one too", () => {
+    const onCommit = renderSelect(["normal", "foil"], "normal");
+    fireEvent.click(toggle("Normal"));
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  test("the disabled AC-9 toggle commits nothing when clicked", () => {
+    const onCommit = renderSelect(["foil"], "normal");
+    fireEvent.click(toggle("Normal"));
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+});
