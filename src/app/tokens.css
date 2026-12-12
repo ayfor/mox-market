@@ -45,6 +45,18 @@
   /* Dense base under a glass panel that carries body text: Onyx at 88%,
      so the page grain no longer reads through the decision panel. */
   --panel-base:        rgba(12, 12, 12, 0.88);
+  /* S2.6d2: the one dense glass surface for every translucent field and
+     panel that carries text over the grain: the strong glass tint over
+     --panel-base (total alpha 0.887). Hover takes the Amethyst tint instead. */
+  --glass-surface: linear-gradient(var(--glass-fill-strong), var(--glass-fill-strong)), var(--panel-base);
+  --glass-surface-hover: linear-gradient(var(--bg-amethyst-12), var(--bg-amethyst-12)), var(--panel-base);
+  /* Placeholder on a white field: Onyx at 60% (5.16:1 on Mox White); Grey
+     Olive there is 3.49:1 (S2.6 Deviation 1). Dark fields keep Grey Olive. */
+  --fg-placeholder-on-light: rgba(12, 12, 12, 0.6);
+  /* The hairline on a white field: the old literal, as a token (S2.6 Deviation 6). */
+  --stroke-on-light:   rgba(12, 12, 12, 0.05);
+  /* The landing wordmark panel's tint over its agate art (S2.6d6). */
+  --panel-art-tint:    rgba(12, 12, 12, 0.59);
 
   /* --- Verdict palette --- */
   --verdict-buy:      var(--mox-emerald);   /* Buy / Good Deal */

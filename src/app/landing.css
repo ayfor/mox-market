@@ -15,6 +15,13 @@
   font-family: var(--font-sans);
   display: grid;
   place-items: center;
+  /* RL-6 (S2.6d5): centre the grid's one track even when it is wider or
+     taller than the viewport, so the scaled grid's centre is the viewport's.
+     Plain center first, for a browser that rejects unsafe. */
+  justify-content: center;
+  justify-content: unsafe center;
+  align-content: center;
+  align-content: unsafe center;
   overflow: hidden;
 }
 .landing-page::before {
@@ -79,9 +86,9 @@
   content: "";
   position: absolute;
   inset: 0;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  background: rgba(12, 12, 12, 0.59);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  background: var(--panel-art-tint);
   pointer-events: none;
 }
 .landing-panel-left > * {
@@ -335,7 +342,7 @@
   transition: box-shadow 120ms ease;
 }
 .landing-form-input::placeholder {
-  color: var(--mox-grey-olive);
+  color: var(--fg-placeholder-on-light);
 }
 .landing-form-input:focus {
   box-shadow: 0 0 0 2px rgba(158, 0, 49, 0.5);
@@ -435,14 +442,17 @@
 /* Viewport-width responsiveness at 768 px and up is the transform: scale()
    on .landing-grid above; internal content stays in design coordinates.
    At 768 px and below the MOBILE block at the end of this file lays the
-   page out as Landing A (S2.5; 768 included, critique RL-1). */
+   page out as Landing A (S2.5; 768 included, critique RL-1, kept by S2.6
+   critique LC-2). */
 
 /* ─────────────────────────────────────────────────────────
    MOBILE (S2.5, AC-4, AC-16; Figma 260:6, Landing A "stacked editorial").
-   (max-width: 768px), one px past the app's (max-width: 767px) (S2.5d2):
-   at exactly 768 px the scaled desktop grid sits right of the viewport and
-   clips the form (critique RL-1), and main stacked there too. The grid
-   becomes one column
+   (max-width: 768px), one px past the app's (max-width: 767px) (S2.5d2).
+   S2.5 stacked 768 px because the scaled grid was clipped there (critique
+   RL-1). S2.6 centres the grid (RL-6), so it is whole at 768 px, but at that
+   width it renders at 0.536 scale: 8 px form text and 22.5 px targets, under
+   WCAG 2.5.8. So 768 stays stacked until Josh rules (S2.6 critique LC-2,
+   Deviation 3). The grid becomes one column
    in DOM order: the wordmark panel, the ruby band, the prompt and the form,
    then the site footer. Panels drop the 660 × 804 aspect and the absolute
    layout and size to their content; decorations hide; the scale is off.

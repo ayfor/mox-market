@@ -70,6 +70,11 @@
    rounds them, so an older black-bordered scan's square white corner fill
    is clipped; nothing is cropped from the card, laid over it or filtered.
    The skeleton's image slot takes the same corners. */
+/* The art stays top-aligned with the result column (the grid's
+   align-items: start), so its place never depends on the column's height
+   and a skeleton giving way to a panel moves nothing (F2 §UI). Centring it
+   against the column (S2.6 AC-4) moved it 52.7 px on every switch; that
+   waits on Josh's ruling (S2.6 critique LC-1, Deviation 2). */
 .mm-card-art {
   width: 244px;
   aspect-ratio: 488 / 680;
@@ -142,11 +147,9 @@
   flex-direction: column;
   gap: 16px;
   padding: 28px 32px;
-  /* Denser than the other glass surfaces: the strong glass tint over an
-     Onyx base, so the page grain does not show through the decision. */
-  background:
-    linear-gradient(var(--glass-fill-strong), var(--glass-fill-strong)),
-    var(--panel-base);
+  /* The dense glass surface (S2.6d3: the same layers it held as literals),
+     so the page grain does not show through the decision. */
+  background: var(--glass-surface);
   border: 1px solid var(--glass-stroke);
   border-radius: var(--mox-radius-xl);
   backdrop-filter: blur(var(--glass-blur));
@@ -324,7 +327,11 @@
   padding: 12px 16px;
   border: 1px solid var(--mox-ruby);
   border-radius: var(--mox-radius-md);
-  background: var(--bg-ruby-soft);
+  /* S2.6 AC-1: the Ruby tint over the dense base, blurred. */
+  background:
+    linear-gradient(var(--bg-ruby-soft), var(--bg-ruby-soft)), var(--panel-base);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
   font: var(--ts-body-md);
   color: var(--fg-primary);
 }
@@ -336,7 +343,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 24px 32px;
-  background: var(--glass-fill);
+  background: var(--glass-surface);
   border: 1px solid var(--glass-stroke);
   border-radius: var(--mox-radius-xl);
   backdrop-filter: blur(var(--glass-blur));
