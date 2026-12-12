@@ -169,9 +169,10 @@ describe("the history pool's bounds (ADV.4, S0.1d21)", () => {
     );
   });
 
-  test("the cold race lasts exactly as long as the pool's connect bound (S0.1d15)", () => {
-    // Longer would wait on a connect the pool has already given up on;
-    // shorter would abandon a cold connect the pool would still complete.
+  test("the cold race's budget is the pool's connect bound (S0.1d15)", () => {
+    // Longer would wait on a connect the pool has already given up on. The
+    // race's timer starts before the client import, so it fires first by
+    // that startup time; the two figures are kept equal, not the instants.
     expect(HISTORY_COLD_TIMEOUT_MS).toBe(
       HISTORY_POOL_LIMITS.connectionTimeoutMillis,
     );

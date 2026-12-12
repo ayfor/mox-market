@@ -16,8 +16,11 @@ export const HISTORY_TIMEOUT_MS = 500;
  * answered on this instance (S0.1d15). A cold first read also pays the lazy
  * client import and a new verified-TLS connection, which can exceed
  * HISTORY_TIMEOUT_MS. It equals the history pool's connectionTimeoutMillis
- * (S0.1d21), so the race never gives up on a cold connect before the pool
- * does, and a dead database still answers the page within it.
+ * (S0.1d21), the longest the pool itself waits on a connect. The race's
+ * timer starts first (before the client import), so the race still fires
+ * a little before the pool's own connect error, and a dead database is
+ * logged as HistoryTimeoutError. A dead database that never answers keeps
+ * the reader cold, so every page waits this long while it is down.
  */
 export const HISTORY_COLD_TIMEOUT_MS = 3_000;
 
