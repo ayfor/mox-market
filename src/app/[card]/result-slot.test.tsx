@@ -577,6 +577,58 @@ describe("the mobile skeleton's dock and chip line (S2.5 T14)", () => {
     await nav.settle();
   });
 
+  test("a resize that rewraps the chip row updates the next skeleton's chip line (PR #29 Codex review)", () => {
+    // A rotation rewraps the chips with no DOM change: only a ResizeObserver
+    // on the slot sees it.
+    const resized: (() => void)[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly callback: () => void) {}
+        observe() {
+          resized.push(this.callback);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    let chipHeight = 0;
+    const rect = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: Element) {
+        const height = this.classList.contains("mm-category-chips")
+          ? chipHeight
+          : 0;
+        return { height } as DOMRect;
+      });
+    try {
+      const e = okEvaluation(false);
+      const tiers = withCategory(
+        e.tiers,
+        classifyFixtureNamed("CL-RESERVED").expected,
+      );
+      const withChips = {
+        ...e,
+        tiers,
+        recommendation: servedRecommendation(tiers),
+      };
+      const { rerender } = render(
+        <SlotPage paramsKey="a" evaluation={withChips} />,
+      );
+      expect(resized.length).toBeGreaterThan(0);
+      chipHeight = 56;
+      act(() => resized.forEach((callback) => callback()));
+      rerender(<SlotPage paramsKey="b" streaming />);
+      expect(
+        skeleton()!.querySelector<HTMLElement>('[data-skeleton-part="chips"]')!
+          .style.height,
+      ).toBe("56px");
+    } finally {
+      rect.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   test("after an error panel settled, a retry's pending skeleton has no data-dock", async () => {
     const nav = pendingNavigation();
     router.refresh.mockImplementation(() => nav.promise);

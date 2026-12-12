@@ -15,7 +15,7 @@
 // settled panel looked like on a phone: whether it was an ok panel (so the
 // skeleton reserves the price dock and keeps the entry form hidden) and how
 // tall its category chip row was. It reads both from its own DOM whenever its
-// content changes, so the panels need no report of their own. Before any
+// content changes or it resizes, so the panels need no report of their own. Before any
 // panel has settled it assumes an ok panel with one chip line, since a
 // result link usually lands ok.
 import { useResultNavigation } from "@/components/result-navigation";
@@ -95,16 +95,27 @@ export function ResultSlot({ children }: { children: ReactNode }) {
     );
   }, []);
 
-  // Every render, and every change streamed into the Suspense below it.
+  // Every render, every change streamed into the Suspense below it, and
+  // every resize of the slot: a rotation or a resized window can rewrap the
+  // chip row with no DOM change (PR #29 Codex review).
   useLayoutEffect(() => {
     if (!isPending) read();
   });
   useEffect(() => {
     const node = slot.current;
-    if (node === null || typeof MutationObserver === "undefined") return;
-    const observer = new MutationObserver(() => read());
-    observer.observe(node, { childList: true, subtree: true });
-    return () => observer.disconnect();
+    if (node === null) return;
+    const observers: { disconnect: () => void }[] = [];
+    if (typeof MutationObserver !== "undefined") {
+      const mutations = new MutationObserver(() => read());
+      mutations.observe(node, { childList: true, subtree: true });
+      observers.push(mutations);
+    }
+    if (typeof ResizeObserver !== "undefined") {
+      const resizes = new ResizeObserver(() => read());
+      resizes.observe(node);
+      observers.push(resizes);
+    }
+    return () => observers.forEach((o) => o.disconnect());
   }, [read]);
 
   return (
