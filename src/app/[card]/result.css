@@ -70,10 +70,12 @@
    rounds them, so an older black-bordered scan's square white corner fill
    is clipped; nothing is cropped from the card, laid over it or filtered.
    The skeleton's image slot takes the same corners. */
-/* S2.6 AC-4 (S2.6d7): the art centres vertically against the result
-   column beside it; the grid keeps align-items: start for the column. */
+/* The art stays top-aligned with the result column (the grid's
+   align-items: start), so its place never depends on the column's height
+   and a skeleton giving way to a panel moves nothing (F2 §UI). Centring it
+   against the column (S2.6 AC-4) moved it 52.7 px on every switch; that
+   waits on Josh's ruling (S2.6 critique LC-1, Deviation 2). */
 .mm-card-art {
-  align-self: center;
   width: 244px;
   aspect-ratio: 488 / 680;
 }

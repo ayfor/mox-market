@@ -248,15 +248,27 @@ describe("the decision panel's density", () => {
       ".mm-stale-banner",
       ".mm-result-message",
     ]);
-    const mobileUsers = extractRules(RESULT_CSS)
-      .filter(
-        (r) => r.atRules.includes("@media (max-width: 767px)") && dense(r),
-      )
-      .map((r) => r.selector);
-    expect(mobileUsers).not.toContain(
-      ".mm-skeleton[data-dock] .mm-skeleton-dock",
+    // S2.6 critique S26-SPEC-1: under any at-rule (MOBILE, short landscape,
+    // reduced motion or a future one), no rule takes either, as UI patch
+    // #23's guard checked every depth.
+    const nested = extractRules(RESULT_CSS)
+      .filter((r) => r.atRules.length > 0 && dense(r))
+      .map((r) => `${r.atRules.join(" ")} ${r.selector}`);
+    expect(nested).toEqual([]);
+  });
+
+  test("self-test: the at-any-depth guard catches the short-landscape dock", () => {
+    const css = `@media (max-width: 767px) and (max-height: 500px) {
+      .mm-skeleton[data-dock] .mm-skeleton-dock { background: var(--panel-base); }
+    }`;
+    const hits = extractRules(css).filter(
+      (r) =>
+        r.atRules.length > 0 &&
+        r.declarations.some((d) =>
+          /--(glass-surface|panel-base)\b/.test(d.value),
+        ),
     );
-    expect(mobileUsers).toEqual([]);
+    expect(hits).toHaveLength(1);
   });
 });
 

@@ -1,7 +1,8 @@
-// S2.6 T8 (AC-4, AC-6): the card art centres against the result column, and
-// the landing's desktop grid is centred and whole from 768 px (RL-6), so the
-// landing returns to the app's one breakpoint. The pixel checks are T10 and
-// T12 in the plan's Results; these pin the CSS that produces them.
+// S2.6 T8 (AC-4, AC-6). The landing's desktop grid is centred and whole from
+// 768 px (RL-6). The card art stays top-aligned, so a skeleton giving way to
+// a panel moves nothing (F2 §UI; critique LC-1), and the landing keeps
+// S2.5's 768 px stack (critique LC-2). The pixel checks are T11 and T12 in
+// the plan's Results; these pin the CSS that produces them.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
@@ -36,9 +37,26 @@ const last = (
     .filter((d) => d.property === property)
     .at(-1)?.value;
 
-describe("art centring (T8, AC-4)", () => {
-  test("outside any @media the art centres vertically in its row", () => {
-    expect(last(RESULT_CSS, ".mm-card-art", "align-self")).toBe("center");
+describe("art placement (T8, AC-4, critique LC-1)", () => {
+  // The skeleton's art block carries .mm-card-art too, and its column is a
+  // different height from every landed panel's. Any alignment that depends
+  // on the column's height (center, end, baseline) moves the art when the
+  // panel lands, at every width and under every at-rule.
+  test("no rule at any at-rule depth aligns the art by the column's height", () => {
+    const aligned = extractRules(RESULT_CSS)
+      .filter((r) => /\.mm-card-art\b/.test(r.selector))
+      .flatMap((r) =>
+        r.declarations
+          .filter((d) =>
+            /^(align-self|place-self|margin-top|margin-block)$/.test(
+              d.property,
+            ),
+          )
+          .map((d) =>
+            `${r.atRules.join(" ")} ${r.selector} { ${d.property}: ${d.value} }`.trim(),
+          ),
+      );
+    expect(aligned).toEqual([]);
   });
 
   test("the grid keeps its two columns and start alignment, so the result column does not move", () => {
@@ -87,11 +105,14 @@ describe("RL-6 (T8, AC-6)", () => {
   });
 });
 
-describe("breakpoint (T8, AC-6)", () => {
-  test("landing.css's only width query is (max-width: 767px)", () => {
+describe("breakpoint (T8, AC-6, critique LC-2)", () => {
+  // At 768 x 1024 the centred desktop grid renders at 0.536 scale: 8 px form
+  // text and 22.5 px targets, under WCAG 2.5.8. The landing keeps S2.5's
+  // stack through 768 px until Josh rules (Deviation 3).
+  test("landing.css's only width query is S2.5's (max-width: 768px) stack", () => {
     const widthQueries = extractAtRules(LANDING_CSS)
       .map((a) => a.replace(/\s+/g, " "))
       .filter((a) => /^@media\b/.test(a) && /width/.test(a));
-    expect(widthQueries).toEqual([MOBILE]);
+    expect(widthQueries).toEqual(["@media (max-width: 768px)"]);
   });
 });

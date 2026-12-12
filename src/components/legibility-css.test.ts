@@ -668,3 +668,105 @@ describe("no blur on a sheet's ancestor (T6, AC-1)", () => {
     }
   });
 });
+
+// S2.6 critique A11Y-2 and A11Y-3: a state indicator on the dense surface
+// meets WCAG 1.4.11's 3:1 against what lies next to it, over both grounds.
+describe("state indicators on the dense surface (critique A11Y-2, A11Y-3)", () => {
+  const surfaceOver = (g: number) => paint(layersOf(SURFACE), grey(g)).colour;
+  const appGrounds = () => GROUND.app;
+  const pressedOver = (g: number) =>
+    paint(layersOf("var(--bg-ruby-soft)"), surfaceOver(g)).colour;
+
+  test("the phone field's focus state is a token outline at least 3:1 on the field", () => {
+    const focus = declared("entry", ".mm-input:focus", [MOBILE]);
+    expect(focus.outline).toBe("2px solid var(--mox-sapphire-bright)");
+    const ring = colourOf("var(--mox-sapphire-bright)");
+    for (const g of appGrounds()) {
+      expect(
+        contrastRatio(ring, surfaceOver(g)),
+        `ground ${g}`,
+      ).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  test("the half-ruby border alone is under 3:1 on the field (why the outline)", () => {
+    const border = parseColor("rgba(158, 0, 49, 0.5)")!;
+    const [, bright] = appGrounds();
+    const field = surfaceOver(bright);
+    const drawn = paint([border], field).colour;
+    expect(contrastRatio(drawn, field)).toBeLessThan(3);
+  });
+
+  test("the pressed finish toggle carries a ring at least 3:1 against its fill and the group, and a heavier weight", () => {
+    const pressed = declared(
+      "selection",
+      '.mm-finish-toggle[aria-pressed="true"]',
+      [MOBILE],
+    );
+    expect(pressed.background).toBe("var(--bg-ruby-soft)");
+    expect(pressed["box-shadow"]).toBe(
+      "inset 0 0 0 2px var(--mox-ruby-bright)",
+    );
+    expect(pressed["font-weight"]).toBe("var(--fw-semibold)");
+    const ring = colourOf("var(--mox-ruby-bright)");
+    for (const g of appGrounds()) {
+      expect(
+        contrastRatio(ring, pressedOver(g)),
+        `fill, ground ${g}`,
+      ).toBeGreaterThanOrEqual(3);
+      expect(
+        contrastRatio(ring, surfaceOver(g)),
+        `group, ground ${g}`,
+      ).toBeGreaterThanOrEqual(3);
+      // The tint alone, the old cue, is far under 3:1.
+      expect(contrastRatio(pressedOver(g), surfaceOver(g))).toBeLessThan(1.5);
+    }
+  });
+
+  test("in forced colours the pressed toggle takes the system highlight pair", () => {
+    const forced = declared(
+      "selection",
+      '.mm-finish-toggle[aria-pressed="true"]',
+      ["@media (forced-colors: active)"],
+    );
+    expect(forced).toEqual({
+      "forced-color-adjust": "none",
+      background: "Highlight",
+      color: "HighlightText",
+    });
+  });
+});
+
+// S2.6 critique S26-SPEC-2: AC-1 names five viewports; pixels were probed at
+// 1280 x 800 and 390 x 844. That stands for the rest only while no width
+// query other than MOBILE (the 960 px wrap, the 768 px landing stack aside,
+// short landscape) redeclares a surface's background or blur.
+describe("density is viewport-independent above MOBILE (critique S26-SPEC-2)", () => {
+  test("no width query but MOBILE and the landing's 768 px stack sets a surface's background or blur", () => {
+    const selectors = new Set(SURFACES.map((r) => r.selector));
+    const PAINT = new Set([
+      "background",
+      "background-color",
+      "backdrop-filter",
+      "-webkit-backdrop-filter",
+      "opacity",
+    ]);
+    const ALLOWED = new Set([MOBILE, "@media (max-width: 768px)"]);
+    const stray: string[] = [];
+    for (const file of Object.keys(FILES) as FileKey[]) {
+      for (const rule of extractRules(CSS[file])) {
+        const widthQueries = rule.atRules.filter((a) => /width/.test(a));
+        if (widthQueries.every((a) => ALLOWED.has(a.replace(/\s+/g, " "))))
+          continue;
+        const parts = rule.selector.split(",").map((s) => s.trim());
+        if (!parts.some((s) => selectors.has(s))) continue;
+        for (const d of rule.declarations)
+          if (PAINT.has(d.property))
+            stray.push(
+              `${FILES[file]} ${rule.atRules.join(" ")} ${rule.selector} { ${d.property} }`,
+            );
+      }
+    }
+    expect(stray).toEqual([]);
+  });
+});
