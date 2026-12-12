@@ -1,8 +1,8 @@
 // UI patch review T6, UI-1, UI-2: the suggestion and Set lists' CSS
 // contract. The base list is absolute under its field and above the form;
-// the --above variants flip it upward; the landing form hides the Set
-// picker below 480 px and caps the upward list there; the entry form's row
-// wraps at 960 px and lets the Set field shrink to 140 px.
+// the --above variants flip it upward; the landing form keeps the Set
+// picker at every width (S2.5 AC-16, which retired the 480 px rule); the
+// entry form's row wraps at 960 px and lets the Set field shrink to 140 px.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
@@ -77,34 +77,28 @@ describe("set-select.css (T6)", () => {
   });
 });
 
-describe("the landing form on narrow screens (UI-1)", () => {
+describe("the landing form on narrow screens (UI-1; S2.5 AC-1, AC-16)", () => {
   const CSS = read("src/app/landing.css");
-  const UP_TO_768 = ["@media (max-width: 768px)"];
-  const UP_TO_480 = ["@media (max-width: 480px)"];
+  // S2.5: the 768 and 480 px rules gave way to the one mobile breakpoint.
+  // The landing stacks through 768 px (S2.5 critique RL-1).
+  const MOBILE = ["@media (max-width: 768px)"];
 
-  test("up to 768 px the row wraps and the card and Set each take a full line", () => {
-    expect(declared(CSS, ".landing-form", UP_TO_768)["flex-wrap"]).toBe("wrap");
-    expect(declared(CSS, ".landing-form-card", UP_TO_768).flex).toBe(
-      "1 1 100%",
-    );
-    expect(declared(CSS, ".landing-form-set", UP_TO_768).flex).toBe("1 1 100%");
-    // The panel cannot be scrolled by focus, so the list stays put.
-    expect(declared(CSS, ".landing-panel", UP_TO_768).overflow).toBe("clip");
+  test("below 768 px the row wraps and the card and Set each take a full line", () => {
+    expect(declared(CSS, ".landing-form", MOBILE)["flex-wrap"]).toBe("wrap");
+    expect(declared(CSS, ".landing-form-card", MOBILE).flex).toBe("1 1 100%");
+    expect(declared(CSS, ".landing-form-set", MOBILE).flex).toBe("1 1 100%");
   });
 
-  test("below 480 px the Set picker is hidden, the row is one line, and the upward list is capped to the room above the field", () => {
-    expect(declared(CSS, ".landing-form-set", UP_TO_480).display).toBe("none");
-    expect(declared(CSS, ".landing-form", UP_TO_480)["flex-wrap"]).toBe(
-      "nowrap",
+  test("the Set picker is never hidden: no rule sets .landing-form-set to display: none (T17, AC-16)", () => {
+    const hides = extractRules(CSS).filter(
+      (r) =>
+        r.selector.split(",").some((s) => s.trim() === ".landing-form-set") &&
+        r.declarations.some(
+          (d) => d.property === "display" && d.value === "none",
+        ),
     );
-    expect(declared(CSS, ".landing-form-card", UP_TO_480)["min-width"]).toBe(
-      "72px",
-    );
-    expect(
-      declared(CSS, ".landing-form .mm-combobox-options--above", UP_TO_480)[
-        "max-height"
-      ],
-    ).toBe("min(280px, calc((100vw - 32px) * 804 / 660 - 96px))");
+    expect(hides).toEqual([]);
+    expect(CSS).not.toMatch(/max-width:\s*480px/);
   });
 
   test("the landing form opens both lists upward", () => {

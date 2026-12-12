@@ -4,6 +4,7 @@
 // insufficient_data one included, carries the printing and finish selectors
 // (S2.3, AC-10); their option labels are built here, on the server.
 import { CategoryChips } from "@/components/category-chips";
+import { PriceDock } from "@/components/price-dock";
 import {
   LogTriggerHandoff,
   RecommendationLogger,
@@ -138,6 +139,14 @@ function selectorOptions(evaluation: OkEvaluation): SelectionOption[] {
   }));
 }
 
+/** The printing chip's label below 768 px, "MH2 · #12" (S2.5 AC-8, S2.5d7). */
+function printingChip(printing: EvaluatedPrinting): string {
+  return fillTemplate(UI_COPY.printingChip, {
+    SET: printing.set.toUpperCase(),
+    collector_number: printing.collector_number,
+  });
+}
+
 function OkView({ evaluation }: { evaluation: OkEvaluation }) {
   const { printing, recommendation, requestedFinish, historyUnavailable } =
     evaluation;
@@ -167,6 +176,7 @@ function OkView({ evaluation }: { evaluation: OkEvaluation }) {
             options={selectorOptions(evaluation)}
             printingId={evaluation.selection.printingId}
             printingLabel={printingLine(printing)}
+            printingChip={printingChip(printing)}
             finish={requestedFinish}
             offeredFinishes={evaluation.selection.offeredFinishes}
           />
@@ -221,6 +231,12 @@ function OkView({ evaluation }: { evaluation: OkEvaluation }) {
           </section>
         </div>
       </div>
+      {/* Below 768 px only (S2.5 AC-10); outside the panel, whose backdrop
+          filter would capture it (S2.5d9). */}
+      <PriceDock
+        printing={evaluation.selection.printingId}
+        finish={requestedFinish}
+      />
     </div>
   );
 }

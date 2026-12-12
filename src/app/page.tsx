@@ -37,11 +37,21 @@ function wordLines(text: string, counts: readonly number[]): string[] {
   return lines.filter((line) => line !== "");
 }
 
-/** A designed multi-line heading: its lines with a <br /> between each. */
+/**
+ * A designed multi-line heading: its lines with a space and a <br /> between
+ * each. At 768 px and up the space before the break collapses, so the lines
+ * render as designed; below 768 px landing.css hides the breaks and the text
+ * reflows with real spaces between the words (S2.5d4).
+ */
 function Lines({ lines }: { lines: readonly string[] }) {
   return lines.map((line, index) => (
     <Fragment key={line}>
-      {index > 0 && <br />}
+      {index > 0 && (
+        <>
+          {" "}
+          <br />
+        </>
+      )}
       {line}
     </Fragment>
   ));

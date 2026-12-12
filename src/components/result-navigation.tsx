@@ -46,8 +46,11 @@ import {
   type ReactNode,
 } from "react";
 
-/** The control a selector switch returns focus to. */
-export type FocusTarget = "printing" | "finish";
+/**
+ * The control a switch returns focus to: a selector, or the mobile price
+ * dock's Evaluate button after a dock submit (S2.5d9).
+ */
+export type FocusTarget = "printing" | "finish" | "dock";
 
 /** A selector switch's pending focus request. */
 export interface FocusRequest {
@@ -79,8 +82,13 @@ export interface ResultNavigation {
   navigate(href: string, options?: NavigateOptions): void;
   /** router.refresh() inside the transition; clears the focus request. */
   refresh(): void;
-  /** The pending focus request, cleared as it is returned; null when none. */
-  takeFocus(): FocusRequest | null;
+  /**
+   * The pending focus request, cleared as it is returned; null when none.
+   * With `targets`, only a request for one of them is returned and cleared;
+   * any other stays for the control it names (S2.5d9: the selectors leave a
+   * dock request for the dock, which mounts after them).
+   */
+  takeFocus(targets?: readonly FocusTarget[]): FocusRequest | null;
   /**
    * Parks one recommendation log for the page `href` names (pathname plus
    * search), replacing any parked one (S5.1d10).
@@ -128,8 +136,12 @@ function useOwnNavigation(): ResultNavigation {
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
-  const takeFocus = useCallback(() => {
+  const takeFocus = useCallback((targets?: readonly FocusTarget[]) => {
     const request = focusRequest.current;
+    if (request === null) return null;
+    if (targets !== undefined && !targets.includes(request.target)) {
+      return null;
+    }
     focusRequest.current = null;
     return request;
   }, []);
@@ -151,11 +163,16 @@ function useOwnNavigation(): ResultNavigation {
         focusRequest.current =
           options?.focus === undefined ? null : { target: options.focus, href };
         if (options?.focus !== undefined) setSwitches((n) => n + 1);
-        // A navigation that is not a switch (a form submit) drops a parked
-        // switch log: that submit's own marker logs its page.
-        else {
+        // A submit (an entry form's navigation, or the price dock's, which
+        // writes a marker but returns focus like a switch, S2.5d9) drops a
+        // parked switch log, since its own marker logs its page, and is
+        // tracked so a Back or Forward removes its marker. The dock pushes
+        // a query-only href; its marker key carries the current pathname.
+        if (options?.focus === undefined || options.focus === "dock") {
           parkedLog.current = null;
-          trackSubmit(href);
+          trackSubmit(
+            href.startsWith("?") ? window.location.pathname + href : href,
+          );
         }
         // A selector switch re-evaluates the card in place, so it keeps the
         // scroll position instead of jumping to the top (S2.3 Deviation 3).

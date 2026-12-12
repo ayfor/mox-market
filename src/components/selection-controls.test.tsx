@@ -611,6 +611,35 @@ describe("the switch's one recommendation log (S5.1 T11, AC-9)", () => {
     expect(seen).toEqual([true, false]);
   });
 
+  test("a finish toggle (S2.5's mobile presentation) navigates first, then parks one log for its page (Deviation 9)", async () => {
+    window.history.replaceState(null, "", `${PATH}?price=74.99`);
+    const order: string[] = [];
+    router.push.mockImplementation(() => order.push("navigate"));
+    const seen: boolean[] = [];
+    const nextHref = `?price=74.99&finish=foil&printing=${MH2_12_ID}`;
+    const { rerender } = render(
+      <SwitchPage controls={shown(MH2_12_ID, "normal")} />,
+    );
+    const toggles = screen.getByRole("group", { name: UI_COPY.finishLabel });
+    const foil = [...toggles.querySelectorAll("button")].find(
+      (b) => b.textContent === "Foil",
+    )!;
+    await act(async () => {
+      fireEvent.click(foil);
+    });
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(nextHref, KEEP_SCROLL);
+    expect(order).toEqual(["navigate"]);
+    rerender(
+      <SwitchPage
+        next={<ParkedProbe href={`${PATH}${nextHref}`} seen={seen} />}
+      />,
+    );
+    const probe = screen.getByRole("button", { name: "probe parked" });
+    fireEvent.click(probe);
+    fireEvent.click(probe);
+    expect(seen).toEqual([true, false]);
+  });
+
   test("re-committing the shown value navigates nowhere and parks nothing; no marker is written", async () => {
     window.history.replaceState(null, "", `${PATH}?price=74.99`);
     const seen: boolean[] = [];
@@ -631,5 +660,159 @@ describe("the switch's one recommendation log (S5.1 T11, AC-9)", () => {
       window.sessionStorage.key(i),
     );
     expect(keys.filter((k) => k?.startsWith("mm:submit:"))).toEqual([]);
+  });
+});
+
+// S2.5 T9 and T10 (AC-8, AC-9, AC-13; S2.5d7, S2.5d8): the mobile
+// presentations go through the same commitSelection. jsdom lays nothing
+// out, so the toggle group reads as hidden (no client rects) unless a test
+// makes it shown, as CSS does below 768 px.
+describe("the printing chip and finish toggles (S2.5 T9, T10)", () => {
+  const withChip = (printingId: string, finish: ShownFinish) => ({
+    ...shown(printingId, finish),
+    printingChip: "MH2 · #12",
+  });
+  const toggles = () =>
+    screen.getByRole("group", { name: UI_COPY.finishLabel });
+  const toggle = (name: string) =>
+    [...toggles().querySelectorAll("button")].find(
+      (b) => b.textContent === name,
+    )!;
+  /** CSS shows the toggles (below 768 px): give the group a client rect. */
+  const showToggles = () =>
+    vi
+      .spyOn(HTMLElement.prototype, "getClientRects")
+      .mockImplementation(function (this: HTMLElement) {
+        const rects = this.classList.contains("mm-finish-toggles")
+          ? [new DOMRect(0, 0, 150, 44)]
+          : [];
+        return Object.assign(rects, {
+          item: (i: number) => rects[i] ?? null,
+        }) as unknown as DOMRectList;
+      });
+
+  test("the chip: three ArrowDown push nothing, then Enter exactly once; focus returns to the chip after the switch lands", async () => {
+    const nav = pendingNavigation();
+    router.push.mockImplementation(() => nav.promise);
+    const { rerender } = render(
+      <Page paramsKey="a" controls={withChip(SLD_2123_ID, "foil")} />,
+    );
+    expect(
+      printingButton().querySelector(".mm-selector-value--chip")?.textContent,
+    ).toBe("MH2 · #12");
+    printingButton().focus();
+    const key = (k: string) =>
+      act(async () => {
+        fireEvent.keyDown(document.activeElement!, { key: k });
+      });
+    for (let i = 0; i < 4; i++) await key("ArrowDown");
+    expect(router.push).not.toHaveBeenCalled();
+    await key("Enter");
+    expect(router.push).toHaveBeenCalledOnce();
+    url.search = `price=74.99&finish=foil&printing=${MH2_328_ID}`;
+    rerender(<Page paramsKey="b" controls={withChip(MH2_328_ID, "foil")} />);
+    await nav.settle();
+    expect(document.activeElement).toBe(printingButton());
+  });
+
+  test("a tap on Foil from ?price=74.99 pushes exactly the finish switch once, keeping the printing", async () => {
+    render(<Page paramsKey="k" controls={withChip(MH2_12_ID, "normal")} />);
+    await act(async () => {
+      fireEvent.click(toggle("Foil"));
+    });
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(
+      `?price=74.99&finish=foil&printing=${MH2_12_ID}`,
+      KEEP_SCROLL,
+    );
+  });
+
+  test("after a toggle switch lands, focus is on the pressed Foil toggle when the toggles are shown", async () => {
+    const spy = showToggles();
+    try {
+      const nav = pendingNavigation();
+      router.push.mockImplementation(() => nav.promise);
+      const { rerender } = render(
+        <Page paramsKey="a" controls={withChip(MH2_12_ID, "normal")} />,
+      );
+      await act(async () => {
+        fireEvent.click(toggle("Foil"));
+      });
+      url.search = `price=74.99&finish=foil&printing=${MH2_12_ID}`;
+      rerender(<Page paramsKey="b" controls={withChip(MH2_12_ID, "foil")} />);
+      await nav.settle();
+      expect(document.activeElement).toBe(toggle("Foil"));
+      expect(toggle("Foil")).toHaveAttribute("aria-pressed", "true");
+      expect(document.activeElement).not.toBe(finishButton());
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("with the toggles hidden (768 px and up), a finish switch focuses the Listbox button as before", async () => {
+    const nav = pendingNavigation();
+    router.push.mockImplementation(() => nav.promise);
+    const { rerender } = render(
+      <Page paramsKey="a" controls={withChip(MH2_12_ID, "normal")} />,
+    );
+    await act(async () => {
+      fireEvent.click(toggle("Foil"));
+    });
+    url.search = `price=74.99&finish=foil&printing=${MH2_12_ID}`;
+    rerender(<Page paramsKey="b" controls={withChip(MH2_12_ID, "foil")} />);
+    await nav.settle();
+    expect(document.activeElement).toBe(finishButton());
+  });
+
+  test("a dock request is left for the dock: the selectors take no focus and do not spend it", async () => {
+    let taken: unknown = "unset";
+    function DockProbe() {
+      const { takeFocus } = useResultNavigation();
+      return (
+        <button type="button" onClick={() => (taken = takeFocus(["dock"]))}>
+          probe dock
+        </button>
+      );
+    }
+    function DockNavigate() {
+      const { navigate } = useResultNavigation();
+      return (
+        <button
+          type="button"
+          onClick={() =>
+            navigate(`?price=80&finish=normal&printing=${MH2_12_ID}`, {
+              focus: "dock",
+            })
+          }
+        >
+          dock submit
+        </button>
+      );
+    }
+    const nav = pendingNavigation();
+    router.push.mockImplementation(() => nav.promise);
+    const tree = (key: string) => (
+      <ResultNavigationProvider>
+        <DockNavigate />
+        <ResultSlot>
+          <Suspense key={key} fallback={<PanelSkeleton />}>
+            <SelectionControls {...withChip(MH2_12_ID, "normal")} />
+            <DockProbe />
+          </Suspense>
+        </ResultSlot>
+      </ResultNavigationProvider>
+    );
+    const { rerender } = render(tree("a"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "dock submit" }));
+    });
+    url.search = `price=80&finish=normal&printing=${MH2_12_ID}`;
+    rerender(tree("b"));
+    await nav.settle();
+    expect(document.activeElement).not.toBe(printingButton());
+    expect(document.activeElement).not.toBe(finishButton());
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "probe dock" }));
+    });
+    expect(taken).toMatchObject({ target: "dock" });
   });
 });

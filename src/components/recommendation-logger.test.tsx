@@ -5,11 +5,14 @@
 // direct GET sends nothing. useLogRowId() is the row id or null, and the
 // panel renders the same whatever the action does.
 import { ResultSlot } from "@/app/[card]/result-slot";
+import { MH2_12_ID } from "@/lib/__fixtures__/esper-sentinel-prints";
+import { FORM_LABELS } from "@/lib/copy/result-labels";
 import { consumerMarkerKey, submitMarkerKey } from "@/lib/entry-submit";
 import type { LogRequest, LogResult } from "@/lib/recommendation-log/types";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode, useEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { PriceDock } from "./price-dock";
 import {
   LogTriggerHandoff,
   RecommendationLogger,
@@ -394,5 +397,112 @@ describe("stale triggers (S51-UNHAPPY-1, S51-SPEC-1)", () => {
     await settle();
     expect(action).toHaveBeenCalledTimes(2);
     expect(window.sessionStorage.length).toBe(0);
+  });
+});
+
+// S2.5's price dock (S2.5d9) is a submit: it writes the marker for the page
+// it pushes, then navigates query-only with a "dock" focus target. The
+// landing page's logger consumes that marker once and only once, and the
+// navigation is tracked like an entry form's submit (merge of #29 into
+// PR #28), so a parked switch is dropped and a Back or Forward removes the
+// marker (the Codex P2 rule).
+describe("the price dock's submit (S2.5d9 with S5.1d9)", () => {
+  const DOCKED = `/Esper%20Sentinel?price=80&finish=normal&printing=${MH2_12_ID}`;
+
+  const grabbed: { nav?: ReturnType<typeof useResultNavigation> } = {};
+  function Grab() {
+    const navigation = useResultNavigation();
+    useEffect(() => {
+      grabbed.nav = navigation;
+    });
+    return null;
+  }
+
+  function Docked({
+    show,
+    action,
+  }: {
+    show: "dock" | "logger" | "none";
+    action: LogAction;
+  }) {
+    return (
+      <ResultNavigationProvider>
+        <Grab />
+        {show === "dock" && <PriceDock printing={MH2_12_ID} finish="normal" />}
+        {show === "logger" && (
+          <RecommendationLogger request={REQUEST} action={action}>
+            {PANEL}
+          </RecommendationLogger>
+        )}
+      </ResultNavigationProvider>
+    );
+  }
+
+  async function dockSubmit(price: string) {
+    fireEvent.change(screen.getByLabelText(FORM_LABELS.price), {
+      target: { value: price },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: FORM_LABELS.submit }));
+    });
+  }
+
+  test("a dock submit logs once on the page it lands on; a reload or remount sends nothing more", async () => {
+    router.push.mockClear();
+    const action = vi.fn(async () => ({ rowId: null }));
+    const { rerender, unmount } = render(
+      <Docked show="dock" action={action} />,
+    );
+    await dockSubmit("80");
+    expect(router.push).toHaveBeenCalledOnce();
+    expect(
+      window.sessionStorage.getItem(submitMarkerKey(DOCKED)),
+    ).not.toBeNull();
+    // The new panel lands.
+    window.history.replaceState(null, "", DOCKED);
+    rerender(<Docked show="logger" action={action} />);
+    await settle();
+    expect(action).toHaveBeenCalledExactlyOnceWith(REQUEST);
+    expect(window.sessionStorage.length).toBe(0);
+    // The keyed panel remounts (a later render of the same query).
+    rerender(<Docked show="none" action={action} />);
+    rerender(<Docked show="logger" action={action} />);
+    await settle();
+    unmount();
+    // A reload: a fresh provider and logger.
+    render(<Docked show="logger" action={action} />);
+    await settle();
+    expect(action).toHaveBeenCalledOnce();
+  });
+
+  test("a dock submit abandoned with Back: its marker goes, and a later Forward sends nothing", async () => {
+    const action = vi.fn(async () => ({ rowId: null }));
+    const { rerender } = render(<Docked show="dock" action={action} />);
+    await dockSubmit("80");
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(window.sessionStorage.getItem(submitMarkerKey(DOCKED))).toBeNull();
+    window.history.replaceState(null, "", DOCKED);
+    rerender(<Docked show="logger" action={action} />);
+    await settle();
+    expect(action).not.toHaveBeenCalled();
+  });
+
+  test("a dock submit drops a switch parked earlier: only the dock's page logs, once", async () => {
+    const action = vi.fn(async () => ({ rowId: null }));
+    const B = "/Esper%20Sentinel?price=74.99&finish=foil";
+    const { rerender } = render(<Docked show="dock" action={action} />);
+    act(() => grabbed.nav!.logSwitch(B));
+    await dockSubmit("80");
+    window.history.replaceState(null, "", B);
+    rerender(<Docked show="logger" action={action} />);
+    await settle();
+    expect(action).not.toHaveBeenCalled();
+    rerender(<Docked show="none" action={action} />);
+    window.history.replaceState(null, "", DOCKED);
+    rerender(<Docked show="logger" action={action} />);
+    await settle();
+    expect(action).toHaveBeenCalledOnce();
   });
 });

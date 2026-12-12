@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import type React from "react";
 
@@ -22,6 +22,15 @@ export const metadata: Metadata = {
     default: "Mox Market — Should you buy it?",
   },
   description: SITE_COPY.description,
+};
+
+// S2.5 (AC-10): viewport-fit=cover, so env(safe-area-inset-*) is non-zero
+// on notched phones and the price dock clears the home indicator. Width and
+// scale are Next's defaults, written out.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({

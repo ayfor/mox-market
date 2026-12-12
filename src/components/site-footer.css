@@ -39,3 +39,12 @@
   outline: 2px solid var(--fg-primary);
   outline-offset: 2px;
 }
+
+/* MOBILE (S2.5 AC-3, S2.5d16): the inline link keeps its place in the text
+   and takes a 44 px tall hit area; vertical padding on an inline box moves
+   no line. */
+@media (max-width: 767px) {
+  .mm-site-footer-link {
+    padding-block: 14px;
+  }
+}

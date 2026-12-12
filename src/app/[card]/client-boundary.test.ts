@@ -224,8 +224,44 @@ describe("client modules never reach the engine or a server-only module (T24)", 
         "src/components/printing-select.tsx",
         "src/components/finish-select.tsx",
         "src/components/selection-controls.tsx",
+        // S2.5 (T15): the price dock and the mobile menu.
+        "src/components/price-dock.tsx",
+        "src/components/nav-menu.tsx",
       ]),
     );
+  });
+
+  test("the price dock's import closure holds no engine, copy.ts or server evaluation module (S2.5 T15)", () => {
+    const seen = new Set<string>();
+    const queue = ["src/components/price-dock.tsx"];
+    while (queue.length > 0) {
+      const file = queue.shift()!;
+      if (seen.has(file)) continue;
+      seen.add(file);
+      const text = diskFs.read(file);
+      if (text === undefined || !isCode(file)) continue;
+      for (const spec of runtimeSpecifiers(parse(file, text))) {
+        const target = resolve(file, spec, diskFs);
+        if (target !== null) queue.push(target);
+      }
+    }
+    const files = [...seen];
+    expect(files).toEqual(
+      expect.arrayContaining([
+        "src/lib/selection-href.ts",
+        "src/lib/entry-submit.ts",
+        "src/lib/evaluation/result-params.ts",
+      ]),
+    );
+    expect(files.filter((f) => ENGINE_LOGIC.includes(f))).toEqual([]);
+    expect(files).not.toContain("src/lib/recommendation/copy.ts");
+    // Only the client-safe parser and its constants from src/lib/evaluation.
+    expect(
+      files.filter((f) => f.startsWith("src/lib/evaluation/")).sort(),
+    ).toEqual([
+      "src/lib/evaluation/consts.ts",
+      "src/lib/evaluation/result-params.ts",
+    ]);
   });
 
   test("the selectors' import closure holds no engine or copy.ts module: option labels are built on the server (T16, C1.54)", () => {

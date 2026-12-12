@@ -10,48 +10,141 @@
 // showed it; both skeletons (this slot's pending one and the Suspense
 // fallback, SlotSkeleton) reserve it, so the selector row and the result
 // grid do not move when the panel lands (S2.3 ADV-1, AC-12).
+//
+// S2.5 (AC-13, S2.5d10, S2.5d12): the slot also remembers what the last
+// settled panel looked like on a phone: whether it was an ok panel (so the
+// skeleton reserves the price dock and keeps the entry form hidden) and how
+// tall its category chip row was. It reads both from its own DOM whenever its
+// content changes or it resizes, so the panels need no report of their own. Before any
+// panel has settled it assumes an ok panel with one chip line, since a
+// result link usually lands ok.
 import { useResultNavigation } from "@/components/result-navigation";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
-import { PanelSkeleton } from "./panel-skeleton";
+import { DEFAULT_CHIP_ROW_HEIGHT, PanelSkeleton } from "./panel-skeleton";
+
+/** What the last settled panel looked like, for the next skeleton. */
+interface SettledShape {
+  /** It was an ok panel (insufficient_data included), so it had the dock. */
+  readonly ok: boolean;
+  /** Its chip row's height in px, 0 with no chips. */
+  readonly chipRowHeight: number;
+}
+
+const FIRST_LOAD: SettledShape = {
+  ok: true,
+  chipRowHeight: DEFAULT_CHIP_ROW_HEIGHT,
+};
 
 interface SlotBanner {
   /** The last settled panel showed the stale banner. */
   readonly shown: boolean;
   readonly report: (shown: boolean) => void;
+  /** The last settled panel's shape (S2.5d12). */
+  readonly settled: SettledShape;
 }
 
 const SlotBannerContext = createContext<SlotBanner>({
   shown: false,
   report: () => {},
+  settled: FIRST_LOAD,
 });
+
+/** The settled panel inside `slot`, or null while only a skeleton (or nothing) shows. */
+function settledShape(slot: HTMLElement): SettledShape | null {
+  const panel = slot.querySelector<HTMLElement>(".mm-result:not(.mm-skeleton)");
+  if (panel === null) return null;
+  if (panel.dataset.status !== "ok") return { ok: false, chipRowHeight: 0 };
+  const chips = panel.querySelector(".mm-category-chips");
+  const height = chips?.getBoundingClientRect().height ?? 0;
+  // jsdom lays nothing out: a chip row there counts as one line.
+  return {
+    ok: true,
+    chipRowHeight:
+      chips === null ? 0 : height > 0 ? height : DEFAULT_CHIP_ROW_HEIGHT,
+  };
+}
 
 export function ResultSlot({ children }: { children: ReactNode }) {
   const { isPending } = useResultNavigation();
   const [bannerShown, setBannerShown] = useState(false);
+  const [settled, setSettled] = useState<SettledShape>(FIRST_LOAD);
+  const slot = useRef<HTMLDivElement>(null);
   const banner = useMemo<SlotBanner>(
-    () => ({ shown: bannerShown, report: setBannerShown }),
-    [bannerShown],
+    () => ({ shown: bannerShown, report: setBannerShown, settled }),
+    [bannerShown, settled],
   );
+
+  const read = useCallback(() => {
+    if (slot.current === null) return;
+    const shape = settledShape(slot.current);
+    if (shape === null) return;
+    setSettled((last) =>
+      last.ok === shape.ok && last.chipRowHeight === shape.chipRowHeight
+        ? last
+        : shape,
+    );
+  }, []);
+
+  // Every render, every change streamed into the Suspense below it, and
+  // every resize of the slot: a rotation or a resized window can rewrap the
+  // chip row with no DOM change (PR #29 Codex review).
+  useLayoutEffect(() => {
+    if (!isPending) read();
+  });
+  useEffect(() => {
+    const node = slot.current;
+    if (node === null) return;
+    const observers: { disconnect: () => void }[] = [];
+    if (typeof MutationObserver !== "undefined") {
+      const mutations = new MutationObserver(() => read());
+      mutations.observe(node, { childList: true, subtree: true });
+      observers.push(mutations);
+    }
+    if (typeof ResizeObserver !== "undefined") {
+      const resizes = new ResizeObserver(() => read());
+      resizes.observe(node);
+      observers.push(resizes);
+    }
+    return () => observers.forEach((o) => o.disconnect());
+  }, [read]);
+
   return (
     <SlotBannerContext.Provider value={banner}>
-      <div className="mm-result-slot">
-        {isPending ? <PanelSkeleton staleBanner={bannerShown} /> : children}
+      <div className="mm-result-slot" ref={slot}>
+        {isPending ? (
+          <PanelSkeleton
+            staleBanner={bannerShown}
+            dock={settled.ok}
+            chipRowHeight={settled.chipRowHeight}
+          />
+        ) : (
+          children
+        )}
       </div>
     </SlotBannerContext.Provider>
   );
 }
 
-/** The keyed Suspense's fallback: the skeleton, with the banner the last panel showed. */
+/** The keyed Suspense's fallback: the skeleton, with the banner, dock and chip line the last panel showed. */
 export function SlotSkeleton() {
-  const { shown } = useContext(SlotBannerContext);
-  return <PanelSkeleton staleBanner={shown} />;
+  const { shown, settled } = useContext(SlotBannerContext);
+  return (
+    <PanelSkeleton
+      staleBanner={shown}
+      dock={settled.ok}
+      chipRowHeight={settled.chipRowHeight}
+    />
+  );
 }
 
 /** Rendered by every ok panel: tells the slot whether it shows the stale banner. Renders nothing. */

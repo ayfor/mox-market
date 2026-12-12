@@ -907,3 +907,133 @@ describe("F4's chip row (S4.1 T4, AC-4 display half; S4.1d8, S4.1d11)", () => {
     expect(panelOf(container).outerHTML).toBe(plainPanel);
   });
 });
+
+// S2.5 T7, T9 and T12 (AC-6, AC-8, AC-10, AC-11): Result C is the ok panel's
+// DOM order, with the price dock last and outside the recommendation panel,
+// whose own order is main's. The printing chip's label is built here, on
+// the server. Only ok panels (insufficient_data included) carry the dock.
+describe("Result C on phones (S2.5 T7, T9, T12)", () => {
+  /** True when every element follows the one before it in document order. */
+  const inOrder = (elements: (Element | null)[]) =>
+    elements.every(
+      (el, i) =>
+        el !== null &&
+        (i === 0 ||
+          Boolean(
+            elements[i - 1]!.compareDocumentPosition(el) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+          )),
+    );
+
+  test("the ok panel's order: image, heading (name, printing line, chips), selector row, panel, dock", () => {
+    const e = evaluation(KINDS.buy);
+    const tiers = withCategory(
+      e.tiers,
+      classifyFixtureNamed("CL-RESERVED").expected,
+    );
+    const withChips = {
+      ...e,
+      tiers,
+      recommendation: servedRecommendation(tiers),
+    };
+    const { container } = render(<ResultView evaluation={withChips} />);
+    const result = container.querySelector('.mm-result[data-status="ok"]')!;
+    const parts = [
+      ".mm-card-image",
+      ".mm-card-name",
+      ".mm-card-set",
+      ".mm-category-chips",
+      ".mm-selector-row",
+      ".mm-rec-panel",
+      ".mm-price-dock",
+    ].map((s) => result.querySelector(s));
+    expect(inOrder(parts)).toBe(true);
+    const dock = result.querySelector(".mm-price-dock")!;
+    expect(dock.parentElement).toBe(result);
+    expect(result.lastElementChild).toBe(dock);
+    expect(result.querySelector(".mm-rec-panel")!.contains(dock)).toBe(false);
+  });
+
+  const panelOrder = (e: Evaluation) => {
+    const { container } = render(<ResultView evaluation={e} />);
+    return [...panelOf(container).children].map(
+      (child) => child.className.split(" ")[0],
+    );
+  };
+
+  test("inside the panel: main's order for buy (head, reason, disclaimer, tiles, data footer)", () => {
+    expect(panelOrder(evaluation(KINDS.buy))).toEqual([
+      "mm-rec-head",
+      "mm-rec-reason",
+      "mm-rec-disclaimer",
+      "mm-rec-tiles",
+      "mm-data-footer",
+    ]);
+  });
+
+  test("inside the panel: wait with the fallback notice keeps the notice after the disclaimer", () => {
+    const e = evaluation({
+      ...KINDS.wait,
+      requestedFinish: "foil",
+      appliedFinish: "normal",
+    });
+    expect(e.recommendation.signals.fallbackNotice).toBe(true);
+    expect(panelOrder(e)).toEqual([
+      "mm-rec-head",
+      "mm-rec-reason",
+      "mm-rec-disclaimer",
+      "mm-rec-notice",
+      "mm-rec-tiles",
+      "mm-data-footer",
+    ]);
+  });
+
+  test("inside the panel: insufficient_data is reason, disclaimer, data footer", () => {
+    expect(panelOrder(insufficient())).toEqual([
+      "mm-rec-reason",
+      "mm-rec-disclaimer",
+      "mm-data-footer",
+    ]);
+  });
+
+  test.each([
+    [MH2_12_ID, "MH2 · #12"],
+    [SLD_2123_ID, "SLD · #2123"],
+  ])(
+    "the printing chip for %s reads %j, from UI_COPY.printingChip",
+    (id, chip) => {
+      const printing = ESPER_SENTINEL_PRINTS.find((p) => p.id === id)!;
+      render(
+        <ResultView
+          evaluation={evaluation({ printing, selection: esperSelection(id) })}
+        />,
+      );
+      expect(
+        printingSelect().querySelector(".mm-selector-value--chip")?.textContent,
+      ).toBe(chip);
+      expect(chip).toBe(
+        UI_COPY.printingChip
+          .replace("{SET}", printing.set.toUpperCase())
+          .replace("{collector_number}", printing.collector_number),
+      );
+    },
+  );
+
+  test.each<[string, Evaluation]>([
+    ["error", { status: "error" }],
+    ["invalid", { status: "invalid" }],
+    ["ambiguous", { status: "ambiguous" }],
+    ["not_found", { status: "not_found" }],
+  ])("%s renders no price dock", (_status, e) => {
+    const { container } = render(<ResultView evaluation={e} />);
+    expect(container.querySelector(".mm-price-dock")).toBeNull();
+  });
+
+  test.each<[string, Evaluation]>([
+    ["ok", evaluation(KINDS.fair)],
+    ["insufficient_data", insufficient()],
+  ])("%s renders one price dock", (_status, e) => {
+    const { container } = render(<ResultView evaluation={e} />);
+    expect(container.querySelectorAll(".mm-price-dock")).toHaveLength(1);
+  });
+});
