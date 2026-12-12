@@ -27,7 +27,7 @@
       max(12px, env(safe-area-inset-bottom))
       max(16px, env(safe-area-inset-left));
     border-top: 1px solid var(--glass-stroke-strong);
-    background: var(--panel-base);
+    background: var(--bg-base);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
   }
