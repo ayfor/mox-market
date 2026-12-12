@@ -16,6 +16,8 @@
 # $GITHUB_STEP_SUMMARY when those are set.
 set -uo pipefail
 
+command -v jq >/dev/null || { echo "smoke-probe: jq is required" >&2; exit 2; }
+
 BASE_URL="${BASE_URL:-https://mox-market.vercel.app}"
 RETRY_DELAY="${RETRY_DELAY:-120}"
 EXTRA_PATH="${EXTRA_PATH:-}"
@@ -37,6 +39,9 @@ CHECKS=(
   "demo-result|/Esper%20Sentinel?price=74.99|result"
 )
 if [ -n "$EXTRA_PATH" ]; then
+  case "$EXTRA_PATH" in
+    *"|"*) echo "smoke-probe: refusing path $EXTRA_PATH" >&2; exit 2 ;;
+  esac
   CHECKS+=("extra|$EXTRA_PATH|result")
 fi
 
@@ -47,7 +52,12 @@ for spec in "${CHECKS[@]}"; do
   route="${path%%\?*}"
   lower="$(printf '%s' "$route" | sed 's/%20/ /g' | tr '[:upper:]' '[:lower:]')"
   case "$path" in /*) ;; *) echo "smoke-probe: path must start with /: $path" >&2; exit 2 ;; esac
-  if ! printf '%s' "$lower" | grep -qE '^/([a-z0-9._ -]+(/[a-z0-9._ -]+)*)?$'; then
+  # Whole-string matches ([[ =~ ]] is not line-based, unlike grep). The full path may hold
+  # only these characters: no control characters, quotes, backslashes, pipes or brackets.
+  if ! [[ "$path" =~ ^/[A-Za-z0-9._~%/?=\&+-]*$ ]]; then
+    echo "smoke-probe: refusing path $path" >&2; exit 2
+  fi
+  if ! [[ "$lower" =~ ^/([a-z0-9._\ -]+(/[a-z0-9._\ -]+)*)?$ ]]; then
     echo "smoke-probe: refusing path $path" >&2; exit 2
   fi
   case "$lower" in
@@ -61,7 +71,7 @@ trap 'rm -f "$body"' EXIT
 # Runs one check. Prints "ok|code|seconds" or "fail|code|seconds|reason".
 run_check() {
   local path="$1" kind="$2" meta code secs
-  meta="$(curl -sS --path-as-is -o "$body" -w '%{http_code} %{time_total}' --max-time 30 \
+  meta="$(curl -sS -g --path-as-is -o "$body" -w '%{http_code} %{time_total}' --max-time 30 \
     -A 'mox-market-smoke-probe' "$BASE_URL$path" 2>/dev/null)" || meta="${meta:-000 0}"
   code="${meta%% *}"
   secs="${meta##* }"
@@ -125,8 +135,10 @@ for i in "${!names[@]}"; do
       case "${second[$i]}" in ok*) class="transient" ;; *) class="persistent" ;; esac
       reason="$(printf '%s' "${first[$i]}" | cut -d'|' -f4)"
       [ "$class" = "persistent" ] && reason="$(printf '%s' "${second[$i]}" | cut -d'|' -f4)"
-      sig="$(printf '{"check":"%s","path":"%s","class":"%s","reason":"%s","first":"%s","firstAt":"%s","second":"%s","secondAt":"%s"}' \
-        "${names[$i]}" "${paths[$i]}" "$class" "$reason" "${first[$i]}" "${firstAt[$i]}" "${second[$i]}" "${secondAt[$i]}")"
+      sig="$(jq -nc --arg check "${names[$i]}" --arg path "${paths[$i]}" --arg class "$class" \
+        --arg reason "$reason" --arg first "${first[$i]}" --arg firstAt "${firstAt[$i]}" \
+        --arg second "${second[$i]}" --arg secondAt "${secondAt[$i]}" \
+        '{check:$check,path:$path,class:$class,reason:$reason,first:$first,firstAt:$firstAt,second:$second,secondAt:$secondAt}')"
       sigs="${sigs:+$sigs,}$sig"
       if [ "$class" = "persistent" ]; then result="persistent"
       elif [ "$result" = "pass" ]; then result="transient"; fi

@@ -56,6 +56,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           sparse-checkout: scripts/smoke-probe.sh
           sparse-checkout-cone-mode: false
       - id: probe
@@ -65,7 +66,7 @@ jobs:
         run: bash scripts/smoke-probe.sh
       - id: drill
         name: Alarm drill (pull requests only; expected to fail)
-        if: github.event_name == 'pull_request'
+        if: always() && github.event_name == 'pull_request'
         continue-on-error: true
         env:
           EXTRA_PATH: /no-such-card-smoke?price=1
@@ -104,9 +105,8 @@ jobs:
     timeout-minutes: 5
     permissions:
       issues: write
-    concurrency:
-      group: smoke-probe-report
-      cancel-in-progress: false
+    # No shared concurrency group: a group keeps only one pending run, so a queued report
+    # (e.g. CI red on main) could be dropped. Each run re-lists open issues to dedupe by title.
     env:
       DRY_RUN: ${{ github.event_name == 'pull_request' || vars.SMOKE_PROBE_ENFORCE != 'true' }}
       PROBE_SIGNATURES: ${{ needs.probe.outputs.signatures }}
