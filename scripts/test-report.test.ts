@@ -222,6 +222,9 @@ describe("featureOf", () => {
     // S2.6 T16: this story's new test files map to F2.
     ["src/components/legibility-css.test.ts", "F2 · Live Evaluation"],
     ["src/components/centering-css.test.ts", "F2 · Live Evaluation"],
+    // S2.7 T15: this story's new test files map to F2.
+    ["src/components/loading-indicator.test.tsx", "F2 · Live Evaluation"],
+    ["src/components/loading-indicator-css.test.ts", "F2 · Live Evaluation"],
     // S0.1d18 (T16): this story's test files map to F0, ahead of F1's
     // prisma/ and tests/helpers/ patterns; its scratch-db unit test is F1's.
     ["prisma/price-history-migration.test.ts", "F0 · Price History"],
@@ -281,6 +284,20 @@ describe("featureOf", () => {
     for (const file of [
       "src/components/legibility-css.test.ts",
       "src/components/centering-css.test.ts",
+    ]) {
+      expect(report, file).toContain(`| \`${file}\` | F2 · Live Evaluation |`);
+    }
+  });
+
+  test("the committed docs/test-report.md lists S2.7's test files under F2 and has no Unmapped row (S2.7 T15)", () => {
+    const report = readFileSync(
+      path.join(__dirname, "..", "docs", "test-report.md"),
+      "utf8",
+    );
+    expect(report).not.toMatch(/\|\s*Unmapped\s*\|/);
+    for (const file of [
+      "src/components/loading-indicator.test.tsx",
+      "src/components/loading-indicator-css.test.ts",
     ]) {
       expect(report, file).toContain(`| \`${file}\` | F2 · Live Evaluation |`);
     }

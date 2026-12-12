@@ -389,9 +389,14 @@
 .mm-skeleton-line--short {
   width: 70%;
 }
+/* S2.7d9: each selector slot centres its loading indicator and stops
+   pulsing, so the pulse never dims the spinner. */
 .mm-skeleton-selector {
+  display: grid;
+  place-items: center;
   width: 100%;
   height: 100%;
+  animation: none;
 }
 .mm-skeleton-badge {
   width: 88px;

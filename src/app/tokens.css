@@ -86,6 +86,11 @@
   --shadow-panel: 0 8px 32px -4px rgba(0, 0, 0, 0.4);
   --shadow-tile:  0 4px 16px -4px rgba(0, 0, 0, 0.35);
 
+  /* --- Loading indicator (S2.7d3) ---
+     Transparent for the delay, so an answer inside it never paints one. */
+  --loading-indicator-delay: 300ms;
+  --loading-indicator-size: 16px;
+
   /* --- Typography ---
      Use the locally-loaded Inter Variable (Next/font), with a system fallback
      in case the variable hasn't resolved yet. */

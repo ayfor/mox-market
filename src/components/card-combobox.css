@@ -6,6 +6,27 @@
    field near the bottom of a panel that clips its overflow.
    ───────────────────────────────────────────────────────── */
 
+/* S2.7d7: the input and its loading indicator. The list stays outside this
+   wrapper, so it keeps its anchor. The input always reserves the
+   indicator's room at its end, so revealing it never moves the text. */
+.mm-combobox-field {
+  position: relative;
+  display: block;
+}
+.mm-combobox-field > .mm-input,
+.mm-combobox-field > .landing-form-input {
+  padding-inline-end: calc(var(--loading-indicator-size) + 20px);
+}
+/* Centred without a transform, so the spin's rotate is the only one. On
+   the white fields the arc takes the light-field placeholder (5.16:1). */
+.mm-combobox-field > .mm-loading-indicator {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 12px;
+  margin-block: auto;
+  border-top-color: var(--fg-placeholder-on-light);
+}
+
 .mm-combobox-options {
   position: absolute;
   top: calc(100% + 6px);
@@ -40,6 +61,10 @@
 /* MOBILE (S2.5 AC-3, critique S25-SPEC-1): each suggestion is a 44 px
    target below 768 px. */
 @media (max-width: 767px) {
+  /* S2.7d10: the entry form's field is glass here (S2.6d8). */
+  .mm-combobox-field > .mm-input ~ .mm-loading-indicator {
+    border-top-color: var(--fg-secondary);
+  }
   .mm-combobox-option {
     display: flex;
     align-items: center;

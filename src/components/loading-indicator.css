@@ -1,0 +1,44 @@
+/* ─────────────────────────────────────────────────────────
+   Mox Market V2 — loading indicator (S2.7)
+   A 16 px ring with a quarter arc. Transparent until the reveal
+   runs after --loading-indicator-delay, so a request that settles
+   sooner never paints it (S2.7d3). The arc defaults to the
+   secondary foreground, for glass grounds; a white field sets
+   --fg-placeholder-on-light in its own stylesheet (S2.7d10).
+   ───────────────────────────────────────────────────────── */
+
+.mm-loading-indicator {
+  display: inline-block;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: var(--loading-indicator-size);
+  height: var(--loading-indicator-size);
+  border: 2px solid var(--glass-stroke-strong);
+  border-top-color: var(--fg-secondary);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation:
+    mm-loading-reveal 1ms linear var(--loading-indicator-delay) forwards,
+    mm-loading-spin 800ms linear infinite;
+}
+
+@keyframes mm-loading-reveal {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mm-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* AC-5: a still arc under reduced motion, revealed after the same delay. */
+@media (prefers-reduced-motion: reduce) {
+  .mm-loading-indicator {
+    animation: mm-loading-reveal 1ms linear var(--loading-indicator-delay)
+      forwards;
+  }
+}

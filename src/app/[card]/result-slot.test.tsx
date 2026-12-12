@@ -78,6 +78,19 @@ function Page({ paramsKey, reason }: { paramsKey: string; reason: string }) {
 
 const skeleton = () => screen.queryByRole("status", { name: LOADING_LABEL });
 
+/** S2.7 T9: each selector slot holds exactly one indicator, and nothing else in the skeleton does. */
+function expectIndicatorsInSlots(shown: HTMLElement) {
+  const slots = shown.querySelectorAll('[data-skeleton-part="selector"]');
+  expect(slots).toHaveLength(2);
+  for (const slot of slots) {
+    const inside = slot.querySelectorAll("[data-loading-indicator]");
+    expect(inside).toHaveLength(1);
+    expect(slot.children).toHaveLength(1);
+    expect(inside[0]).toHaveAttribute("aria-hidden", "true");
+  }
+  expect(shown.querySelectorAll("[data-loading-indicator]")).toHaveLength(2);
+}
+
 describe("pending state (T17, AC-8)", () => {
   test("submit swaps the previous panel for the skeleton in the same render", async () => {
     const nav = pendingNavigation();
@@ -294,6 +307,62 @@ describe("a selector switch (T15, AC-5, AC-12)", () => {
     expect(container.querySelector(".mm-selector")).toBeNull();
     expect(container.querySelector('[aria-haspopup="listbox"]')).toBeNull();
     await nav.settle();
+  });
+
+  test("a pending switch's selector slots carry the loading indicator (S2.7)", async () => {
+    const nav = pendingNavigation();
+    router.push.mockImplementation(() => nav.promise);
+    const { container } = render(
+      <ResultNavigationProvider>
+        <ResultSlot>
+          <Suspense key="a" fallback={<PanelSkeleton />}>
+            <div className="mm-result">
+              <SelectionControls
+                options={[
+                  { id: "x", label: "Set X (X) · #1", finishes: ["normal"] },
+                  { id: "y", label: "Set Y (Y) · #2", finishes: ["foil"] },
+                ]}
+                printingId="x"
+                printingLabel="Set X (X) · #1"
+                finish="normal"
+                offeredFinishes={["normal"]}
+              />
+              <BuyPanel reason="9% below market." />
+            </div>
+          </Suspense>
+        </ResultSlot>
+      </ResultNavigationProvider>,
+    );
+    expect(container.querySelectorAll("[data-loading-indicator]")).toHaveLength(
+      0,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Printing/ }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("option", { name: "Set Y (Y) · #2" }));
+    });
+    const shown = skeleton()!;
+    expectIndicatorsInSlots(shown);
+    // The skeleton keeps its status and is the only aria-busy in the slot.
+    expect(shown).toHaveAttribute("role", "status");
+    expect(shown).toHaveAttribute("aria-busy", "true");
+    expect(shown).toHaveAttribute("aria-label", LOADING_LABEL);
+    const slot = container.querySelector(".mm-result-slot")!;
+    expect([...slot.querySelectorAll("[aria-busy]")]).toEqual([shown]);
+    await nav.settle();
+    expect(skeleton()).toBeNull();
+    expect(container.querySelectorAll("[data-loading-indicator]")).toHaveLength(
+      0,
+    );
+  });
+
+  test("SlotSkeleton (the Suspense fallback) carries the same two indicators (S2.7)", () => {
+    render(<SlotPage paramsKey="a" streaming />);
+    const shown = skeleton()!;
+    expectIndicatorsInSlots(shown);
+    expect(shown).toHaveAttribute("aria-busy", "true");
+    expect(shown).toHaveAttribute("aria-label", LOADING_LABEL);
   });
 
   test("the skeleton's selector slots are the row's only children, each a .mm-skeleton-selector", () => {

@@ -14,6 +14,12 @@
 // the dock slot takes the price dock's place. With `dock` the skeleton
 // carries data-dock, which shows the dock slot and keeps the entry form
 // hidden below 768 px, as the ok panel it stands in for does (S2.5d10).
+//
+// S2.7 (AC-3, S2.7d6): each selector slot holds the LoadingIndicator,
+// centred, where the Printing and Finish controls were. The skeleton's
+// status and aria-busy announce the pending state; the indicators are
+// aria-hidden.
+import { LoadingIndicator } from "@/components/loading-indicator";
 import { LOADING_LABEL } from "@/lib/copy/result-labels";
 import { UI_COPY } from "@/lib/recommendation/ui-copy";
 
@@ -78,11 +84,15 @@ export function PanelSkeleton({
             <span
               className="mm-skeleton-block mm-skeleton-selector"
               data-skeleton-part="selector"
-            />
+            >
+              <LoadingIndicator />
+            </span>
             <span
               className="mm-skeleton-block mm-skeleton-selector"
               data-skeleton-part="selector"
-            />
+            >
+              <LoadingIndicator />
+            </span>
           </div>
           <div className="mm-rec-panel">
             <div className="mm-rec-head">

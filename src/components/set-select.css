@@ -12,6 +12,12 @@
   height: 44px;
 }
 
+/* S2.7d8: the loading indicator sits beside the chevron, the value keeping
+   the button's start. */
+.mm-set-button > .mm-loading-indicator {
+  margin-inline-start: auto;
+}
+
 /* Wide enough for a set name, code and number on one or two lines. */
 .mm-selector-options.mm-set-options {
   min-width: max(100%, 280px);

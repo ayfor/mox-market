@@ -20,6 +20,10 @@
 // sets" (PS-2). Results are keyed by the trimmed name they answer, so the
 // picker only ever shows the printings of the name now in the field, and
 // the forms key the chosen printing by trimmed card text the same way.
+//
+// S2.7 (AC-2, S2.7d8): while the lookup is loading the button also holds
+// the LoadingIndicator before its chevron, revealed after 300 ms by CSS.
+// It is aria-hidden: the button's name ("Set Loading sets") announces it.
 import { SET_PICKER_LABELS } from "@/lib/copy/result-labels";
 import { PRINTINGS_LOOKUP_DEBOUNCE_MS } from "@/lib/evaluation/consts";
 import { parseCardParam } from "@/lib/evaluation/result-params";
@@ -32,6 +36,7 @@ import {
   ListboxOptions,
 } from "@headlessui/react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { LoadingIndicator } from "./loading-indicator";
 import { SelectChevron } from "./select-chevron";
 import "./selection-controls.css";
 import "./set-select.css";
@@ -234,6 +239,7 @@ export function SetSelect({
               <span className="mm-selector-value">
                 {selected?.label ?? anyLabel}
               </span>
+              {loading && <LoadingIndicator />}
               <SelectChevron />
             </ListboxButton>
             <ListboxOptions modal={false} className={optionsClassName}>
