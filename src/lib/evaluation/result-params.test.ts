@@ -224,6 +224,7 @@ describe("parseResultParams (T2)", () => {
       price: "$74.99",
       askingPriceCents: 7499,
       finish: "normal",
+      finishFromUrl: false,
       printing: null,
       paramsKey: "Esper Sentinel|7499|normal|",
     });
@@ -340,7 +341,7 @@ describe("the printing param (T1, AC-4, AC-9; C1.52)", () => {
     expect(new Set([none, a, b]).size).toBe(3);
     expect(key({ printing: SLD_ID.toUpperCase() })).toBe(a);
     expect(key({ printing: "" })).toBe(none);
-    expect(a).toBe(`Esper|7499|normal|${SLD_ID}`);
+    expect(a).toBe(`Esper|7499|normal|${SLD_ID}|auto`);
     expect(none).toBe("Esper|7499|normal|");
   });
 
@@ -374,8 +375,28 @@ describe("the printing param (T1, AC-4, AC-9; C1.52)", () => {
       price: "74.99",
       askingPriceCents: 7499,
       finish: "normal",
+      finishFromUrl: true,
       printing: SLD_ID,
       paramsKey: `Esper Sentinel|7499|normal|${SLD_ID}`,
     });
+  });
+
+  test("a printing with no finish is marked, and keyed apart from the same URL with finish=normal (ruling 2026-11-03)", () => {
+    const auto = parseResultParams("Esper", {
+      price: "74.99",
+      printing: SLD_ID,
+    });
+    const named = parseResultParams("Esper", {
+      price: "74.99",
+      printing: SLD_ID,
+      finish: "normal",
+    });
+    expect(auto).toMatchObject({ finish: "normal", finishFromUrl: false });
+    expect(named).toMatchObject({ finish: "normal", finishFromUrl: true });
+    expect(ok(auto).paramsKey).toBe(`Esper|7499|normal|${SLD_ID}|auto`);
+    expect(ok(named).paramsKey).toBe(`Esper|7499|normal|${SLD_ID}`);
+    expect(
+      parseResultParams("Esper", { price: "74.99", finish: "foil" }),
+    ).toMatchObject({ finish: "foil", finishFromUrl: true });
   });
 });

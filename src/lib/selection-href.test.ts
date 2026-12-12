@@ -131,6 +131,7 @@ describe("selectionHref (T4, AC-5)", () => {
         price: base.searchParams.get("price"),
         askingPriceCents: cents,
         finish: "foil",
+        finishFromUrl: true,
         printing: H2R_4_ID,
         paramsKey: `${card}|${cents}|foil|${H2R_4_ID}`,
       });

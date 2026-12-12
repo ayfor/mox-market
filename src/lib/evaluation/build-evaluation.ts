@@ -5,6 +5,7 @@ import "server-only";
 // reader, the clock and the log injectable. Never throws: every failure is a
 // status the page renders (F2 Fields: never a 500).
 import {
+  defaultFinishFor,
   offeredFinishes,
   selectablePrintings,
   selectDefaultPrinting,
@@ -40,6 +41,13 @@ export interface EvaluationQuery {
   readonly card: string;
   readonly askingPriceCents: number;
   readonly finish: ShownFinish;
+  /**
+   * False when the URL named no finish and `finish` is the normal default.
+   * A URL printing that does not offer that default is then evaluated in
+   * its first offered finish (ruling 2026-11-03). Absent counts as true, so
+   * a named finish is always evaluated as named (AC-9).
+   */
+  readonly finishFromUrl?: boolean;
   /**
    * The URL's printing, a lower-case Scryfall id (S2.3d2); null or absent is
    * the default printing. An id PrintingSelect does not offer is ignored.
@@ -239,19 +247,25 @@ async function evaluate(
   // unknown, digital or etched-only id reaches neither Scryfall nor the
   // reader (AC-9); otherwise the default is picked as before.
   const selectable = selectablePrintings(printings);
-  const printing =
-    selectable.find((option) => option.id === query.printing) ??
-    pickPrinting(printings, query.finish, named);
+  const chosen = selectable.find((option) => option.id === query.printing);
+  const printing = chosen ?? pickPrinting(printings, query.finish, named);
   if (!isEvaluablePrinting(printing)) {
     deps.log("scryfall_malformed", new TypeError("unusable card object"));
     return { status: "error" };
   }
+  // A chosen printing with no finish in the URL is evaluated in a finish it
+  // offers: a foil-only set picked on an entry form is foil, not a normal it
+  // does not have (ruling 2026-11-03). A finish the URL names stays as named.
+  const finish =
+    chosen !== undefined && query.finishFromUrl === false
+      ? defaultFinishFor(chosen, query.finish)
+      : query.finish;
   const now = deps.now();
   // A price counts only for a finish the printing offers, so the C1.21
   // fallback follows the finishes FinishSelect shows (AC-9, ADV-3).
   const snapshot = await loadMarketSnapshot({
     printing: withOfferedPrices(printing),
-    requestedFinish: query.finish,
+    requestedFinish: finish,
     reader: deps.reader,
     now,
     log: deps.log,
@@ -266,7 +280,7 @@ async function evaluate(
       {
         askingPriceCents: query.askingPriceCents,
         cardId: printing.id,
-        finish: query.finish,
+        finish,
       },
       snapshot.market,
     );
@@ -295,7 +309,7 @@ async function evaluate(
       printingId: printing.id,
       offeredFinishes: offeredFinishes(printing),
     },
-    requestedFinish: query.finish,
+    requestedFinish: finish,
     appliedFinish: snapshot.market.appliedFinish,
     recommendation: servedRecommendation(classified),
     tiers: classified,

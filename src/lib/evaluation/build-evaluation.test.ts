@@ -1179,6 +1179,58 @@ describe("the fallback follows the finishes list (ADV-3, AC-9)", () => {
     expect(reader.calls).toEqual([[SLD_2123_ID, "normal", AS_OF]]);
   });
 
+  test("a foil-only printing with no finish in the URL is evaluated as foil (ruling 2026-11-03)", async () => {
+    const { deps, reader } = withPrints(ESPER_SENTINEL_PRINTS);
+    const result = ok(
+      await buildEvaluation(
+        { ...query(4100), printing: SLD_2123_ID, finishFromUrl: false },
+        deps,
+      ),
+    );
+    expect(result.printing.id).toBe(SLD_2123_ID);
+    expect(result.requestedFinish).toBe("foil");
+    expect(result.appliedFinish).toBe("foil");
+    expect(reader.calls).toEqual([[SLD_2123_ID, "foil", AS_OF]]);
+    expect(computeSpy.mock.calls[0][0].finish).toBe("foil");
+    expect(computeSpy.mock.calls[0][1].currentPriceCents).toBe(4100);
+    expect(result.recommendation.signals.fallbackNotice).toBe(false);
+  });
+
+  test("finish=normal named in the URL on a foil-only printing is still evaluated as named (AC-9)", async () => {
+    const { deps, reader } = withPrints(ESPER_SENTINEL_PRINTS);
+    const result = ok(
+      await buildEvaluation(
+        { ...query(4100), printing: SLD_2123_ID, finishFromUrl: true },
+        deps,
+      ),
+    );
+    expect(result.requestedFinish).toBe("normal");
+    expect(result.recommendation.kind).toBe("insufficient_data");
+    expect(reader.calls).toEqual([[SLD_2123_ID, "normal", AS_OF]]);
+  });
+
+  test("a printing offering both finishes with no finish in the URL stays normal", async () => {
+    const { deps, reader } = withPrints(ESPER_SENTINEL_PRINTS);
+    const result = ok(
+      await buildEvaluation(
+        { ...query(5917), printing: MH2_12_ID, finishFromUrl: false },
+        deps,
+      ),
+    );
+    expect(result.requestedFinish).toBe("normal");
+    expect(result.appliedFinish).toBe("normal");
+    expect(reader.calls).toEqual([[MH2_12_ID, "normal", AS_OF]]);
+  });
+
+  test("no printing in the URL: the default printing is picked for normal, and no finish default applies", async () => {
+    const { deps } = depsWith({});
+    const result = ok(
+      await buildEvaluation({ ...query(5917), finishFromUrl: false }, deps),
+    );
+    expect(result.printing.id).toBe(MH2_12_ID);
+    expect(result.requestedFinish).toBe("normal");
+  });
+
   test("a printing offering both finishes keeps its foil price", async () => {
     const { deps } = depsWith({});
     const result = ok(

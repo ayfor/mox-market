@@ -73,6 +73,7 @@ export default async function ResultPage({
                       card: parsed.card,
                       askingPriceCents: parsed.askingPriceCents,
                       finish: parsed.finish,
+                      finishFromUrl: parsed.finishFromUrl,
                       printing: parsed.printing,
                     }}
                   />

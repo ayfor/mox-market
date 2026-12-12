@@ -20,6 +20,7 @@ import {
 } from "./__fixtures__/esper-sentinel-prints";
 import {
   compareCollectorNumbers,
+  defaultFinishFor,
   offeredFinishes,
   priceCentsFor,
   scryfallPriceCents,
@@ -235,6 +236,25 @@ describe("offeredFinishes (T2, AC-4)", () => {
     });
     expect(offered).toEqual(expected);
     expect(offered).not.toContain("etched");
+  });
+});
+
+describe("defaultFinishFor (ruling 2026-11-03)", () => {
+  test.each<[string, unknown, "normal" | "foil", "normal" | "foil"]>([
+    ["foil-only, normal default → foil", ["foil"], "normal", "foil"],
+    ["both, normal default → normal", ["nonfoil", "foil"], "normal", "normal"],
+    ["both, foil default → foil", ["foil", "nonfoil"], "foil", "foil"],
+    ["nonfoil-only, normal default → normal", ["nonfoil"], "normal", "normal"],
+    ["nonfoil-only, foil default → normal", ["nonfoil"], "foil", "normal"],
+    ["etched-only keeps the default", ["etched"], "normal", "normal"],
+    ["missing finishes keeps the default", undefined, "normal", "normal"],
+  ])("%s", (_name, finishes, fallback, expected) => {
+    expect(
+      defaultFinishFor(
+        { finishes: finishes as ScryfallCard["finishes"] },
+        fallback,
+      ),
+    ).toBe(expected);
   });
 });
 
