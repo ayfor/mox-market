@@ -325,8 +325,8 @@ describe("category-chips.css (T13; F4 UI)", () => {
     );
   });
 
-  test("under 760 px the bubble anchors to the chip row and never outgrows it (S3.2 UB-1)", () => {
-    const NARROW = "@media (max-width: 760px)";
+  test("below 768 px the bubble anchors to the chip row and never outgrows it (S3.2 UB-1; S2.5 AC-1 moved it to 767 px)", () => {
+    const NARROW = "@media (max-width: 767px)";
     const narrow = (selector: string) =>
       extractRules(CSS)
         .filter(

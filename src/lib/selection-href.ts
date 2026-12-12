@@ -65,13 +65,14 @@ export function nextSelection(
 /**
  * The switch's href (AC-5): `?price=…&finish=…&printing=…`, query-only, so
  * router.push keeps the current path segment byte for byte. The price is the
- * URL's first `price` value verbatim (the server normalises it as before);
- * every other parameter is dropped. Never mutates `searchParams`.
+ * URL's first `price` value verbatim (the server normalises it as before),
+ * or `price` when given: the mobile price dock's new price (S2.5 AC-10).
+ * Every other parameter is dropped. Never mutates `searchParams`.
  */
 export function selectionHref(
   searchParams: SearchParamsLike,
   { printing, finish }: Selection,
+  price: string = searchParams.get("price") ?? "",
 ): string {
-  const price = searchParams.get("price") ?? "";
   return `?price=${encodeURIComponent(price)}&finish=${encodeURIComponent(finish)}&printing=${encodeURIComponent(printing)}`;
 }

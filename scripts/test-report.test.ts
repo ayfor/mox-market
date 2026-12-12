@@ -216,6 +216,9 @@ describe("featureOf", () => {
     ["src/components/printing-select.test.tsx", "F2 · Live Evaluation"],
     ["src/components/finish-select.test.tsx", "F2 · Live Evaluation"],
     ["src/components/selection-controls.test.tsx", "F2 · Live Evaluation"],
+    // S2.5 T18: this story's new test files map to F2.
+    ["src/components/mobile-css.test.ts", "F2 · Live Evaluation"],
+    ["src/components/price-dock.test.tsx", "F2 · Live Evaluation"],
     // S0.1d18 (T16): this story's test files map to F0, ahead of F1's
     // prisma/ and tests/helpers/ patterns; its scratch-db unit test is F1's.
     ["prisma/price-history-migration.test.ts", "F0 · Price History"],

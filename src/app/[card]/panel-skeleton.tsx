@@ -7,16 +7,32 @@
 // matches at every width (S2.3 ADV-1); the copy is aria-hidden, since the
 // panel already announced it. No hooks: ResultSlot and SlotSkeleton (client)
 // decide `staleBanner`.
+//
+// S2.5 (AC-13, S2.5d12): two slots only the mobile layout shows. The chip
+// line under the printing line takes the last settled panel's chip-row
+// height (one 28 px line by default; none when that panel had no chips), and
+// the dock slot takes the price dock's place. With `dock` the skeleton
+// carries data-dock, which shows the dock slot and keeps the entry form
+// hidden below 768 px, as the ok panel it stands in for does (S2.5d10).
 import { LOADING_LABEL } from "@/lib/copy/result-labels";
 import { UI_COPY } from "@/lib/recommendation/ui-copy";
 
 const TILE_SLOTS = ["delta", "trend", "range", "volatility"] as const;
 
+/** One chip line's height, reserved when no panel has settled yet. */
+export const DEFAULT_CHIP_ROW_HEIGHT = 28;
+
 export function PanelSkeleton({
   staleBanner = false,
+  dock = false,
+  chipRowHeight = DEFAULT_CHIP_ROW_HEIGHT,
 }: {
   /** Reserve the stale banner above the grid, as the ok panel shows it. */
   readonly staleBanner?: boolean;
+  /** The panel it stands in for is likely ok: reserve the mobile dock (S2.5d10). */
+  readonly dock?: boolean;
+  /** The mobile chip line's height in px; 0 reserves none (S2.5d12). */
+  readonly chipRowHeight?: number;
 }) {
   return (
     <div
@@ -24,6 +40,7 @@ export function PanelSkeleton({
       role="status"
       aria-busy="true"
       aria-label={LOADING_LABEL}
+      data-dock={dock || undefined}
     >
       {staleBanner && (
         <p
@@ -49,6 +66,13 @@ export function PanelSkeleton({
               className="mm-skeleton-block mm-skeleton-line"
               data-skeleton-part="set"
             />
+            {chipRowHeight > 0 && (
+              <span
+                className="mm-skeleton-chips"
+                data-skeleton-part="chips"
+                style={{ height: chipRowHeight }}
+              />
+            )}
           </div>
           <div className="mm-selector-row">
             <span
@@ -87,6 +111,7 @@ export function PanelSkeleton({
           </div>
         </div>
       </div>
+      <div className="mm-skeleton-dock" data-skeleton-part="dock" />
     </div>
   );
 }

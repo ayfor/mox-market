@@ -133,3 +133,166 @@
   height: 14px;
   display: block;
 }
+
+/* The mobile presentations (S2.5d3, S2.5d6): hidden at 768 px and up, so
+   the desktop bar renders as before. */
+.mm-nav-cta-short,
+.mm-nav-menu-btn {
+  display: none;
+}
+
+/* The menu sheet (S2.5 AC-7): a Headless UI Dialog, portalled to the end of
+   <body>, opened only from the mobile menu button. A bottom sheet over a
+   scrim; Escape or a tap on the scrim closes it. */
+.mm-nav-sheet-root {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+}
+.mm-nav-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--panel-base);
+}
+.mm-nav-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 12px max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: var(--bg-base);
+  border-top: 1px solid var(--glass-stroke-strong);
+  border-radius: 16px 16px 0 0;
+  box-shadow: var(--shadow-panel);
+  font-family: var(--font-sans);
+}
+/* The sheet's own Menu button (critique A11Y-5), a 44 px target at the
+   sheet's top right. */
+.mm-nav-sheet-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 0 4px auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--mox-radius-md);
+  background: transparent;
+  color: var(--fg-primary);
+  cursor: pointer;
+}
+.mm-nav-sheet-close svg {
+  width: 24px;
+  height: 24px;
+}
+.mm-nav-sheet-close:focus-visible {
+  outline: 2px solid var(--mox-sapphire-bright);
+  outline-offset: 2px;
+}
+.mm-nav-sheet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mm-nav-sheet-link,
+.mm-nav-sheet .mm-nav-link--soon {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  height: auto;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: var(--mox-radius-md);
+  font: 500 16px/1 var(--font-sans);
+}
+.mm-nav-sheet-link {
+  color: var(--fg-primary);
+  text-decoration: none;
+}
+.mm-nav-sheet-link.on {
+  background: rgba(
+    158,
+    0,
+    49,
+    0.35
+  ); /* the active tab's tint, as .mm-nav-link.on */
+}
+.mm-nav-sheet-link:focus-visible {
+  outline: 2px solid var(--mox-sapphire-bright);
+  outline-offset: 2px;
+}
+
+/* ─────────────────────────────────────────────────────────
+   MOBILE (S2.5 AC-7; Figma Mobile/TopBar 257:6). A 56 px bar: logo mark
+   and wordmark (the home link), the short "New" CTA, and the 44 px menu
+   button in place of the tablist. Every control is at least 44 px tall.
+   ───────────────────────────────────────────────────────── */
+@media (max-width: 767px) {
+  .mm-nav {
+    display: flex;
+    height: 56px;
+    gap: 10px;
+    padding: 0 max(8px, env(safe-area-inset-right)) 0
+      max(20px, env(safe-area-inset-left));
+  }
+  .mm-nav > .mm-brand {
+    margin-right: auto;
+  }
+  .mm-brand {
+    gap: 10px;
+    min-height: 44px;
+  }
+  /* The mark's PNG is about half padding: at 48 px the gem is the
+     draft's 24 px, and the negative margins keep 24 px of layout. */
+  .mm-brand img {
+    width: 48px;
+    height: 48px;
+    margin: -12px;
+  }
+  .mm-brand-text {
+    font-size: 16px;
+  }
+  .mm-nav-links,
+  .mm-nav-cta-long {
+    display: none;
+  }
+  .mm-nav-cta {
+    gap: 6px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 16px 0 14px;
+    border-radius: 999px;
+    font: 500 14px/1 var(--font-sans);
+  }
+  .mm-nav-cta-short {
+    display: inline;
+  }
+  .mm-nav-menu-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--mox-radius-md);
+    background: transparent;
+    color: var(--fg-primary);
+    cursor: pointer;
+  }
+  .mm-nav-menu-btn svg {
+    width: 24px;
+    height: 24px;
+  }
+  .mm-nav-menu-btn:focus-visible {
+    outline: 2px solid var(--mox-sapphire-bright);
+    outline-offset: 2px;
+  }
+}

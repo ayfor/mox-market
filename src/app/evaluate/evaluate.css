@@ -82,3 +82,44 @@
   transform: rotate(10deg);
   opacity: 0.32;
 }
+
+/* ─────────────────────────────────────────────────────────
+   MOBILE (S2.5 AC-5; Figma 261:34, Evaluate A "stacked form"). One
+   breakpoint (S2.5d2). The top bar (nav-bar.css), then the hero with the
+   72 px hex mark beside the headline, which wraps, then the stacked form
+   (entry-form.css). Strings are unchanged.
+   ───────────────────────────────────────────────────────── */
+@media (max-width: 767px) {
+  .mm-app {
+    overflow-x: clip;
+  }
+  .mm-app > .mm-stage {
+    z-index: 2;
+  }
+  .mm-stage {
+    padding: 0 max(20px, env(safe-area-inset-right)) 32px
+      max(20px, env(safe-area-inset-left));
+  }
+  .mm-hero {
+    padding: 28px 0 28px;
+    min-height: 0;
+    gap: 12px;
+  }
+  .mm-hero-text {
+    gap: 8px;
+    min-width: 0;
+  }
+  .mm-hero-headline {
+    font-size: 40px;
+    line-height: 1;
+    white-space: normal;
+  }
+  .mm-hero-subhead {
+    font-size: 15px;
+  }
+  .mm-hero-hex {
+    width: 72px;
+    height: 72px;
+    margin-top: 4px;
+  }
+}

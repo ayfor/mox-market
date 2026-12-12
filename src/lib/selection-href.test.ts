@@ -155,6 +155,43 @@ const shown = (
   )?.finishes ?? ["normal", "foil"],
 ): ShownSelection => ({ printingId, finish, offeredFinishes });
 
+// S2.5 T11 (AC-10, S2.5d9): the price dock's href is the switch href with a
+// new price; without the third argument every T4 case above is unchanged.
+describe("selectionHref with a price (S2.5 T11)", () => {
+  test("a given price replaces the URL's", () => {
+    expect(
+      selectionHref(
+        new URLSearchParams(
+          `price=74.99&finish=normal&printing=${SLD_2123_ID}`,
+        ),
+        { printing: MH2_12_ID, finish: "normal" },
+        "80",
+      ),
+    ).toBe(`?price=80&finish=normal&printing=${MH2_12_ID}`);
+  });
+
+  test("the price is encoded and every other parameter is dropped", () => {
+    expect(
+      selectionHref(
+        new URLSearchParams("price=74.99&utm_source=x"),
+        { printing: MH2_12_ID, finish: "foil" },
+        "1 234.50&x",
+      ),
+    ).toBe(`?price=1%20234.50%26x&finish=foil&printing=${MH2_12_ID}`);
+  });
+
+  test("an explicit undefined keeps the URL's price, as with two arguments", () => {
+    const sp = new URLSearchParams("price=%2474.99");
+    const selection = { printing: MH2_12_ID, finish: "normal" as const };
+    expect(selectionHref(sp, selection, undefined)).toBe(
+      selectionHref(sp, selection),
+    );
+    expect(selectionHref(sp, selection)).toBe(
+      `?price=%2474.99&finish=normal&printing=${MH2_12_ID}`,
+    );
+  });
+});
+
 describe("nextSelection (T5, AC-6)", () => {
   test("a finish change from a default render writes the shown printing's id", () => {
     expect(

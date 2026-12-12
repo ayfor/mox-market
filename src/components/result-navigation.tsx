@@ -24,8 +24,11 @@ import {
   type ReactNode,
 } from "react";
 
-/** The control a selector switch returns focus to. */
-export type FocusTarget = "printing" | "finish";
+/**
+ * The control a switch returns focus to: a selector, or the mobile price
+ * dock's Evaluate button after a dock submit (S2.5d9).
+ */
+export type FocusTarget = "printing" | "finish" | "dock";
 
 /** A selector switch's pending focus request. */
 export interface FocusRequest {
@@ -57,8 +60,13 @@ export interface ResultNavigation {
   navigate(href: string, options?: NavigateOptions): void;
   /** router.refresh() inside the transition; clears the focus request. */
   refresh(): void;
-  /** The pending focus request, cleared as it is returned; null when none. */
-  takeFocus(): FocusRequest | null;
+  /**
+   * The pending focus request, cleared as it is returned; null when none.
+   * With `targets`, only a request for one of them is returned and cleared;
+   * any other stays for the control it names (S2.5d9: the selectors leave a
+   * dock request for the dock, which mounts after them).
+   */
+  takeFocus(targets?: readonly FocusTarget[]): FocusRequest | null;
 }
 
 const ResultNavigationContext = createContext<ResultNavigation | null>(null);
@@ -68,8 +76,12 @@ function useOwnNavigation(): ResultNavigation {
   const [isPending, startTransition] = useTransition();
   const [switches, setSwitches] = useState(0);
   const focusRequest = useRef<FocusRequest | null>(null);
-  const takeFocus = useCallback(() => {
+  const takeFocus = useCallback((targets?: readonly FocusTarget[]) => {
     const request = focusRequest.current;
+    if (request === null) return null;
+    if (targets !== undefined && !targets.includes(request.target)) {
+      return null;
+    }
     focusRequest.current = null;
     return request;
   }, []);

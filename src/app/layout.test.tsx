@@ -16,7 +16,7 @@ import {
   type ModelElement,
 } from "../../tests/helpers/site-footer-css";
 import EvaluatePage from "./evaluate/page";
-import RootLayout from "./layout";
+import RootLayout, { viewport } from "./layout";
 import LandingPage from "./page";
 
 vi.mock("next/font/local", () => ({
@@ -133,5 +133,17 @@ describe.each([
     expect(
       footer.closest("[hidden], [aria-hidden], details, dialog"),
     ).toBeNull();
+  });
+});
+
+// S2.5 T11 (AC-10): viewport-fit=cover, so env(safe-area-inset-bottom) is
+// non-zero on notched phones and the price dock clears the home indicator.
+describe("the viewport export (S2.5 T11)", () => {
+  test("device width, initial scale 1 and viewport-fit cover", () => {
+    expect(viewport).toEqual({
+      width: "device-width",
+      initialScale: 1,
+      viewportFit: "cover",
+    });
   });
 });

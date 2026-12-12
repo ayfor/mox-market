@@ -31,12 +31,16 @@ function elementsIn(node: ReactNode): ReactElement[] {
   return [node, ...elementsIn(props.children)];
 }
 
-/** Text with each <br> read as a line break. */
+/**
+ * Text with each <br> read as a line break. Each break follows a space
+ * (S2.5d4), which collapses at the end of a designed line.
+ */
 const linesOf = (element: Element) =>
   [...element.childNodes]
     .map((node) => (node.nodeName === "BR" ? "\n" : node.textContent))
     .join("")
-    .split("\n");
+    .split("\n")
+    .map((line) => line.trimEnd());
 
 describe("the landing page (T6, AC-2, AC-10)", () => {
   test("renders LandingForm, and no element carries an action", () => {
@@ -79,8 +83,8 @@ describe("the landing page (T6, AC-2, AC-10)", () => {
       LANDING_COPY.wordmarkTop,
       LANDING_COPY.wordmarkBottom,
       LANDING_COPY.tagline,
-      ["Should", "you buy", "it?"].join(""),
-      LANDING_COPY.prompt.join(""),
+      ["Should", "you buy", "it?"].join(" "),
+      LANDING_COPY.prompt.join(" "),
       SET_PICKER_LABELS.label,
       SET_PICKER_LABELS.any,
       FORM_LABELS.submit,
@@ -99,5 +103,50 @@ describe("the landing page (T6, AC-2, AC-10)", () => {
     expect(metadata.description).toBe(LANDING_COPY.description);
     const title = layoutMetadata.title as { default: string };
     expect(title.default).toBe("Mox Market — Should you buy it?");
+  });
+});
+
+// S2.5 T5 (AC-4, S2.5d4) and T8 (AC-7): below 768 px Landing A is the DOM
+// order itself, and the designed breaks reflow with real spaces.
+describe("the landing page on phones (S2.5 T5, T8)", () => {
+  test("DOM order: logo, Mox, Market, tagline, the question, the prompt, the form", () => {
+    const { container } = render(<LandingPage />);
+    const parts = [
+      container.querySelector("img.landing-hex-gem"),
+      screen.getByRole("heading", { level: 1 }),
+      container.querySelector(".landing-wordmark.market"),
+      container.querySelector(".landing-tagline"),
+      screen.getByRole("heading", { level: 2 }),
+      container.querySelector(".landing-prompt"),
+      container.querySelector("form"),
+    ];
+    for (const part of parts) expect(part).not.toBeNull();
+    for (let i = 1; i < parts.length; i++) {
+      expect(
+        parts[i - 1]!.compareDocumentPosition(parts[i]!) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+        `part ${i} follows part ${i - 1}`,
+      ).toBeTruthy();
+    }
+  });
+
+  test("the prompt and the question read with single spaces once the breaks hide", () => {
+    const { container } = render(<LandingPage />);
+    expect(container.querySelector(".landing-prompt")!.textContent).toBe(
+      "Enter a Card and a Price. We'll Tell You.",
+    );
+    expect(container.querySelector(".landing-ruby-question")!.textContent).toBe(
+      LANDING_COPY.question,
+    );
+    // Each break follows exactly one space.
+    for (const br of container.querySelectorAll(".landing-prompt br")) {
+      expect(br.previousSibling?.textContent).toBe(" ");
+    }
+  });
+
+  test("the landing renders no top bar (AC-7)", () => {
+    const { container } = render(<LandingPage />);
+    expect(container.querySelector("nav")).toBeNull();
+    expect(container.querySelector(".mm-nav")).toBeNull();
   });
 });

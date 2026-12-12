@@ -112,7 +112,8 @@ describe("the shock annotation's rules (S3.2 T16; S3.2d9)", () => {
   // bubble's containing block is the head (the icon is static), it starts
   // at the head's left edge, and its border box never outgrows the head.
   test("on narrow screens the bubble anchors to the head and stays inside it", () => {
-    const NARROW = "@media (max-width: 760px)";
+    // S2.5 (AC-1): the narrow rules moved to the one mobile breakpoint.
+    const NARROW = "@media (max-width: 767px)";
     const narrow = (selector: string) =>
       extractRules(RESULT_CSS)
         .filter(
@@ -293,8 +294,13 @@ describe("the selector row's geometry (T15, AC-12)", () => {
     expect(base(".mm-skeleton-selector").width).toBe("100%");
   });
 
-  test("no rule anywhere changes those heights: every breakpoint keeps the row's height and two tracks", () => {
-    const rowHeight = base(".mm-selector-row").height;
+  // S2.5 (AC-8, AC-9, AC-13): below 768 px the row is one 44 px flex line
+  // (the printing chip and the finish toggles), not a two-track grid, so the
+  // S2.3 invariant is split: desktop keeps two tracks and the 100% fills;
+  // mobile is asserted on its own (critique S25-SPEC-4).
+  test("no rule changes the controls' heights, and every grid row keeps two tracks", () => {
+    const MOBILE = "@media (max-width: 767px)";
+    const desktopRowHeight = base(".mm-selector-row").height;
     for (const [css, name] of [
       [RESULT_CSS, "result.css"],
       [SELECTOR_CSS, "selection-controls.css"],
@@ -312,6 +318,9 @@ describe("the selector row's geometry (T15, AC-12)", () => {
               where,
             ).not.toContain(property);
             if (property === "height") {
+              const rowHeight = rule.atRules.includes(MOBILE)
+                ? "44px"
+                : desktopRowHeight;
               expect(value, where).toBe(
                 selector === ".mm-selector-row" ? rowHeight : "100%",
               );
@@ -323,12 +332,32 @@ describe("the selector row's geometry (T15, AC-12)", () => {
         }
       }
     }
-    // The narrow breakpoint does restyle the row, so the loop above saw it.
+  });
+
+  test("below 768 px the row is a 44 px flex line and each control and skeleton slot in it is 44 px", () => {
+    const MOBILE = "@media (max-width: 767px)";
+    const mobileDecls = (css: string, selector: string) =>
+      Object.fromEntries(
+        rulesFor(css, selector)
+          .filter((r) => r.atRules.includes(MOBILE))
+          .flatMap((r) => r.declarations)
+          .map((d) => [d.property, d.value]),
+      );
+    const row = mobileDecls(RESULT_CSS, ".mm-selector-row");
+    expect(row.display).toBe("flex");
+    expect(row.height).toBe("44px");
+    expect(row["grid-template-columns"]).toBeUndefined();
     expect(
-      rulesFor(RESULT_CSS, ".mm-selector-row").some(
-        (r) => r.atRules.length > 0,
-      ),
-    ).toBe(true);
+      mobileDecls(SELECTOR_CSS, ".mm-selector-row .mm-selector").height,
+    ).toBe("44px");
+    // The skeleton's slots keep the base 100% of the 44 px row.
+    expect(base(".mm-skeleton-selector").height).toBe("100%");
+    expect(
+      mobileDecls(
+        RESULT_CSS,
+        ".mm-selector-row > .mm-skeleton-selector:first-child",
+      ).height,
+    ).toBeUndefined();
   });
 
   test("a control's label row, gap and 40 px button fill the row's height exactly", () => {

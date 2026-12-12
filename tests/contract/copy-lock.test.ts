@@ -249,6 +249,11 @@ const DECLARED_PLACEHOLDERS: Record<string, string[]> = {
     "SET",
     "collector_number",
   ],
+  // S2.5 AC-14: the printing chip's label, a label template like the option.
+  "src/lib/recommendation/ui-copy.ts → UI_COPY.printingChip": [
+    "SET",
+    "collector_number",
+  ],
 };
 
 /**
@@ -558,11 +563,15 @@ describe("every locked sentence has one home (T19, C1.54)", () => {
     expect(LOCKED.has(copyKey("soon"))).toBe(false);
   });
 
-  test("the locked templates hold every placeholder template but the printing option (ADV-2)", () => {
+  test("the locked templates hold every placeholder template but the printing option and chip (ADV-2; S2.5 AC-14)", () => {
     const ids = LOCKED_TEMPLATES.map((t) => t.id);
     expect(ids.sort()).toEqual(
       Object.keys(DECLARED_PLACEHOLDERS)
-        .filter((id) => !id.endsWith("UI_COPY.printingOption"))
+        .filter(
+          (id) =>
+            !id.endsWith("UI_COPY.printingOption") &&
+            !id.endsWith("UI_COPY.printingChip"),
+        )
         .sort(),
     );
   });

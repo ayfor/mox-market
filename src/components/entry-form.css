@@ -154,8 +154,49 @@
   }
 }
 
-@media (max-width: 760px) {
+/* ─────────────────────────────────────────────────────────
+   MOBILE (S2.5 AC-3, AC-5, AC-16; Figma 261:34, Evaluate A "stacked
+   form"). One breakpoint (S2.5d2); the 960 px wrap above stays, since
+   768 to 960 px depends on it. The panel's chrome falls away and the
+   fields stack full width: Card, Set, Your price, then a full-width
+   48 px Evaluate. Inputs take the dark glass treatment at 16 px, so iOS
+   Safari never zooms on focus.
+   ───────────────────────────────────────────────────────── */
+@media (max-width: 767px) {
   .mm-form-panel {
-    padding: 20px;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .mm-form-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 18px;
+  }
+  .mm-field,
+  .mm-field--grow,
+  .mm-field--set,
+  .mm-field--price,
+  .mm-field--btn {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+  }
+  .mm-field-label {
+    font-size: 11px;
+    letter-spacing: var(--track-label);
+  }
+  .mm-input {
+    background: var(--glass-fill-strong);
+    border-color: var(--glass-stroke);
+    color: var(--fg-primary);
+    font-size: 16px;
+  }
+  .mm-evaluate-btn {
+    width: 100%;
+    height: 48px;
   }
 }
