@@ -299,6 +299,29 @@ describe("stale triggers (S51-UNHAPPY-1, S51-SPEC-1)", () => {
     expect(action).not.toHaveBeenCalled();
   });
 
+  test("a submit from / abandoned with Back while the result is suspended: its marker goes (Codex P2)", async () => {
+    const action = vi.fn(async () => ({ rowId: null }));
+    // The landing form's own navigation (no provider on /).
+    const landing = render(<Grab />);
+    window.sessionStorage.setItem(submitMarkerKey(B), "uuid");
+    act(() => nav().navigate(B));
+    // The result route commits: / unmounts, B's provider mounts, its panel
+    // still suspended.
+    landing.unmount();
+    window.history.replaceState(null, "", B);
+    const result = render(<Page show="none" action={action} />);
+    // Back to /.
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(window.sessionStorage.getItem(submitMarkerKey(B))).toBeNull();
+    result.unmount();
+    // Forward to B: a fresh result page finds no marker.
+    render(<Page show="logger" action={action} />);
+    await settle();
+    expect(action).not.toHaveBeenCalled();
+  });
+
   test("a parked switch and a marker for the same page: one call, and both are consumed", async () => {
     const action = vi.fn(async () => ({ rowId: null }));
     const { rerender, unmount } = render(<Page show="none" action={action} />);

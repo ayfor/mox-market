@@ -24,8 +24,11 @@
 // review, S51-UNHAPPY-1; AC-10): the next panel to mount takes it whatever
 // page it shows, so a panel for another page (Back to the previous query)
 // drops it, and a Back or Forward (popstate) drops it before any panel
-// mounts. A popstate also removes the marker of this provider's last submit,
-// so a submit abandoned with Back or Forward never logs a later visit. A
+// mounts. A popstate also removes the marker of the last submit, so a submit
+// abandoned with Back or Forward never logs a later visit. That record lives
+// in module scope, not in a hook: a submit from / or /evaluate unmounts the
+// submitting page's hook when the result route commits, and a Back while the
+// result is still suspended must still find it (PR #28 Codex review). A
 // panel that cannot log (the error panel, a lookup miss) consumes the page's
 // triggers too; the error panel re-parks them in memory for its Retry, so a
 // reload drops them (LogTriggerHandoff).
@@ -93,20 +96,34 @@ export interface ResultNavigation {
 
 const ResultNavigationContext = createContext<ResultNavigation | null>(null);
 
+// The href of the last submit (a navigation without a focus target), whose
+// marker a Back or Forward removes. Module scope, so it survives the route
+// transition that unmounts the hook that submitted (PR #28 Codex review).
+let lastSubmit: string | null = null;
+let listeningForPopState = false;
+
+function dropLastSubmit() {
+  if (lastSubmit !== null) clearSubmitMarker(lastSubmit);
+  lastSubmit = null;
+}
+
+/** Records a submit's href; the first call starts the one popstate listener. */
+function trackSubmit(href: string) {
+  lastSubmit = href;
+  if (listeningForPopState || typeof window === "undefined") return;
+  window.addEventListener("popstate", dropLastSubmit);
+  listeningForPopState = true;
+}
+
 function useOwnNavigation(): ResultNavigation {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [switches, setSwitches] = useState(0);
   const focusRequest = useRef<FocusRequest | null>(null);
   const parkedLog = useRef<string | null>(null);
-  // The href of the last submit (a navigation without a focus target), whose
-  // marker a Back or Forward removes.
-  const lastSubmit = useRef<string | null>(null);
   useEffect(() => {
     const onPopState = () => {
       parkedLog.current = null;
-      if (lastSubmit.current !== null) clearSubmitMarker(lastSubmit.current);
-      lastSubmit.current = null;
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -138,7 +155,7 @@ function useOwnNavigation(): ResultNavigation {
         // switch log: that submit's own marker logs its page.
         else {
           parkedLog.current = null;
-          lastSubmit.current = href;
+          trackSubmit(href);
         }
         // A selector switch re-evaluates the card in place, so it keeps the
         // scroll position instead of jumping to the top (S2.3 Deviation 3).
