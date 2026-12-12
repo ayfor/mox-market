@@ -98,9 +98,19 @@ export type ResultParams =
       readonly price: string;
       readonly askingPriceCents: number;
       readonly finish: ShownFinish;
+      /**
+       * False when the URL names no finish, so `finish` is the normal
+       * default: a chosen printing that does not offer normal is then
+       * evaluated in the finish it does offer (ruling 2026-11-03).
+       */
+      readonly finishFromUrl: boolean;
       /** A Scryfall card id, lower-cased; null is the default printing (S2.3d2). */
       readonly printing: string | null;
-      /** The Suspense key: card, cents, finish and printing (S2.1d5, S2.3d2). */
+      /**
+       * The Suspense key: card, cents, finish and printing (S2.1d5, S2.3d2).
+       * A printing with no finish in the URL ends in "|auto": it can be
+       * evaluated in another finish than the same URL with finish=normal.
+       */
       readonly paramsKey: string;
     };
 
@@ -185,13 +195,16 @@ export function parseResultParams(
     return { kind: "form", card, price: typedPrice, error: true };
   }
   const shownFinish = (finish.value ?? "normal") as ShownFinish;
+  const finishFromUrl = finish.value !== undefined;
+  const autoFinish = !finishFromUrl && printing.printing !== null;
   return {
     kind: "ok",
     card,
     price: typedPrice,
     askingPriceCents: cents,
     finish: shownFinish,
+    finishFromUrl,
     printing: printing.printing,
-    paramsKey: `${card}|${cents}|${shownFinish}|${printing.printing ?? ""}`,
+    paramsKey: `${card}|${cents}|${shownFinish}|${printing.printing ?? ""}${autoFinish ? "|auto" : ""}`,
   };
 }

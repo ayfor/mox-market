@@ -183,6 +183,7 @@ describe("a valid query (T17, AC-8)", () => {
       card: "Esper Sentinel",
       askingPriceCents: 7499,
       finish: "foil",
+      finishFromUrl: true,
       printing: null,
     });
     expect(fetchMock).not.toHaveBeenCalled();
@@ -550,6 +551,7 @@ describe("the printing param on the page (T14, AC-2, AC-4, AC-9, AC-10)", () => 
       card: "Esper Sentinel",
       askingPriceCents: 7499,
       finish: "normal",
+      finishFromUrl: false,
       printing: AC9_PRINTING,
     });
   });

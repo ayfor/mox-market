@@ -116,6 +116,21 @@ export function offeredFinishes(
 }
 
 /**
+ * The finish to evaluate when the URL chose a printing but no finish (ruling
+ * 2026-11-03): the default when the printing offers it, else the printing's
+ * first offered finish, so a foil-only printing is evaluated as foil rather
+ * than as a normal it does not have. A printing that offers nothing keeps
+ * the default.
+ */
+export function defaultFinishFor(
+  printing: Pick<ScryfallCard, "finishes">,
+  fallback: ShownFinish,
+): ShownFinish {
+  const offered = offeredFinishes(printing);
+  return offered.includes(fallback) ? fallback : (offered[0] ?? fallback);
+}
+
+/**
  * The printing with a price only for the finishes it offers (S2.3 ADV-3,
  * AC-9): a `usd` or `usd_foil` Scryfall lists for a finish missing from
  * `finishes` is dropped, so the C1.21 fallback follows the finishes list
