@@ -32,4 +32,18 @@ describe("LoadingIndicator (T1)", () => {
         .getAttribute("class"),
     ).toBe("mm-loading-indicator extra");
   });
+
+  test("with elapsedMs it resumes a wait: the modifier and the elapsed time, rounded (S27-RACE-1)", () => {
+    const { container } = render(<LoadingIndicator elapsedMs={412.6} />);
+    expect(container.innerHTML).toBe(
+      '<span class="mm-loading-indicator mm-loading-indicator--resumed" style="--loading-indicator-elapsed: 413ms;" aria-hidden="true" data-loading-indicator=""></span>',
+    );
+  });
+
+  test("elapsedMs 0 is the plain markup", () => {
+    const { container } = render(<LoadingIndicator elapsedMs={0} />);
+    expect(container.innerHTML).toBe(
+      '<span class="mm-loading-indicator" aria-hidden="true" data-loading-indicator=""></span>',
+    );
+  });
 });

@@ -365,6 +365,104 @@ describe("a selector switch (T15, AC-5, AC-12)", () => {
     expect(shown).toHaveAttribute("aria-label", LOADING_LABEL);
   });
 
+  // Critique S27-RACE-1: on a slow switch the pending skeleton hands over to
+  // the keyed Suspense's fallback when the route shell commits, a new
+  // element whose indicators would restart the 300 ms reveal and blink off.
+  // The fallback resumes them instead: their reveal and spin count from the
+  // moment the switch started.
+  test("a switch's Suspense fallback resumes the pending skeleton's indicators, not restarting their reveal (S27-RACE-1)", async () => {
+    let now = 1_000;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    try {
+      const nav = pendingNavigation();
+      router.push.mockImplementation(() => nav.promise);
+      const { rerender } = render(
+        <SlotPage paramsKey="a" evaluation={okEvaluation(false)} />,
+      );
+      await switchToFoil();
+      const pending = skeleton()!;
+      for (const indicator of pending.querySelectorAll(
+        "[data-loading-indicator]",
+      )) {
+        expect(indicator).not.toHaveClass("mm-loading-indicator--resumed");
+      }
+      // The shell lands 400 ms later with the panel still streaming.
+      now += 400;
+      rerender(<SlotPage paramsKey="b" streaming />);
+      await nav.settle();
+      const fallback = skeleton()!;
+      expect(fallback).not.toBe(pending);
+      expectIndicatorsInSlots(fallback);
+      for (const indicator of fallback.querySelectorAll<HTMLElement>(
+        "[data-loading-indicator]",
+      )) {
+        expect(indicator).toHaveClass(
+          "mm-loading-indicator mm-loading-indicator--resumed",
+        );
+        expect(
+          indicator.style.getPropertyValue("--loading-indicator-elapsed"),
+        ).toBe("400ms");
+      }
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test("a first load's Suspense fallback starts its reveal afresh (S27-RACE-1)", () => {
+    render(<SlotPage paramsKey="a" streaming />);
+    for (const indicator of skeleton()!.querySelectorAll<HTMLElement>(
+      "[data-loading-indicator]",
+    )) {
+      expect(indicator.className).toBe("mm-loading-indicator");
+      expect(indicator.getAttribute("style")).toBeNull();
+    }
+  });
+
+  test("a Back's Suspense fallback after a settled switch starts its reveal afresh (S27-RACE-1)", async () => {
+    const plain = () => {
+      for (const indicator of skeleton()!.querySelectorAll<HTMLElement>(
+        "[data-loading-indicator]",
+      )) {
+        expect(indicator.className).toBe("mm-loading-indicator");
+        expect(indicator.getAttribute("style")).toBeNull();
+      }
+    };
+    // A switch that settled on a panel, then a Back while the next streams.
+    const nav = pendingNavigation();
+    router.push.mockImplementation(() => nav.promise);
+    const { rerender } = render(
+      <SlotPage paramsKey="b" evaluation={okEvaluation(false)} />,
+    );
+    await switchToFoil();
+    rerender(<SlotPage paramsKey="c" evaluation={okEvaluation(false)} />);
+    await nav.settle();
+    expect(skeleton()).toBeNull();
+    rerender(<SlotPage paramsKey="d" streaming />);
+    plain();
+  });
+
+  // Critique S27-COV-1 (AC-6): a switch whose navigation ends without a new
+  // route tree (Next abandons it, or turns a failed RSC fetch into a full
+  // document load) ends the transition; the skeleton and its indicators go
+  // and the panel the user switched from is back.
+  test("a switch that ends without a new panel clears the skeleton and both indicators (S27-COV-1)", async () => {
+    const nav = pendingNavigation();
+    router.push.mockImplementation(() => nav.promise);
+    const { container } = render(
+      <SlotPage paramsKey="a" evaluation={okEvaluation(false)} />,
+    );
+    await switchToFoil();
+    expectIndicatorsInSlots(skeleton()!);
+    await nav.settle();
+    expect(skeleton()).toBeNull();
+    expect(container.querySelectorAll("[data-loading-indicator]")).toHaveLength(
+      0,
+    );
+    expect(
+      container.querySelector('.mm-result[data-status="ok"]'),
+    ).not.toBeNull();
+  });
+
   test("the skeleton's selector slots are the row's only children, each a .mm-skeleton-selector", () => {
     const { container } = render(<PanelSkeleton />);
     const rows = container.querySelectorAll(".mm-selector-row");

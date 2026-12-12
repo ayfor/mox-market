@@ -90,6 +90,16 @@ function paint(layers: Rgba[], ground: Rgba): Rgba {
   return out;
 }
 
+/** The one reveal layer: 1 ms long, starting after the delay token, held. */
+const REVEAL =
+  "mm-loading-reveal 1ms linear var(--loading-indicator-delay) forwards";
+
+/** An animation layer's time values in order: duration, then delay. */
+const timesOf = (layer: string) =>
+  layer
+    .split(" ")
+    .filter((t) => /^-?[\d.]+m?s$/.test(t) || /^var\(--[\w-]*delay\)$/.test(t));
+
 const grey = (v: number): Rgba => ({ r: v, g: v, b: v, a: 1 });
 
 describe("tokens and reveal (T2, AC-4)", () => {
@@ -105,13 +115,26 @@ describe("tokens and reveal (T2, AC-4)", () => {
     expect(rule.height).toBe("var(--loading-indicator-size)");
     expect(rule["border-radius"]).toBe("50%");
     const layers = animationsOf(rule.animation);
-    const reveal = layers.find((a) => a.startsWith("mm-loading-reveal "));
-    expect(reveal).toBeDefined();
-    expect(reveal).toContain("var(--loading-indicator-delay)");
-    expect(reveal!.split(" ")).toContain("forwards");
-    const spin = layers.find((a) => a.startsWith("mm-loading-spin "));
-    expect(spin).toBeDefined();
-    expect(spin!.split(" ")).toContain("infinite");
+    // Critique S27-TEST-1: the token must sit in the delay slot (the second
+    // time value), with a near-instant duration, so the indicator is fully
+    // transparent until 300 ms and opaque from then; as the duration it
+    // would fade in from 0 ms.
+    expect(layers).toEqual([REVEAL, "mm-loading-spin 800ms linear infinite"]);
+    expect(timesOf(layers[0])).toEqual([
+      "1ms",
+      "var(--loading-indicator-delay)",
+    ]);
+  });
+
+  // Critique S27-RACE-1: a resumed indicator counts both layers from the
+  // wait's start; two classes, so it also outranks the REDUCED rule.
+  test("a resumed indicator shifts both layers back by the elapsed time, at every motion setting", () => {
+    const resumed = ".mm-loading-indicator.mm-loading-indicator--resumed";
+    expect(declared(INDICATOR_CSS, resumed)).toEqual({
+      "animation-delay":
+        "calc(var(--loading-indicator-delay) - var(--loading-indicator-elapsed)), calc(0ms - var(--loading-indicator-elapsed))",
+    });
+    expect(declared(INDICATOR_CSS, resumed, [REDUCED])).toEqual({});
   });
 
   test("the reveal ends at opacity 1 and the spin at a full turn", () => {
@@ -129,11 +152,11 @@ describe("reduced motion (T3, AC-5)", () => {
     const layers = animationsOf(
       declared(INDICATOR_CSS, ".mm-loading-indicator", [REDUCED]).animation,
     );
-    expect(layers).toHaveLength(1);
-    expect(layers[0].startsWith("mm-loading-reveal ")).toBe(true);
-    expect(layers[0]).toContain("var(--loading-indicator-delay)");
-    expect(layers[0].split(" ")).toContain("forwards");
-    expect(layers[0]).not.toContain("mm-loading-spin");
+    expect(layers).toEqual([REVEAL]);
+    expect(timesOf(layers[0])).toEqual([
+      "1ms",
+      "var(--loading-indicator-delay)",
+    ]);
   });
 
   test("no rule under reduced motion, in any stylesheet the indicator sits in, names the spin", () => {
@@ -223,6 +246,43 @@ describe("tokens only and contrast (T4, AC-7)", () => {
     expect(ratio).toBeGreaterThanOrEqual(3);
     // Recorded in the plan's Results (T4).
     expect(ratio).toBeCloseTo(4.95, 1);
+  });
+
+  // Critique A11Y-1: under reduced motion the arc stands still, so the ring
+  // must read as a ring on its own. The glass track (white at 15%) vanishes
+  // on Mox White, which left a bare grey tick; the white fields take the
+  // light-ground mirror of that track, at least as visible as the glass
+  // track is on glass, and the arc stays 3:1 against it.
+  test("on the white card fields the track shows as the glass track does on glass, and the arc stands out from it", () => {
+    const white = declared(
+      COMBOBOX_CSS,
+      ".mm-combobox-field > .mm-loading-indicator",
+    );
+    expect(white["border-color"]).toBe("var(--stroke-strong-on-light)");
+    const track = paint([colourOf(white["border-color"])], WHITE);
+    const glassGround = paint(
+      layersOf("var(--glass-surface)"),
+      BRIGHTEST_GRAIN,
+    );
+    const glassTrack = paint(
+      [colourOf("var(--glass-stroke-strong)")],
+      glassGround,
+    );
+    const glassRatio = contrastRatio(glassTrack, glassGround);
+    expect(contrastRatio(track, WHITE)).toBeGreaterThanOrEqual(
+      glassRatio - 0.05,
+    );
+    expect(
+      contrastRatio(paint([ON_LIGHT], WHITE), track),
+    ).toBeGreaterThanOrEqual(3);
+    // MOBILE's glass .mm-input goes back to the glass track.
+    expect(
+      declared(
+        COMBOBOX_CSS,
+        ".mm-combobox-field > .mm-input ~ .mm-loading-indicator",
+        [MOBILE],
+      )["border-color"],
+    ).toBe("var(--glass-stroke-strong)");
   });
 
   test("each context takes its arc: white fields the light placeholder, MOBILE's glass .mm-input the secondary", () => {

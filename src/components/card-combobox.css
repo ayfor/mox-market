@@ -18,12 +18,15 @@
   padding-inline-end: calc(var(--loading-indicator-size) + 20px);
 }
 /* Centred without a transform, so the spin's rotate is the only one. On
-   the white fields the arc takes the light-field placeholder (5.16:1). */
+   the white fields the arc takes the light-field placeholder (5.16:1) and
+   the track its light-ground stroke, so a still ring under reduced motion
+   still reads as a ring (critique A11Y-1). */
 .mm-combobox-field > .mm-loading-indicator {
   position: absolute;
   inset-block: 0;
   inset-inline-end: 12px;
   margin-block: auto;
+  border-color: var(--stroke-strong-on-light);
   border-top-color: var(--fg-placeholder-on-light);
 }
 
@@ -63,6 +66,7 @@
 @media (max-width: 767px) {
   /* S2.7d10: the entry form's field is glass here (S2.6d8). */
   .mm-combobox-field > .mm-input ~ .mm-loading-indicator {
+    border-color: var(--glass-stroke-strong);
     border-top-color: var(--fg-secondary);
   }
   .mm-combobox-option {

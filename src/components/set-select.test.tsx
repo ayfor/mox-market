@@ -422,6 +422,11 @@ describe("loading indicator (S2.7)", () => {
     expect(indicators()).toHaveLength(0);
     settle("Esper Sentinel");
     expect(setButton()).toHaveTextContent(SET_PICKER_LABELS.loading);
+    // Critique S27-SPEC-1: the indicator's 300 ms reveal counts from the
+    // fetch, not from the debounce, so it mounts only once the request is out.
+    expect(indicators()).toHaveLength(0);
+    await tick();
+    expect(fetchMock).toHaveBeenCalledOnce();
     expect(indicators()).toHaveLength(1);
     const indicator = indicators()[0];
     expect(indicator).toHaveAttribute("aria-hidden", "true");
@@ -438,7 +443,18 @@ describe("loading indicator (S2.7)", () => {
       setButton().id,
     ]);
     expect(setButton().textContent).toBe(SET_PICKER_LABELS.loading);
-    await tick();
+  });
+
+  test("no indicator during the debounce: it mounts with the fetch, at 150 ms, not at the pick (critique S27-SPEC-1)", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+    render(<Harness />);
+    settle("Esper Sentinel");
+    await tick(PRINTINGS_LOOKUP_DEBOUNCE_MS - 1);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(setButton()).toHaveTextContent(SET_PICKER_LABELS.loading);
+    expect(indicators()).toHaveLength(0);
+    await tick(1);
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(indicators()).toHaveLength(1);
   });
@@ -471,12 +487,19 @@ describe("loading indicator (S2.7)", () => {
     },
   ])("$name clears it, reading $text", async ({ answer, text }) => {
     vi.useFakeTimers();
-    fetchMock.mockImplementation(answer);
+    let release: () => void = () => {};
+    fetchMock.mockImplementation(
+      () =>
+        new Promise<Response>((resolve, reject) => {
+          release = () => void answer().then(resolve, reject);
+        }),
+    );
     render(<Harness />);
     settle("Esper Sentinel");
-    expect(indicators()).toHaveLength(1);
     await tick();
+    expect(indicators()).toHaveLength(1);
     await act(async () => {
+      release();
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(indicators()).toHaveLength(0);
@@ -489,8 +512,11 @@ describe("loading indicator (S2.7)", () => {
     const { unmount } = render(<Harness />);
     settle("Esper Sentinel");
     await tick();
-    settle("Esper Charm");
     expect(indicators()).toHaveLength(1);
+    // The newer name aborts the first fetch: its indicator goes with it, and
+    // the next mounts with the next fetch.
+    settle("Esper Charm");
+    expect(indicators()).toHaveLength(0);
     await tick();
     expect(document.querySelectorAll("[data-loading-indicator]")).toHaveLength(
       1,

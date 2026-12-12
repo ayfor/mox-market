@@ -23,6 +23,18 @@
     mm-loading-spin 800ms linear infinite;
 }
 
+/* Critique S27-RACE-1: an indicator that takes over a wait another element
+   was already showing (the result page's Suspense fallback after its pending
+   skeleton) counts both animations from the wait's start, so a reveal that
+   already ran is not replayed and the arc keeps its angle. Two classes, so
+   it also wins over the reduced-motion rule below, where the second delay
+   has no layer to apply to. */
+.mm-loading-indicator.mm-loading-indicator--resumed {
+  animation-delay:
+    calc(var(--loading-indicator-delay) - var(--loading-indicator-elapsed)),
+    calc(0ms - var(--loading-indicator-elapsed));
+}
+
 @keyframes mm-loading-reveal {
   to {
     opacity: 1;
