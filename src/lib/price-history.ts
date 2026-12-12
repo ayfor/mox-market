@@ -124,12 +124,23 @@ function toSnapshot(row: HistoryRow): PriceSnapshot {
 /**
  * The reader over a lazily obtained client. Each call validates, then issues
  * exactly one SELECT (AC-8); a client or query failure rejects with that
- * same error.
+ * same error. isWarm turns true once any SELECT answers, even one F2's race
+ * already abandoned or whose rows then fail validation: the client is loaded
+ * and the database was reached (S0.1d15).
  */
 export function createPriceHistoryReader(
   getClient: RawQueryClientGetter,
 ): PriceHistoryReader {
+  let warm = false;
+  const answered = <T>(result: T): T => {
+    warm = true;
+    return result;
+  };
   return Object.freeze({
+    isWarm(): boolean {
+      return warm;
+    },
+
     async getPriceHistory(
       scryfallId: string,
       finish: Finish,
@@ -140,7 +151,9 @@ export function createPriceHistoryReader(
       // The window is asOf − 30 to asOf inclusive, 31 calendar dates (F0 W3).
       // ORDER BY names the table: a bare "date" would sort the to_char alias.
       const rows = rowsOf<HistoryRow>(
-        await client.$queryRaw`SELECT to_char("date", 'YYYY-MM-DD') AS "date", "price_cents", to_char("synced_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "synced_at" FROM "price_history" WHERE "scryfall_id" = ${scryfallId}::uuid AND "finish" = ${finish}::card_finish AND "date" BETWEEN ${asOf}::date - 30 AND ${asOf}::date ORDER BY "price_history"."date" ASC`,
+        answered(
+          await client.$queryRaw`SELECT to_char("date", 'YYYY-MM-DD') AS "date", "price_cents", to_char("synced_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "synced_at" FROM "price_history" WHERE "scryfall_id" = ${scryfallId}::uuid AND "finish" = ${finish}::card_finish AND "date" BETWEEN ${asOf}::date - 30 AND ${asOf}::date ORDER BY "price_history"."date" ASC`,
+        ),
         "getPriceHistory",
       );
       const history = rows.map(toSnapshot);
@@ -175,7 +188,9 @@ export function createPriceHistoryReader(
       // finish time would otherwise mask every real success (S0.1d5). ORDER
       // BY names the table: a bare "finished_at" would sort the text alias.
       const rows = rowsOf<FreshnessRow>(
-        await client.$queryRaw`SELECT to_char("finished_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "finished_at", to_char("source_date", 'YYYY-MM-DD') AS "source_date" FROM "price_sync_runs" WHERE "status" = 'ok' AND "trigger" IN ('cron', 'bulk') AND "finished_at" IS NOT NULL ORDER BY "price_sync_runs"."finished_at" DESC, "price_sync_runs"."id" DESC LIMIT 1`,
+        answered(
+          await client.$queryRaw`SELECT to_char("finished_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "finished_at", to_char("source_date", 'YYYY-MM-DD') AS "source_date" FROM "price_sync_runs" WHERE "status" = 'ok' AND "trigger" IN ('cron', 'bulk') AND "finished_at" IS NOT NULL ORDER BY "price_sync_runs"."finished_at" DESC, "price_sync_runs"."id" DESC LIMIT 1`,
+        ),
         "getHistoryFreshness",
       );
       if (rows.length === 0) return { lastSuccessAt: null, sourceDate: null };

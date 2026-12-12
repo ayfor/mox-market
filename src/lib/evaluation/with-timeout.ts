@@ -1,5 +1,6 @@
 // The C1.32 race (S2.1d8): a history or freshness read gets at most
-// HISTORY_TIMEOUT_MS, and a slow or failing read never fails the page.
+// HISTORY_TIMEOUT_MS (HISTORY_COLD_TIMEOUT_MS on a cold reader, S0.1d15), and
+// a slow or failing read never fails the page.
 
 /** The read did not settle within its budget. */
 export class HistoryTimeoutError extends Error {

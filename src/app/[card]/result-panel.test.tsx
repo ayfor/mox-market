@@ -7,12 +7,15 @@
 // S4.1 T4 (AC-4, display half) and T6's render half: through buildEvaluation,
 // F4's chips for the evaluated printing, and no chip row and no error panel
 // when the card objects lack the classified fields.
+// S0.1d15: a cold reader's reads get HISTORY_COLD_TIMEOUT_MS, so a slow
+// first read renders the real panel, and a dead one still degrades.
 import {
   ESPER_SENTINEL_PRINTS,
   MH2_12_ID,
   scryfallCard,
 } from "@/lib/__fixtures__/esper-sentinel-prints";
 import type { EvaluationDeps } from "@/lib/evaluation/build-evaluation";
+import { HISTORY_COLD_TIMEOUT_MS } from "@/lib/evaluation/consts";
 import {
   emptyHistoryReader,
   type PriceHistoryReader,
@@ -118,6 +121,60 @@ describe("ResultPanel under a failing reader (T22, AC-14)", () => {
       ]);
     },
   );
+
+  // S0.1d15: the 2026-12-12 production report. The demo link's first request
+  // on a cold instance showed this degraded panel while the database was up.
+  test("a cold reader answering after 501 ms renders the computed recommendation, no note, no banner (S0.1d15)", async () => {
+    const { deps, log } = depsWith({
+      getPriceHistory: () =>
+        later(501, { history: ROWS, latestSnapshotAt: NOW }),
+      getHistoryFreshness: () =>
+        later(501, { lastSuccessAt: NOW, sourceDate: "2026-10-09" }),
+      isWarm: () => false,
+    });
+    const pending = ResultPanel({
+      query: {
+        card: "Esper Sentinel",
+        askingPriceCents: 7499,
+        finish: "normal",
+      },
+      deps,
+    });
+    await vi.advanceTimersByTimeAsync(501);
+    const { container } = render(await pending);
+    const panel = container.querySelector(".mm-rec-panel")!;
+    expect(panel.getAttribute("data-kind")).not.toBe("insufficient_data");
+    expect(container).not.toHaveTextContent(UI_COPY.historyUnavailable);
+    expect(container.querySelector(".mm-stale-banner")).toBeNull();
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  test("a cold reader that never answers still resolves to the degraded panel at HISTORY_COLD_TIMEOUT_MS (S0.1d15)", async () => {
+    const { deps, log } = depsWith({
+      getPriceHistory: () => new Promise(() => {}),
+      getHistoryFreshness: () => new Promise(() => {}),
+      isWarm: () => false,
+    });
+    const pending = ResultPanel({
+      query: {
+        card: "Esper Sentinel",
+        askingPriceCents: 7499,
+        finish: "normal",
+      },
+      deps,
+    });
+    await vi.advanceTimersByTimeAsync(HISTORY_COLD_TIMEOUT_MS);
+    const { container } = render(await pending);
+    expect(container.querySelector(".mm-rec-panel")).toHaveAttribute(
+      "data-kind",
+      "insufficient_data",
+    );
+    expect(container.querySelector(".mm-stale-banner")?.textContent).toBe(
+      UI_COPY.staleBanner,
+    );
+    expect(container.querySelector('[data-status="error"]')).toBeNull();
+    expect(log).toHaveBeenCalledTimes(2);
+  });
 
   test("a healthy reader renders the computed recommendation", async () => {
     vi.useRealTimers();

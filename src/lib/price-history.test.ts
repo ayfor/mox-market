@@ -1,7 +1,8 @@
 // T7 (AC-6, AC-1) and T8 (AC-3, contract): the F0 reader with a fake client
 // whose $queryRaw is a spy, and the default reader's lazy client (S0.1d6,
-// S0.1d8).
+// S0.1d8). S0.1d15: isWarm.
 import { CardFinish } from "@/generated/prisma/enums";
+import type { PriceHistoryReader } from "@/lib/evaluation/history-reader";
 import { FINISHES, type Finish } from "@/lib/recommendation/types";
 import { refusingPrismaModule } from "@/test/no-database";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -391,6 +392,84 @@ describe("the query and its result (T7, AC-6)", () => {
 
   test("the generated CardFinish values equal F1's FINISHES, in order", () => {
     expect(Object.values(CardFinish)).toEqual([...FINISHES]);
+  });
+});
+
+// S0.1d15: isWarm tells F2 whether this reader has reached the database yet,
+// so a cold instance's first reads get HISTORY_COLD_TIMEOUT_MS.
+describe("isWarm (S0.1d15)", () => {
+  test("a new reader is cold, and asking issues no query", () => {
+    const { reader, getClient, $queryRaw } = fakeClient();
+    expect(reader.isWarm?.()).toBe(false);
+    expect(getClient).not.toHaveBeenCalled();
+    expect($queryRaw).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    [
+      "getPriceHistory",
+      (r: PriceHistoryReader) => r.getPriceHistory(ID_A, "normal", AS_OF),
+    ],
+    ["getHistoryFreshness", (r: PriceHistoryReader) => r.getHistoryFreshness()],
+  ])("one answered %s warms it, and it stays warm", async (_name, read) => {
+    const { reader } = fakeClient([]);
+    await read(reader);
+    expect(reader.isWarm?.()).toBe(true);
+    await read(reader);
+    expect(reader.isWarm?.()).toBe(true);
+  });
+
+  test("a query that answers with unusable rows still warms it: the database was reached", async () => {
+    const { reader } = fakeClient([
+      { date: "nope", price_cents: 1, synced_at: null },
+    ]);
+    await expect(
+      reader.getPriceHistory(ID_A, "normal", AS_OF),
+    ).rejects.toBeInstanceOf(TypeError);
+    expect(reader.isWarm?.()).toBe(true);
+  });
+
+  test("a rejecting query, a rejecting client getter and an invalid call leave it cold", async () => {
+    const $queryRaw = vi.fn(async () => {
+      throw new Error("connection refused");
+    });
+    const failingQuery = createPriceHistoryReader(async () => ({ $queryRaw }));
+    await expect(failingQuery.getHistoryFreshness()).rejects.toThrow();
+    expect(failingQuery.isWarm?.()).toBe(false);
+
+    const failingClient = createPriceHistoryReader(async () => {
+      throw new Error("POSTGRES_PRISMA_URL unset");
+    });
+    await expect(failingClient.getHistoryFreshness()).rejects.toThrow();
+    expect(failingClient.isWarm?.()).toBe(false);
+
+    const { reader } = fakeClient([]);
+    await expect(
+      reader.getPriceHistory("abc", "normal", AS_OF),
+    ).rejects.toBeInstanceOf(TypeError);
+    expect(reader.isWarm?.()).toBe(false);
+  });
+
+  test("a query that answers after the caller gave up still warms it", async () => {
+    let answer: (rows: unknown) => void = () => undefined;
+    const $queryRaw = vi.fn(
+      () => new Promise<unknown>((resolve) => (answer = resolve)),
+    );
+    const reader = createPriceHistoryReader(async () => ({ $queryRaw }));
+    const abandoned = reader.getHistoryFreshness();
+    await vi.waitFor(() => expect($queryRaw).toHaveBeenCalled());
+    expect(reader.isWarm?.()).toBe(false);
+    answer([]);
+    await abandoned;
+    expect(reader.isWarm?.()).toBe(true);
+  });
+
+  test("each reader keeps its own state", async () => {
+    const a = fakeClient([]);
+    const b = fakeClient([]);
+    await a.reader.getHistoryFreshness();
+    expect(a.reader.isWarm?.()).toBe(true);
+    expect(b.reader.isWarm?.()).toBe(false);
   });
 });
 

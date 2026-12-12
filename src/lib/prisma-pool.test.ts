@@ -3,7 +3,10 @@
 // parameters offline, and the socket tests talk to a fake server on
 // 127.0.0.1 that this file starts and stops.
 import { PrismaClient } from "@/generated/prisma/client";
-import { HISTORY_TIMEOUT_MS } from "@/lib/evaluation/consts";
+import {
+  HISTORY_COLD_TIMEOUT_MS,
+  HISTORY_TIMEOUT_MS,
+} from "@/lib/evaluation/consts";
 import { errorCodes } from "@/lib/evaluation/load-market-snapshot";
 import {
   HistoryTimeoutError,
@@ -163,6 +166,14 @@ describe("the history pool's bounds (ADV.4, S0.1d21)", () => {
     // completes and keeps its warm connection.
     expect(HISTORY_POOL_LIMITS.query_timeout).toBeGreaterThan(
       HISTORY_TIMEOUT_MS,
+    );
+  });
+
+  test("the cold race lasts exactly as long as the pool's connect bound (S0.1d15)", () => {
+    // Longer would wait on a connect the pool has already given up on;
+    // shorter would abandon a cold connect the pool would still complete.
+    expect(HISTORY_COLD_TIMEOUT_MS).toBe(
+      HISTORY_POOL_LIMITS.connectionTimeoutMillis,
     );
   });
 

@@ -31,6 +31,12 @@ export interface PriceHistoryReader {
     asOf: string,
   ): Promise<PriceHistoryResult>;
   getHistoryFreshness(): Promise<HistoryFreshness>;
+  /**
+   * False until one of this reader's queries has answered on this instance,
+   * so F2 races its reads to HISTORY_COLD_TIMEOUT_MS (S0.1d15). A reader
+   * without it, such as an in-memory one, is warm.
+   */
+  isWarm?(): boolean;
 }
 
 /** No rows and null freshness: for tests that mean "no history" (S0.1d9). */

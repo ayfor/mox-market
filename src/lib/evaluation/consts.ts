@@ -11,6 +11,16 @@ export const STALE_BANNER_HOURS = 48;
 /** Each history or freshness read is raced to this budget (C1.32). */
 export const HISTORY_TIMEOUT_MS = 500;
 
+/**
+ * The budget instead while the reader is cold, before any of its queries has
+ * answered on this instance (S0.1d15). A cold first read also pays the lazy
+ * client import and a new verified-TLS connection, which can exceed
+ * HISTORY_TIMEOUT_MS. It equals the history pool's connectionTimeoutMillis
+ * (S0.1d21), so the race never gives up on a cold connect before the pool
+ * does, and a dead database still answers the page within it.
+ */
+export const HISTORY_COLD_TIMEOUT_MS = 3_000;
+
 /** The card path segment's limit in code points (F2 pre-Scryfall guard, C1.52). */
 export const CARD_PARAM_MAX_CHARS = 141;
 
