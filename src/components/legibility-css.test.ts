@@ -530,15 +530,30 @@ describe("contrast (T4, AC-2)", () => {
     expect(olive).toBeCloseTo(3.49, 2);
   });
 
-  test("every white field's placeholder is the light token", () => {
-    for (const row of SURFACES.filter(
-      (r) => r.background === "var(--mox-white)",
-    )) {
-      expect(row.placeholder, label(row)).toBe(
-        "var(--fg-placeholder-on-light)",
-      );
-    }
-  });
+  test.each(
+    SURFACES.filter((r) => r.placeholder !== undefined).map(
+      (row) => [label(row), row] as const,
+    ),
+  )(
+    "%s: the declared placeholder is at least 4.5:1 on its field over both grounds",
+    (_name, row) => {
+      const declaredColour = declared(
+        row.file,
+        `${row.selector}::placeholder`,
+        at(row),
+      ).color;
+      expect(declaredColour).toBeDefined();
+      const placeholder = colourOf(declaredColour!);
+      for (const g of [DARKEST, BRIGHTEST]) {
+        const field = paint(stackOf(row), grey(g)).colour;
+        const text = paint([placeholder], field).colour;
+        expect(
+          contrastRatio(text, field),
+          `${declaredColour} over ${g}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
 });
 
 describe("density (T5, AC-1)", () => {
