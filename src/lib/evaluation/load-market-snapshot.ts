@@ -1,6 +1,7 @@
 // F2's market snapshot (S2.1d8; C1.21, C1.22, C1.32): the applied finish,
 // the current price in cents and the history, read only through the
-// PriceHistoryReader. Each read is raced to HISTORY_TIMEOUT_MS; a failed read
+// PriceHistoryReader. Each read is raced to HISTORY_TIMEOUT_MS, or to
+// HISTORY_COLD_TIMEOUT_MS while the reader is cold (S0.1d15); a failed read
 // degrades the page and is logged, and never throws.
 import { priceCentsFor } from "@/lib/printings";
 import type {
@@ -10,7 +11,7 @@ import type {
 } from "@/lib/recommendation/types";
 import type { ShownFinish } from "@/lib/recommendation/ui-copy";
 import type { ScryfallCard } from "@/types/scryfall";
-import { HISTORY_TIMEOUT_MS } from "./consts";
+import { HISTORY_COLD_TIMEOUT_MS, HISTORY_TIMEOUT_MS } from "./consts";
 import type {
   HistoryFreshness,
   PriceHistoryReader,
@@ -139,9 +140,25 @@ function lastSuccessOf(result: unknown): Date | null {
 }
 
 /**
+ * The race's budget for this request (S0.1d15): HISTORY_COLD_TIMEOUT_MS only
+ * when the reader says it is cold. A reader without isWarm, or one whose
+ * isWarm throws or answers anything but false, gets HISTORY_TIMEOUT_MS.
+ */
+export function readBudgetMs(reader: PriceHistoryReader): number {
+  let warm: unknown;
+  try {
+    warm = reader.isWarm?.();
+  } catch {
+    return HISTORY_TIMEOUT_MS;
+  }
+  return warm === false ? HISTORY_COLD_TIMEOUT_MS : HISTORY_TIMEOUT_MS;
+}
+
+/**
  * The applied finish is the requested one when the printing has its price,
- * else normal; normal never falls back (C1.21). Both reads start together,
- * so the page waits at most HISTORY_TIMEOUT_MS for them.
+ * else normal; normal never falls back (C1.21). Both reads start together
+ * with one budget, so the page waits at most HISTORY_TIMEOUT_MS for them, or
+ * HISTORY_COLD_TIMEOUT_MS on a cold reader.
  */
 export async function loadMarketSnapshot({
   printing,
@@ -158,13 +175,16 @@ export async function loadMarketSnapshot({
       ? requestedCents
       : priceCentsFor(printing, "normal");
   const asOf = utcDate(now);
+  // Asked once, before either read starts: on a cold instance both reads pay
+  // the client import and a new connection each, so both get the cold budget.
+  const budgetMs = readBudgetMs(reader);
 
   const [historyRead, freshnessRead] = await Promise.allSettled([
     withTimeout(
       () => reader.getPriceHistory(printing.id, appliedFinish, asOf),
-      HISTORY_TIMEOUT_MS,
+      budgetMs,
     ),
-    withTimeout(() => reader.getHistoryFreshness(), HISTORY_TIMEOUT_MS),
+    withTimeout(() => reader.getHistoryFreshness(), budgetMs),
   ]);
 
   let history: PriceHistoryResult | null = null;

@@ -1,16 +1,23 @@
 // T7 (AC-12, AC-13; C1.21) and T8 (AC-14; C1.32): the applied finish, the
-// reader's call arguments, the UTC asOf, and every degraded read.
+// reader's call arguments, the UTC asOf, and every degraded read. S0.1d15:
+// the cold reader's longer budget.
 import { scryfallCard } from "@/lib/__fixtures__/esper-sentinel-prints";
 import { dailyHistory } from "@/lib/recommendation/fixtures";
 import type { Finish, PriceSnapshot } from "@/lib/recommendation/types";
 import type { ScryfallCard } from "@/types/scryfall";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { HISTORY_COLD_TIMEOUT_MS, HISTORY_TIMEOUT_MS } from "./consts";
 import type {
   HistoryFreshness,
   PriceHistoryReader,
   PriceHistoryResult,
 } from "./history-reader";
-import { loadMarketSnapshot, utcDate } from "./load-market-snapshot";
+import {
+  loadMarketSnapshot,
+  readBudgetMs,
+  utcDate,
+} from "./load-market-snapshot";
+import { HistoryTimeoutError } from "./with-timeout";
 
 const NOW = new Date("2026-10-10T12:00:00.000Z");
 const AS_OF = "2026-10-10";
@@ -345,6 +352,177 @@ describe("degraded reads (T8)", () => {
     await load(priced("59.17", null), "normal", reader, log);
     const [event] = log.mock.calls[0];
     expect(event).toMatch(/^[a-z_]+$/);
+  });
+});
+
+// S0.1d15 (2026-12-12 production report): the first request on a cold
+// instance rendered the unavailable note and the banner, since both reads
+// paid the client import and a new TLS connection inside 500 ms. A cold
+// reader now gets HISTORY_COLD_TIMEOUT_MS; a warm one keeps the C1.32 race.
+describe("the cold reader's budget (S0.1d15)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const never = <T>() => new Promise<T>(() => {});
+  const after = <T>(ms: number, value: T) =>
+    new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
+
+  /** readerOf, plus an isWarm spy answering `warm`. */
+  function readerWarm(
+    warm: () => unknown,
+    history: () => Promise<PriceHistoryResult>,
+    freshness: () => Promise<HistoryFreshness> = async () => FRESH,
+  ) {
+    return {
+      ...readerOf(history, freshness),
+      isWarm: vi.fn(warm as () => boolean),
+    };
+  }
+
+  test("HISTORY_COLD_TIMEOUT_MS is 3,000, above HISTORY_TIMEOUT_MS", () => {
+    expect(HISTORY_COLD_TIMEOUT_MS).toBe(3_000);
+    expect(HISTORY_COLD_TIMEOUT_MS).toBeGreaterThan(HISTORY_TIMEOUT_MS);
+  });
+
+  test.each([501, 1_500, HISTORY_COLD_TIMEOUT_MS - 1])(
+    "a cold reader whose reads answer at %i ms → history and freshness used, no note, no banner, no log",
+    async (ms) => {
+      const log = vi.fn();
+      const reader = readerWarm(
+        () => false,
+        () => after(ms, { history: rows, latestSnapshotAt: null }),
+        () => after(ms, FRESH),
+      );
+      const pending = load(priced("59.17", null), "normal", reader, log);
+      await vi.advanceTimersByTimeAsync(ms);
+      const loaded = await pending;
+      expect(loaded.historyUnavailable).toBe(false);
+      expect(loaded.syncStale).toBe(false);
+      expect(loaded.market.history).toBe(rows);
+      expect(log).not.toHaveBeenCalled();
+    },
+  );
+
+  test("a cold reader that never answers (a dead database) degrades both reads at HISTORY_COLD_TIMEOUT_MS, not before", async () => {
+    const log = vi.fn();
+    const reader = readerWarm(
+      () => false,
+      () => never<PriceHistoryResult>(),
+      () => never<HistoryFreshness>(),
+    );
+    let done = false;
+    const pending = load(priced("59.17", null), "normal", reader, log).then(
+      (r) => {
+        done = true;
+        return r;
+      },
+    );
+    await vi.advanceTimersByTimeAsync(HISTORY_COLD_TIMEOUT_MS - 1);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toBe(true);
+    const loaded = await pending;
+    expect(loaded.historyUnavailable).toBe(true);
+    expect(loaded.syncStale).toBe(true);
+    expect(log.mock.calls.map(([event]) => event).sort()).toEqual([
+      "freshness_read_failed",
+      "history_read_failed",
+    ]);
+    for (const [, error] of log.mock.calls) {
+      expect(error).toBeInstanceOf(HistoryTimeoutError);
+      expect((error as HistoryTimeoutError).timeoutMs).toBe(
+        HISTORY_COLD_TIMEOUT_MS,
+      );
+    }
+  });
+
+  test("a cold reader's rejection is not held for the cold budget", async () => {
+    const log = vi.fn();
+    const reader = readerWarm(
+      () => false,
+      () => Promise.reject(new Error("connection refused")),
+      () => Promise.reject(new Error("connection refused")),
+    );
+    const loaded = await load(priced("59.17", null), "normal", reader, log);
+    expect(loaded.historyUnavailable).toBe(true);
+    expect(loaded.syncStale).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test("a warm reader keeps the 500 ms race: reads answering at 501 ms degrade", async () => {
+    const log = vi.fn();
+    const reader = readerWarm(
+      () => true,
+      () => after(501, { history: rows, latestSnapshotAt: null }),
+      () => after(501, FRESH),
+    );
+    const pending = load(priced("59.17", null), "normal", reader, log);
+    await vi.advanceTimersByTimeAsync(501);
+    const loaded = await pending;
+    expect(loaded.historyUnavailable).toBe(true);
+    expect(loaded.syncStale).toBe(true);
+    expect((log.mock.calls[0][1] as HistoryTimeoutError).timeoutMs).toBe(
+      HISTORY_TIMEOUT_MS,
+    );
+  });
+
+  test("isWarm is asked once per load, before either read starts", async () => {
+    const order: string[] = [];
+    const reader = readerWarm(
+      () => {
+        order.push("isWarm");
+        return false;
+      },
+      async () => {
+        order.push("history");
+        return { history: rows, latestSnapshotAt: null };
+      },
+      async () => {
+        order.push("freshness");
+        return FRESH;
+      },
+    );
+    await load(priced("59.17", null), "normal", reader);
+    expect(reader.isWarm).toHaveBeenCalledOnce();
+    expect(order[0]).toBe("isWarm");
+  });
+
+  test.each<[string, () => unknown]>([
+    [
+      "throws",
+      () => {
+        throw new Error("isWarm failed");
+      },
+    ],
+    ["answers undefined", () => undefined],
+    ["answers 0", () => 0],
+    ["answers 'false'", () => "false"],
+  ])(
+    "an isWarm that %s counts as warm, and the load never throws",
+    async (_name, warm) => {
+      const reader = readerWarm(warm, () =>
+        after(501, { history: rows, latestSnapshotAt: null }),
+      );
+      expect(readBudgetMs(reader)).toBe(HISTORY_TIMEOUT_MS);
+      const pending = load(priced("59.17", null), "normal", reader);
+      await vi.advanceTimersByTimeAsync(501);
+      const loaded = await pending;
+      expect(loaded.historyUnavailable).toBe(true);
+    },
+  );
+
+  test("readBudgetMs: no isWarm or true → HISTORY_TIMEOUT_MS; false → HISTORY_COLD_TIMEOUT_MS", () => {
+    expect(readBudgetMs(readerOf(okHistory))).toBe(HISTORY_TIMEOUT_MS);
+    expect(readBudgetMs(readerWarm(() => true, okHistory))).toBe(
+      HISTORY_TIMEOUT_MS,
+    );
+    expect(readBudgetMs(readerWarm(() => false, okHistory))).toBe(
+      HISTORY_COLD_TIMEOUT_MS,
+    );
   });
 });
 
