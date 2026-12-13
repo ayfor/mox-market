@@ -2,16 +2,15 @@
 // Deviation 10): the Disagree control under a real RecommendationLogger. It
 // shows only when the log answered a row id; it reserves its line while the
 // log is in flight; it opens inline, submits once, and shows the ruled copy.
-// The field label and the submit are held for Josh (Deviation 1), so these
-// tests inject stand-ins through formCopy; with the shipped DISAGREE_FORM_COPY
-// the control renders nothing.
+// The field label and the submit are UI_COPY keys, worded by Josh on
+// 2026-12-13 (Deviation 1); tests name them by key, never by literal.
 import { submitMarkerKey } from "@/lib/entry-submit";
 import type {
   DisagreeResult,
   LogRequest,
   LogResult,
 } from "@/lib/recommendation-log/types";
-import { DISAGREE_FORM_COPY, UI_COPY } from "@/lib/recommendation/ui-copy";
+import { UI_COPY } from "@/lib/recommendation/ui-copy";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -45,14 +44,11 @@ const REQUEST: LogRequest = {
   finishFromUrl: false,
   printing: null,
 };
-/** Test stand-ins for the two held strings (Deviation 1), not product copy. */
-const FORM = Object.freeze({
-  fieldLabel: "FIELD_FIXTURE",
-  submit: "SUBMIT_FIXTURE",
-});
 const PROMPT = UI_COPY.disagreePrompt;
 const THANKS = UI_COPY.disagreeThanks;
 const RATE_LIMITED = UI_COPY.disagreeRateLimited;
+const FIELD_LABEL = UI_COPY.disagreeFieldLabel;
+const SUBMIT_LABEL = UI_COPY.disagreeSubmit;
 
 beforeEach(() => {
   window.sessionStorage.clear();
@@ -76,17 +72,11 @@ function StateProbe() {
 }
 
 /** An ok panel's reason line and the control, as OkView places them. */
-function Panel({
-  action,
-  formCopy = FORM,
-}: {
-  action: DisagreeAction;
-  formCopy?: typeof FORM | typeof DISAGREE_FORM_COPY;
-}) {
+function Panel({ action }: { action: DisagreeAction }) {
   return (
     <section aria-label="panel">
       <p className="mm-rec-reason">Reason.</p>
-      <DisagreeControl action={action} formCopy={formCopy} />
+      <DisagreeControl action={action} />
       <p className="mm-rec-disclaimer">Disclaimer.</p>
       <StateProbe />
     </section>
@@ -96,19 +86,13 @@ function Panel({
 function renderLogged(
   log: LogAction,
   disagree: DisagreeAction = vi.fn(async () => ({ status: "ok" }) as const),
-  {
-    marker = true,
-    formCopy,
-  }: {
-    marker?: boolean;
-    formCopy?: typeof FORM | typeof DISAGREE_FORM_COPY;
-  } = {},
+  { marker = true }: { marker?: boolean } = {},
 ) {
   if (marker) window.sessionStorage.setItem(submitMarkerKey(HREF), "uuid");
   return render(
     <ResultNavigationProvider>
       <RecommendationLogger request={REQUEST} action={log}>
-        <Panel action={disagree} formCopy={formCopy} />
+        <Panel action={disagree} />
       </RecommendationLogger>
     </ResultNavigationProvider>,
   );
@@ -138,10 +122,10 @@ describe("the control (T8, AC-6)", () => {
 
   test("(b) a click opens an inline field (maxLength 200, focused) and an enabled submit; no dialog", async () => {
     await openForm(vi.fn());
-    const field = screen.getByRole("textbox", { name: FORM.fieldLabel });
+    const field = screen.getByRole("textbox", { name: FIELD_LABEL });
     expect(field).toHaveAttribute("maxLength", "200");
     expect(field).toHaveFocus();
-    expect(screen.getByRole("button", { name: FORM.submit })).toBeEnabled();
+    expect(screen.getByRole("button", { name: SUBMIT_LABEL })).toBeEnabled();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -152,13 +136,13 @@ describe("the control (T8, AC-6)", () => {
     fireEvent.change(screen.getByRole("textbox"), {
       target: { value: "too high" },
     });
-    fireEvent.click(screen.getByRole("button", { name: FORM.submit }));
+    fireEvent.click(screen.getByRole("button", { name: SUBMIT_LABEL }));
     await settle();
     expect(action).toHaveBeenCalledExactlyOnceWith({
       rowId: "r",
       reason: "too high",
     });
-    const submit = screen.getByRole("button", { name: FORM.submit });
+    const submit = screen.getByRole("button", { name: SUBMIT_LABEL });
     expect(submit).toBeDisabled();
     expect(
       slot(container)?.querySelectorAll("[data-loading-indicator]"),
@@ -175,7 +159,7 @@ describe("the control (T8, AC-6)", () => {
     fireEvent.change(screen.getByRole("textbox"), {
       target: { value: "too high" },
     });
-    fireEvent.click(screen.getByRole("button", { name: FORM.submit }));
+    fireEvent.click(screen.getByRole("button", { name: SUBMIT_LABEL }));
     await settle();
     return view;
   }
@@ -206,7 +190,7 @@ describe("the control (T8, AC-6)", () => {
     expect(screen.getByText(RATE_LIMITED)).toHaveAttribute("role", "status");
     expect(screen.queryByText(THANKS)).toBeNull();
     expect(screen.getByRole("textbox")).toHaveValue("too high");
-    expect(screen.getByRole("button", { name: FORM.submit })).toBeEnabled();
+    expect(screen.getByRole("button", { name: SUBMIT_LABEL })).toBeEnabled();
   });
 
   // PR #34 review (S52-IAC-3): after the form unmounts, focus lands on the
@@ -215,7 +199,7 @@ describe("the control (T8, AC-6)", () => {
     "(d2) %s: focus moves from the submit to the status line",
     async (status) => {
       const { container } = await openForm(vi.fn(async () => ({ status })));
-      const submit = screen.getByRole("button", { name: FORM.submit });
+      const submit = screen.getByRole("button", { name: SUBMIT_LABEL });
       submit.focus();
       fireEvent.click(submit);
       await settle();
@@ -238,12 +222,12 @@ describe("the control (T8, AC-6)", () => {
     const region = slot(container)?.querySelector("p[role=status]");
     expect(region).not.toBeNull();
     expect(region?.textContent).toBe("");
-    fireEvent.click(screen.getByRole("button", { name: FORM.submit }));
+    fireEvent.click(screen.getByRole("button", { name: SUBMIT_LABEL }));
     await settle();
     expect(slot(container)?.querySelector("p[role=status]")).toBe(region);
     expect(region?.textContent).toBe(RATE_LIMITED);
     // A second submit: the region empties while pending, then refills.
-    fireEvent.click(screen.getByRole("button", { name: FORM.submit }));
+    fireEvent.click(screen.getByRole("button", { name: SUBMIT_LABEL }));
     expect(region?.textContent).toBe("");
     await settle();
     expect(calls).toBe(2);
@@ -258,10 +242,10 @@ describe("the control (T8, AC-6)", () => {
     fireEvent.change(screen.getByRole("textbox"), {
       target: { value: "too high" },
     });
-    fireEvent.click(screen.getByRole("button", { name: FORM.submit }));
+    fireEvent.click(screen.getByRole("button", { name: SUBMIT_LABEL }));
     await settle();
     expect(screen.getByRole("textbox")).toHaveValue("too high");
-    expect(screen.getByRole("button", { name: FORM.submit })).toBeEnabled();
+    expect(screen.getByRole("button", { name: SUBMIT_LABEL })).toBeEnabled();
     expect(slot(container)?.querySelector("[role=status]")?.textContent).toBe(
       "",
     );
@@ -270,23 +254,19 @@ describe("the control (T8, AC-6)", () => {
   test('(h) an empty submit sends reason ""', async () => {
     const action = vi.fn(async () => ({ status: "ok" }) as const);
     await openForm(action);
-    fireEvent.click(screen.getByRole("button", { name: FORM.submit }));
+    fireEvent.click(screen.getByRole("button", { name: SUBMIT_LABEL }));
     await settle();
     expect(action).toHaveBeenCalledWith({ rowId: "r", reason: "" });
   });
 
-  test("(i) every visible string comes from UI_COPY or the form copy; disagree-control.tsx holds no literal text", async () => {
+  test("(i) every visible string comes from UI_COPY; disagree-control.tsx holds no literal text", async () => {
     const view = await resolvedWith({ status: "rate_limited" });
     const texts = [...slot(view.container)!.querySelectorAll("*")]
       .flatMap((el) => [...el.childNodes])
       .filter((n) => n.nodeType === Node.TEXT_NODE)
       .map((n) => n.textContent?.trim())
       .filter(Boolean);
-    const allowed = new Set<string>([
-      ...Object.values(UI_COPY),
-      FORM.fieldLabel,
-      FORM.submit,
-    ]);
+    const allowed = new Set<string>(Object.values(UI_COPY));
     expect(texts.length).toBeGreaterThan(2);
     for (const text of texts) expect(allowed.has(text!), text).toBe(true);
     const source = readFileSync(
@@ -312,26 +292,20 @@ describe("the control (T8, AC-6)", () => {
     expect(jsxText).toEqual([]);
   });
 
-  // PR #34 review (S52-IAC-1): the marker is set before render, so the log
-  // is triggered and answers a row id; only the held-copy gate can hide the
-  // control. The same render with stand-in copy shows it (the control case).
-  test.each([
-    ["the shipped held copy (Deviation 1)", false, DISAGREE_FORM_COPY],
-    ["stand-in copy (control case)", true, FORM],
-  ] as const)(
-    "with %s, a logged row shows the control: %s",
-    async (_n, shown, formCopy) => {
-      const { container } = renderLogged(withRow, undefined, { formCopy });
-      await settle();
-      expect(
-        screen.getByRole("status", { name: "log state" }),
-      ).toHaveTextContent("logged");
-      expect(slot(container) !== null).toBe(shown);
-      expect(screen.queryByRole("button", { name: /disagree/i }) !== null).toBe(
-        shown,
-      );
-    },
-  );
+  // PR #34 review (S52-IAC-1), after Josh's ruling of 2026-12-13: the marker
+  // is set before render, so the log is triggered and answers a row id, and
+  // the shipped copy (no stand-in, no prop) shows the control.
+  test("with the shipped copy, a logged row shows the control and its ruled strings", async () => {
+    const { container } = renderLogged(withRow);
+    await settle();
+    expect(screen.getByRole("status", { name: "log state" })).toHaveTextContent(
+      "logged",
+    );
+    expect(slot(container)).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: PROMPT }));
+    expect(screen.getByRole("textbox", { name: FIELD_LABEL })).toHaveFocus();
+    expect(screen.getByRole("button", { name: SUBMIT_LABEL })).toBeEnabled();
+  });
 });
 
 describe("AC-7: no row id, no control (T9)", () => {

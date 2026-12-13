@@ -23,7 +23,7 @@ export const LOG_WRITE_BUDGET_MS = 300;
  * The disagree breaker (S5.2d8; C1.15 = A): at this many rows with
  * disagreed_at in the rolling last 24 hours, disagreeRecommendation writes
  * nothing and still answers ok (S5.2 Deviation 2). A fifth of
- * LOG_DAILY_CAP; the value awaits Josh's ruling (S5.2 Deviation 3).
+ * LOG_DAILY_CAP; ruled by Josh on 2026-12-13, "cap 1000" (S5.2 Deviation 3).
  */
 export const DISAGREE_DAILY_CAP = 1_000;
 

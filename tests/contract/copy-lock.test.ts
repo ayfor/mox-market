@@ -563,15 +563,20 @@ describe("every locked sentence has one home (T19, C1.54)", () => {
       "Disagree with this recommendation?",
       "Thanks \u2014 this helps tune the recommendations.",
       "Too many reports \u2014 try again later",
+      // Josh's ruling 2026-12-13 (S5.2 Deviation 1): the field label.
+      "Reason (optional)",
     ]) {
       expect(LOCKED.has(copyKey(sentence)), sentence).toBe(true);
     }
     expect(LOCKED.has(copyKey("Normal"))).toBe(false);
     expect(LOCKED.has(copyKey("soon"))).toBe(false);
+    // "Send" is a one-word label, like "soon": not a locked sentence.
+    expect(LOCKED.has(copyKey("Send"))).toBe(false);
     for (const key of [
       "disagreePrompt",
       "disagreeThanks",
       "disagreeRateLimited",
+      "disagreeFieldLabel",
     ] as const) {
       expect(LOCKED.get(copyKey(uiCopyModule.UI_COPY[key])), key).toBe(
         "src/lib/recommendation/ui-copy.ts",

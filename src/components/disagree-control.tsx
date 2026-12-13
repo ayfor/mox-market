@@ -14,18 +14,13 @@
 // The status line is one live region, rendered empty with the control, so
 // its text is announced when it changes; after a submit that ends the form,
 // focus moves to it (PR #34 review, S52-IAC-3, S52-IAC-4).
-// Every string comes from the copy module. While Josh has not worded the
-// field label and the submit (DISAGREE_FORM_COPY, Deviation 1) it renders
-// nothing at all.
+// Every string comes from the copy module (the field label and the submit
+// were worded by Josh on 2026-12-13, Deviation 1).
 import type {
   DisagreeRequest,
   DisagreeResult,
 } from "@/lib/recommendation-log/types";
-import {
-  DISAGREE_FORM_COPY,
-  UI_COPY,
-  type DisagreeFormCopy,
-} from "@/lib/recommendation/ui-copy";
+import { UI_COPY } from "@/lib/recommendation/ui-copy";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import "./disagree-control.css";
 import { LoadingIndicator } from "./loading-indicator";
@@ -43,18 +38,11 @@ type Phase = "closed" | "open" | "pending" | "rate_limited" | "done";
 
 export interface DisagreeControlProps {
   readonly action: DisagreeAction;
-  /** The held strings; DISAGREE_FORM_COPY by default (Deviation 1). */
-  readonly formCopy?: DisagreeFormCopy;
 }
 
-export function DisagreeControl({
-  action,
-  formCopy = DISAGREE_FORM_COPY,
-}: DisagreeControlProps) {
+export function DisagreeControl({ action }: DisagreeControlProps) {
   const state = useLogState();
   const rowId = useLogRowId();
-  const { fieldLabel, submit } = formCopy;
-  if (fieldLabel === null || submit === null) return null;
   if (state === "none" || state === "unlogged") return null;
   const pending = state === "pending" || rowId === null;
   return (
@@ -64,14 +52,7 @@ export function DisagreeControl({
       data-state={pending ? "pending" : "ready"}
       aria-hidden={pending ? true : undefined}
     >
-      {pending ? null : (
-        <DisagreeForm
-          action={action}
-          rowId={rowId}
-          fieldLabel={fieldLabel}
-          submit={submit}
-        />
-      )}
+      {pending ? null : <DisagreeForm action={action} rowId={rowId} />}
     </div>
   );
 }
@@ -79,13 +60,9 @@ export function DisagreeControl({
 function DisagreeForm({
   action,
   rowId,
-  fieldLabel,
-  submit,
 }: {
   readonly action: DisagreeAction;
   readonly rowId: string;
-  readonly fieldLabel: string;
-  readonly submit: string;
 }) {
   const [phase, setPhase] = useState<Phase>("closed");
   const [reason, setReason] = useState("");
@@ -133,7 +110,7 @@ function DisagreeForm({
       {formShown ? (
         <form className="mm-disagree-form" onSubmit={onSubmit}>
           <label className="mm-disagree-label" htmlFor={fieldId}>
-            {fieldLabel}
+            {UI_COPY.disagreeFieldLabel}
           </label>
           <input
             ref={input}
@@ -150,7 +127,7 @@ function DisagreeForm({
             disabled={phase === "pending"}
           >
             {phase === "pending" ? <LoadingIndicator /> : null}
-            {submit}
+            {UI_COPY.disagreeSubmit}
           </button>
         </form>
       ) : null}
