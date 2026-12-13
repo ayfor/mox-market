@@ -142,6 +142,40 @@ describe("a valid submit (T18, AC-9)", () => {
   });
 });
 
+describe('the price field keeps a "$" (Josh, 2026-12-13)', () => {
+  const sign = () =>
+    priceInput().parentElement!.querySelector(".mm-currency-prefix")!;
+
+  test('a "$" after the input, aria-hidden; the label still names the field', () => {
+    render(<EntryForm />);
+    expect(priceInput().parentElement).toHaveClass("mm-price-field");
+    expect(sign()).toHaveTextContent(/^\$$/);
+    expect(sign()).toHaveAttribute("aria-hidden", "true");
+    expect(priceInput()).toHaveAccessibleName("Your price");
+  });
+
+  test('a typed "$" is dropped from the field: "$74.99" shows "74.99" and pushes price=74.99', () => {
+    render(<EntryForm />);
+    fill("Esper Sentinel", "$74.99");
+    expect(priceInput()).toHaveValue("74.99");
+    send();
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(
+      "/Esper%20Sentinel?price=74.99",
+    );
+  });
+
+  test('typing keeps the sign out of the value: "74.99" pushes price=74.99', () => {
+    render(<EntryForm />);
+    fill("Esper Sentinel", "74.99");
+    expect(priceInput()).toHaveValue("74.99");
+    expect(sign()).toHaveTextContent(/^\$$/);
+    send();
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(
+      "/Esper%20Sentinel?price=74.99",
+    );
+  });
+});
+
 describe("autocomplete down (T28, AC-20)", () => {
   test("on a 502 the typed text stays and free-text submit pushes it", async () => {
     vi.useFakeTimers();
@@ -241,7 +275,11 @@ describe("keyboard free text through the form (ADV-2, AC-20)", () => {
     render(<EntryForm />);
     fireEvent.change(priceInput(), { target: { value: "1" } });
     await typeCard("Bolt");
-    expect(screen.getAllByRole("option")[0]).toHaveTextContent(/^Bolt$/);
+    // The suggestions only, none of them the typed text (PO9B-kBupXLo).
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Bolt Bend",
+      "Lightning Bolt",
+    ]);
   };
 
   test("with suggestions, Tab keeps the typed card", async () => {
@@ -258,6 +296,16 @@ describe("keyboard free text through the form (ADV-2, AC-20)", () => {
     });
     expect(combobox()).toHaveValue("Bolt");
     expect(router.push).toHaveBeenCalledExactlyOnceWith("/Bolt?price=1");
+  });
+
+  test("with suggestions, ArrowDown then Enter fills the first suggestion without pushing", async () => {
+    await withSuggestions();
+    fireEvent.keyDown(combobox(), { key: "ArrowDown" });
+    await act(async () => {
+      fireEvent.keyDown(combobox(), { key: "Enter" });
+    });
+    expect(combobox()).toHaveValue("Bolt Bend");
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   test("with the route down (502), the first Enter pushes the typed card", async () => {

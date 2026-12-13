@@ -347,8 +347,13 @@
 .landing-form-input:focus {
   box-shadow: 0 0 0 2px rgba(158, 0, 49, 0.5);
 }
-.landing-form-input.price {
+/* The price field's "$" stays while the user types (CurrencyPrefix, Vercel
+   comment PgoXfkalOERL): its wrapper takes the field's 110 px slot. */
+.landing-form-price {
   flex: 0 0 110px;
+  --currency-inset: 18px;
+  --currency-colour: var(--fg-placeholder-on-light);
+  --currency-font: 400 14px/1 var(--font-sans);
 }
 
 /* UI patch (2026-10-30): the card combobox fills its own flex slot, which
@@ -596,9 +601,10 @@
     height: 48px;
     font-size: 16px;
   }
-  .landing-form-input.price {
+  .landing-form-price {
     flex: 1 1 0;
     min-width: 0;
+    --currency-font: 400 16px/1 var(--font-sans);
   }
   .landing-form-submit {
     flex: 0 0 120px;

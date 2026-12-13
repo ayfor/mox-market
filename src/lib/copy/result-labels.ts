@@ -50,6 +50,11 @@ export const TILE_CAPTIONS = Object.freeze({
 export const FORM_LABELS = Object.freeze({
   card: "Card",
   price: "Your price",
+  /**
+   * The price fields' currency sign, drawn before the input's text and never
+   * part of its value (Vercel comments PgoXfkalOERL, Josh 2026-12-13).
+   */
+  pricePrefix: "$",
   submit: "Evaluate",
   retry: "Retry",
 } as const);

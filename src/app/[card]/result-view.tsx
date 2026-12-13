@@ -168,12 +168,13 @@ function OkView({ evaluation }: { evaluation: OkEvaluation }) {
       <StaleBannerReport shown={evaluation.syncStale} />
       <div className="mm-result-grid">
         <CardArt printing={printing} />
+        {/* Above both columns from 768 px; after the art on phones (S2.11d2). */}
+        <div className="mm-card-heading">
+          <h1 className="mm-card-name">{printing.name}</h1>
+          <p className="mm-card-set">{printingLine(printing)}</p>
+          <CategoryChips category={signals.category} />
+        </div>
         <div className="mm-result-main">
-          <div className="mm-card-heading">
-            <h1 className="mm-card-name">{printing.name}</h1>
-            <p className="mm-card-set">{printingLine(printing)}</p>
-            <CategoryChips category={signals.category} />
-          </div>
           <SelectionControls
             options={selectorOptions(evaluation)}
             printingId={evaluation.selection.printingId}
