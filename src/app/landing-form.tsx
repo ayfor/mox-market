@@ -15,7 +15,12 @@
 // text resets it to "Any set". The form is a Headless UI Field and the card
 // error its Description, so the combobox names the error in its
 // aria-describedby, which Headless UI sets itself (review UI-5).
+//
+// The price field keeps its "$" while the user types (Vercel comment
+// PgoXfkalOERL): CurrencyPrefix draws it outside the input's value, and
+// the placeholder is the rest of "$ Price".
 import { CardCombobox } from "@/components/card-combobox";
+import { CurrencyPrefix } from "@/components/currency-prefix";
 import { useResultNavigation } from "@/components/result-navigation";
 import {
   ANY_SET,
@@ -112,22 +117,24 @@ export function LandingForm() {
         labelClassName="landing-form-set-label"
         optionsClassName="mm-selector-options mm-set-options mm-set-options--above"
       />
-      <input
-        className="landing-form-input price"
-        type="text"
-        name="price"
-        placeholder={LANDING_COPY.pricePlaceholder}
-        aria-label={FORM_LABELS.price}
-        inputMode="decimal"
-        autoComplete="off"
-        value={price}
-        aria-invalid={priceError || undefined}
-        aria-describedby={priceError ? priceErrorId : undefined}
-        onChange={(event) => {
-          setPrice(event.target.value);
-          setPriceError(false);
-        }}
-      />
+      <CurrencyPrefix className="landing-form-price">
+        <input
+          className="landing-form-input price"
+          type="text"
+          name="price"
+          placeholder={LANDING_COPY.pricePlaceholder}
+          aria-label={FORM_LABELS.price}
+          inputMode="decimal"
+          autoComplete="off"
+          value={price}
+          aria-invalid={priceError || undefined}
+          aria-describedby={priceError ? priceErrorId : undefined}
+          onChange={(event) => {
+            setPrice(event.target.value);
+            setPriceError(false);
+          }}
+        />
+      </CurrencyPrefix>
       <button
         className="landing-form-submit"
         type="submit"

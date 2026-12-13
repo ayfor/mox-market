@@ -87,6 +87,7 @@ describe("the landing page (T6, AC-2, AC-10)", () => {
       LANDING_COPY.prompt.join(" "),
       SET_PICKER_LABELS.label,
       SET_PICKER_LABELS.any,
+      FORM_LABELS.pricePrefix,
       FORM_LABELS.submit,
       UI_COPY.submitHelper,
       "+",

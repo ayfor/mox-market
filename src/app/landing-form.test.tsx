@@ -77,8 +77,36 @@ describe("the landing form's shape (T5, AC-2)", () => {
     expect(form()).not.toHaveAttribute("action");
     expect(form()).not.toHaveAttribute("method");
     expect(cardInput()).toHaveAttribute("placeholder", "Card name...");
-    expect(priceInput()).toHaveAttribute("placeholder", "$ Price");
+    // "$ Price" as before: the "$" is the persistent prefix (PgoXfkalOERL).
+    expect(priceInput()).toHaveAttribute("placeholder", "Price");
     expect(priceInput()).toHaveAttribute("inputmode", "decimal");
+  });
+});
+
+describe('the price field keeps its "$" (PgoXfkalOERL)', () => {
+  const sign = () =>
+    priceInput().parentElement!.querySelector(".mm-currency-prefix")!;
+
+  test('a "$" after the input, aria-hidden, the placeholder the rest of "$ Price"', () => {
+    render(<LandingForm />);
+    expect(priceInput().parentElement).toHaveClass("landing-form-price");
+    expect(sign()).toHaveTextContent(/^\$$/);
+    expect(sign()).toHaveAttribute("aria-hidden", "true");
+    expect(
+      `${sign().textContent} ${priceInput().getAttribute("placeholder")}`,
+    ).toBe("$ Price");
+    expect(priceInput()).toHaveAccessibleName("Your price");
+  });
+
+  test('typing keeps the sign and leaves it out of the value: "74.99" pushes price=74.99', () => {
+    render(<LandingForm />);
+    fill("Esper Sentinel", "74.99");
+    expect(priceInput()).toHaveValue("74.99");
+    expect(sign()).toHaveTextContent(/^\$$/);
+    send();
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(
+      "/Esper%20Sentinel?price=74.99",
+    );
   });
 });
 

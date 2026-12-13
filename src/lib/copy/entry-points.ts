@@ -27,7 +27,12 @@ export const LANDING_COPY = Object.freeze({
   description:
     "Enter a card and a price. We'll tell you. Single-card price evaluation against the 30-day market.",
   cardPlaceholder: "Card name...",
-  pricePlaceholder: "$ Price",
+  /**
+   * The price field's placeholder. It reads "$ Price" as before: the "$" is
+   * FORM_LABELS.pricePrefix, which stays when the user types (Vercel comment
+   * PgoXfkalOERL, 2026-12-13; was the one string "$ Price").
+   */
+  pricePlaceholder: "Price",
 } as const);
 
 /** The nav bar's link and tab labels, and the accessible names of its two icon links and its menu button. */
