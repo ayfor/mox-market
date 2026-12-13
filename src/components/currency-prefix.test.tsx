@@ -6,6 +6,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, test } from "vitest";
 import { CurrencyPrefix, withoutTypedSign } from "./currency-prefix";
+import { CurrencyProvider } from "./currency-provider";
 
 function Field() {
   const [price, setPrice] = useState("");
@@ -60,5 +61,44 @@ describe("CurrencyPrefix (PgoXfkalOERL)", () => {
     ["", ""],
   ])("withoutTypedSign(%j) is %j: only a leading sign goes", (typed, shown) => {
     expect(withoutTypedSign(typed)).toBe(shown);
+  });
+});
+
+// S2.9 T11 (AC-2; S2.9d16): the sign is the page's currency.
+describe("CurrencyPrefix in CAD (S2.9 T11)", () => {
+  const RATE = { rateE4: 14371, date: "2026-12-11" };
+
+  test('under a CAD provider the sign is "CA$", aria-hidden, with data-currency="cad"', () => {
+    render(
+      <CurrencyProvider currency="cad" rate={RATE}>
+        <Field />
+      </CurrencyProvider>,
+    );
+    expect(prefix()).toHaveTextContent(/^CA\$$/);
+    expect(prefix()).toHaveAttribute("aria-hidden", "true");
+    expect(field().parentElement).toHaveAttribute("data-currency", "cad");
+    expect(field()).toHaveAccessibleName("Your price");
+  });
+
+  test("a USD provider renders exactly the markup with no provider", () => {
+    const bare = render(<Field />);
+    const before = bare.container.innerHTML;
+    bare.unmount();
+    const usd = render(
+      <CurrencyProvider currency="usd" rate={RATE}>
+        <Field />
+      </CurrencyProvider>,
+    );
+    expect(usd.container.innerHTML).toBe(before);
+    expect(field().parentElement).not.toHaveAttribute("data-currency");
+  });
+
+  test.each([
+    ["CA$5", "5"],
+    ["ca$ 74.99", "74.99"],
+    ["US$5", "5"],
+    ["CA5", "CA5"],
+  ])("withoutTypedSign(%j) is %j", (typed, kept) => {
+    expect(withoutTypedSign(typed)).toBe(kept);
   });
 });

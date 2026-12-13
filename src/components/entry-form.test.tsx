@@ -3,6 +3,7 @@
 import { UI_COPY } from "@/lib/recommendation/ui-copy";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { CurrencyProvider } from "./currency-provider";
 import { EntryForm } from "./entry-form";
 
 const router = vi.hoisted(() => ({
@@ -500,6 +501,47 @@ describe("the optional Set picker (UI patch 2026-10-30)", () => {
     send();
     expect(router.push).toHaveBeenCalledExactlyOnceWith(
       `/Esper%20Sentinel?price=74.99&printing=${MH2.id}`,
+    );
+  });
+});
+
+// S2.9 T11 (AC-2, AC-4; S2.9d9, S2.9d16): the form in CAD.
+describe("the entry form in CAD (S2.9 T11)", () => {
+  const RATE = { rateE4: 14371, date: "2026-12-11" };
+  const inCad = () =>
+    render(
+      <CurrencyProvider currency="cad" rate={RATE}>
+        <EntryForm />
+      </CurrencyProvider>,
+    );
+
+  test('draws "CA$" beside the field; typing "CA$5" keeps "5"', () => {
+    inCad();
+    const sign = priceInput().parentElement!.querySelector(
+      ".mm-currency-prefix",
+    )!;
+    expect(sign).toHaveTextContent(/^CA\$$/);
+    expect(sign).toHaveAttribute("aria-hidden", "true");
+    expect(priceInput().parentElement).toHaveAttribute("data-currency", "cad");
+    fireEvent.change(priceInput(), { target: { value: "CA$5" } });
+    expect(priceInput()).toHaveValue("5");
+  });
+
+  test("a submit writes cur=cad", () => {
+    inCad();
+    fill("Esper Sentinel", "100");
+    send();
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(
+      "/Esper%20Sentinel?price=100&cur=cad",
+    );
+  });
+
+  test("with no provider a submit writes no cur (today's href)", () => {
+    render(<EntryForm />);
+    fill("Esper Sentinel", "100");
+    send();
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(
+      "/Esper%20Sentinel?price=100",
     );
   });
 });

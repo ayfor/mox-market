@@ -11,6 +11,7 @@ import { consumerMarkerKey } from "@/lib/entry-submit";
 import { UI_COPY } from "@/lib/recommendation/ui-copy";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { CurrencyProvider } from "./currency-provider";
 import { PriceDock } from "./price-dock";
 import { ResultNavigationProvider } from "./result-navigation";
 
@@ -186,5 +187,69 @@ describe("the price dock (S2.5 T11, AC-10)", () => {
     url.search = "price=10";
     renderDock();
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+// S2.9 T11 (AC-2, AC-4; S2.9d9): the dock in CAD.
+describe("the dock in CAD (S2.9 T11)", () => {
+  const RATE = { rateE4: 14371, date: "2026-12-11" };
+  const renderCadDock = (shownPrice?: string) =>
+    render(
+      <CurrencyProvider currency="cad" rate={RATE} resultSwitch>
+        <ResultNavigationProvider>
+          <PriceDock
+            printing={MH2_12_ID}
+            finish="normal"
+            shownPrice={shownPrice}
+          />
+        </ResultNavigationProvider>
+      </CurrencyProvider>,
+    );
+
+  test('on ?price=100&cur=cad it starts at "100" with "CA$", and an unchanged submit does not navigate', async () => {
+    url.search = "price=100&cur=cad";
+    renderCadDock();
+    expect(input()).toHaveValue("100");
+    expect(
+      input().parentElement!.querySelector(".mm-currency-prefix"),
+    ).toHaveTextContent(/^CA\$$/);
+    await submitWith("100");
+    await submitWith("CA$100");
+    expect(router.push).not.toHaveBeenCalled();
+    expect(markers()).toEqual([]);
+  });
+
+  test("a new CAD price writes cur=cad", async () => {
+    url.search = "price=100&cur=cad";
+    renderCadDock();
+    await submitWith("120");
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(
+      `?price=120&cur=cad&finish=normal&printing=${MH2_12_ID}`,
+      KEEP_SCROLL,
+    );
+  });
+
+  test("a link without cur shown in CAD: the dock shows the converted amount, and unchanged does not navigate", async () => {
+    url.search = "price=74.99";
+    renderCadDock("107.77");
+    expect(input()).toHaveValue("107.77");
+    await submitWith("107.77");
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  test("a USD provider renders today's markup", () => {
+    const html = (el: HTMLElement) =>
+      el.innerHTML.replace(/_r_[0-9a-z]+_/g, "_r_");
+    const bare = renderDock();
+    const before = html(bare.container);
+    bare.unmount();
+    const usd = render(
+      <CurrencyProvider currency="usd" rate={RATE}>
+        <ResultNavigationProvider>
+          <PriceDock printing={MH2_12_ID} finish="normal" />
+        </ResultNavigationProvider>
+      </CurrencyProvider>,
+    );
+    expect(html(usd.container)).toBe(before);
   });
 });

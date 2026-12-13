@@ -46,8 +46,18 @@ const server = await probeScratchServer();
 
 // S5.2 T12: a render must never issue the session cookie.
 const cookieSet = vi.hoisted(() => vi.fn());
+// S2.9 T22: the CAD case sends the preference cookie mm_currency=cad.
+const cookieValue = vi.hoisted(() => ({
+  current: undefined as string | undefined,
+}));
 vi.mock("next/headers", () => ({
-  cookies: async () => ({ get: () => undefined, set: cookieSet }),
+  cookies: async () => ({
+    get: (name: string) =>
+      cookieValue.current === undefined
+        ? undefined
+        : { name, value: cookieValue.current },
+    set: cookieSet,
+  }),
 }));
 
 // PR #34 review (S52-IAC-7): a count of disagreed rows is 0 by construction
@@ -289,4 +299,79 @@ describe.skipIf(!server.reachable)("renders write nothing (T8, AC-6)", () => {
       expect(cookieSet).not.toHaveBeenCalled();
     },
   );
+
+  // S2.9 T22: a CAD render (the preference cookie, cur=cad, a stored rate)
+  // changes no row in any table, reference_rates included: the rate is read,
+  // never written, outside the cron.
+  test("ResultPage in CAD, rendered in full with its panel, changes no row in any table", async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    await withClient(db.url, (c) =>
+      c.query(
+        `INSERT INTO reference_rates (series, date, rate_e4, source)
+           VALUES ('FXUSDCAD', '2026-10-09', 13900, 'test'),
+                  ('FXUSDCAD', $1::date, 14371, 'test')
+         ON CONFLICT DO NOTHING`,
+        [today],
+      ),
+    );
+    /** Every public table's rows as JSON text, by table. */
+    const everyRow = () =>
+      withClient(db.url, async (c) => {
+        const { rows: tables } = await c.query<{ t: string }>(
+          `SELECT table_name AS t FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+            ORDER BY 1`,
+        );
+        const out: Record<string, string[]> = {};
+        for (const { t } of tables) {
+          const { rows } = await c.query<{ r: string }>(
+            `SELECT row_to_json(x)::text AS r FROM "${t}" x ORDER BY 1`,
+          );
+          out[t] = rows.map((row) => row.r);
+        }
+        return out;
+      });
+    const before = await everyRow();
+    expect(before.reference_rates).toHaveLength(2);
+    cookieValue.current = "cad";
+    try {
+      const { default: ResultPage } = await import("./page");
+      const { ResultPanel } = await import("./result-panel");
+      const action = await import("./actions");
+      const spy = vi.spyOn(action, "logRecommendation");
+      const fetchSpy = vi.spyOn(globalThis, "fetch");
+      const panels: { query: { currency?: unknown } }[] = [];
+      const html = await renderFully(
+        await ResultPage({
+          params: Promise.resolve({ card: "Esper%20Sentinel" }),
+          searchParams: Promise.resolve({ price: "100", cur: "cad" }),
+        }),
+        (type, given) => {
+          if (type !== (ResultPanel as unknown)) return given;
+          const page = given as {
+            query: { currency?: unknown };
+            deps: EvaluationDeps;
+          };
+          panels.push(page);
+          // Fixture Scryfall and history; the page's own rate dependency.
+          return { ...given, deps: { ...aRisingDeps(), rate: page.deps.rate } };
+        },
+      );
+      expect(panels).toHaveLength(1);
+      expect(panels[0].query.currency).toEqual({
+        price: "cad",
+        display: "cad",
+      });
+      expect(html).toContain('data-status="ok"');
+      expect(html).toContain("CA$");
+      expect(html).toContain("1 USD = 1.3900 CAD");
+      expect(spy).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+      fetchSpy.mockRestore();
+      expect(cookieSet).not.toHaveBeenCalled();
+      expect(await everyRow()).toEqual(before);
+    } finally {
+      cookieValue.current = undefined;
+    }
+  });
 });

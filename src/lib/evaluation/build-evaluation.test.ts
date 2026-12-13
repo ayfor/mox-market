@@ -1748,3 +1748,156 @@ describe("price history for the graph (S2.8)", () => {
     }
   });
 });
+
+// --- S2.9 T5 (AC-3, AC-5; S2.9d2, S2.9d8): currency is input conversion only
+describe("currency (S2.9)", () => {
+  const RATE = { rateE4: 14371, date: "2026-10-09" };
+  const RISING = dailyHistory(AS_OF, ramp(30, 5000, 50));
+  const rateOk = () =>
+    vi.fn<NonNullable<EvaluationDeps["rate"]>>(async () => ({
+      status: "ok" as const,
+      ...RATE,
+    }));
+  const withRate = (
+    rate: EvaluationDeps["rate"],
+    reader: PriceHistoryReader = fixtureReader(RISING),
+  ) => {
+    const made = depsWith({ reader });
+    return { ...made, deps: { ...made.deps, rate } };
+  };
+  const inCurrency = (
+    cents: number,
+    price: "usd" | "cad",
+    display: "usd" | "cad" = price,
+  ): EvaluationQuery => ({ ...query(cents), currency: { price, display } });
+
+  test("CA$100.00 and US$69.58 give the engine identical input (askingPriceCents 6958)", async () => {
+    const cad = withRate(rateOk());
+    const cadResult = ok(
+      await buildEvaluation(inCurrency(10000, "cad"), cad.deps),
+    );
+    const cadInput = computeSpy.mock.calls.at(-1)!;
+    const usd = withRate(rateOk());
+    const usdResult = ok(
+      await buildEvaluation(inCurrency(6958, "usd"), usd.deps),
+    );
+    const usdInput = computeSpy.mock.calls.at(-1)!;
+    expect(cadInput).toEqual(usdInput);
+    expect(cadInput[0]).toMatchObject({ askingPriceCents: 6958 });
+    expect(cadResult.recommendation).toEqual(usdResult.recommendation);
+    expect(cadResult.askingPriceCents).toBe(6958);
+    expect(cadResult.currency).toMatchObject({
+      price: "cad",
+      display: "cad",
+      rate: RATE,
+      askingAmountCents: 10000,
+    });
+  });
+
+  test("CA$77.60 with RISING gives the same recommendation as US$54.00", async () => {
+    const cad = ok(
+      await buildEvaluation(inCurrency(7760, "cad"), withRate(rateOk()).deps),
+    );
+    const usd = ok(
+      await buildEvaluation(inCurrency(5400, "usd"), withRate(rateOk()).deps),
+    );
+    expect(cad.askingPriceCents).toBe(5400);
+    expect(cad.recommendation).toEqual(usd.recommendation);
+    expect(cad.tiers).toEqual(usd.tiers);
+  });
+
+  test("a USD price with USD display never calls the rate reader", async () => {
+    const rate = rateOk();
+    const result = ok(
+      await buildEvaluation(inCurrency(7499, "usd"), withRate(rate).deps),
+    );
+    expect(rate).not.toHaveBeenCalled();
+    expect(result.currency).toMatchObject({
+      price: "usd",
+      display: "usd",
+      rate: null,
+    });
+    // No currency in the query at all: the pre-S2.9 path, no rate read.
+    const bare = rateOk();
+    ok(await buildEvaluation(query(7499), withRate(bare).deps));
+    expect(bare).not.toHaveBeenCalled();
+  });
+
+  test("the rate is asked for the evaluation's UTC date", async () => {
+    const rate = rateOk();
+    await buildEvaluation(inCurrency(10000, "cad"), withRate(rate).deps);
+    expect(rate).toHaveBeenCalledExactlyOnceWith(AS_OF);
+  });
+
+  test.each(["missing", "stale", "failed", "timeout", "malformed"] as const)(
+    "a CAD price with no usable rate (%s) is currency_unavailable: no Scryfall, no engine",
+    async (why) => {
+      const { deps, scryfall, reader } = withRate(async () => ({
+        status: "unavailable",
+        why,
+      }));
+      expect(await buildEvaluation(inCurrency(10000, "cad"), deps)).toEqual({
+        status: "currency_unavailable",
+      });
+      expect(scryfall.getCardByName).not.toHaveBeenCalled();
+      expect(reader.getPriceHistory).not.toHaveBeenCalled();
+      expect(computeSpy).not.toHaveBeenCalled();
+    },
+  );
+
+  test("a CAD price with no rate dependency at all is currency_unavailable", async () => {
+    const { deps } = depsWith({});
+    expect(await buildEvaluation(inCurrency(10000, "cad"), deps)).toEqual({
+      status: "currency_unavailable",
+    });
+  });
+
+  test("a USD price shown in CAD with no rate falls back to USD with the note", async () => {
+    const result = ok(
+      await buildEvaluation(
+        inCurrency(7499, "usd", "cad"),
+        withRate(async () => ({ status: "unavailable", why: "stale" })).deps,
+      ),
+    );
+    expect(result.askingPriceCents).toBe(7499);
+    expect(result.currency).toMatchObject({
+      price: "usd",
+      display: "usd",
+      rate: null,
+      rateUnavailable: true,
+    });
+  });
+
+  test("a USD price shown in CAD with a rate converts only for display", async () => {
+    const result = ok(
+      await buildEvaluation(
+        inCurrency(5400, "usd", "cad"),
+        withRate(rateOk()).deps,
+      ),
+    );
+    expect(result.askingPriceCents).toBe(5400);
+    expect(result.currency).toMatchObject({
+      price: "usd",
+      display: "cad",
+      rate: RATE,
+      // In the price's own currency: the page converts it once for display.
+      askingAmountCents: 5400,
+    });
+  });
+
+  test.each([
+    ["CA$0.01 at 3.0 (0 USD cents)", 1, 30000],
+    ["CA$100,000 at 0.5 (US$200,000)", 10_000_000, 5000],
+  ])("%s is invalid, nothing called", async (_n, cents, rateE4) => {
+    const { deps, scryfall } = withRate(async () => ({
+      status: "ok",
+      rateE4,
+      date: RATE.date,
+    }));
+    expect(await buildEvaluation(inCurrency(cents, "cad"), deps)).toEqual({
+      status: "invalid",
+    });
+    expect(scryfall.getCardByName).not.toHaveBeenCalled();
+    expect(computeSpy).not.toHaveBeenCalled();
+  });
+});

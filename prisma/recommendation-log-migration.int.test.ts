@@ -227,20 +227,24 @@ describe.skipIf(!server.reachable)(
       );
     });
 
-    test("_prisma_migrations holds exactly the three, finished, in started_at order", async () => {
+    // S2.9: the chain now ends with 0003_reference_rates.
+    test("_prisma_migrations holds exactly the four, finished, in started_at order", async () => {
       const { rows } = await client.query(
         `SELECT migration_name, finished_at IS NOT NULL AS finished,
                 rolled_back_at IS NOT NULL AS rolled_back
            FROM _prisma_migrations ORDER BY started_at, migration_name`,
       );
       expect(rows).toEqual(
-        ["0000_baseline", "0001_price_history", "0002_recommendation_log"].map(
-          (migration_name) => ({
-            migration_name,
-            finished: true,
-            rolled_back: false,
-          }),
-        ),
+        [
+          "0000_baseline",
+          "0001_price_history",
+          "0002_recommendation_log",
+          "0003_reference_rates",
+        ].map((migration_name) => ({
+          migration_name,
+          finished: true,
+          rolled_back: false,
+        })),
       );
     });
 
@@ -395,7 +399,8 @@ describe.skipIf(!server.reachable)(
 
 // PR #28 review S51-TC-3: the production rollout itself (README (c0), (c),
 // (d)). A database already at 0001 that holds rows in every earlier table
-// gets 0002 alone from the real config: status lists only 0002 as pending,
+// gets 0002 alone from an S5.1-era checkout (0000 to 0002; S2.9 T14 moved it
+// off the real config, which now also holds 0003): status lists only 0002 as pending,
 // deploy applies only 0002, the rows survive untouched, and the history
 // table gains exactly one finished row.
 describe.skipIf(!server.reachable)(
@@ -403,6 +408,7 @@ describe.skipIf(!server.reachable)(
   () => {
     const serverUrl = server.url!;
     let db: ScratchDatabase;
+    let s51: { dir: string; config: string };
 
     const SEED = [
       `INSERT INTO tracked_cards (id, name, "set", set_name, collector_number, created_at)
@@ -443,12 +449,18 @@ describe.skipIf(!server.reachable)(
         for (const sql of SEED) await c.query(sql);
       });
       before = await snapshot();
-      status = prismaCli(["migrate", "status"], db.url);
-      deploy = prismaCli(["migrate", "deploy"], db.url);
+      s51 = migrationsCopy([
+        "0000_baseline",
+        "0001_price_history",
+        "0002_recommendation_log",
+      ]);
+      status = prismaCli(["migrate", "status", "--config", s51.config], db.url);
+      deploy = prismaCli(["migrate", "deploy", "--config", s51.config], db.url);
     });
 
     afterAll(async () => {
       if (db) await dropScratchDatabase(serverUrl, db.name);
+      if (s51) rmSync(s51.dir, { recursive: true, force: true });
     });
 
     test("(c0) status lists 0002 as the only pending migration", () => {

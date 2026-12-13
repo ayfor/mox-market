@@ -1,5 +1,5 @@
 // S5.1's integration support (S0.1d10's harness): scratch databases migrated
-// with all three migrations or only some, and a logPrisma-shaped client on
+// with every migration or only some, and a logPrisma-shaped client on
 // one. Every URL is checked local before any socket or Prisma command.
 import { PrismaClient } from "@/generated/prisma/client";
 import { LOG_POOL_LIMITS, runtimePoolConfig } from "@/lib/prisma-pool";
@@ -21,10 +21,11 @@ export const ALL_MIGRATIONS = [
   "0000_baseline",
   "0001_price_history",
   "0002_recommendation_log",
+  "0003_reference_rates",
 ] as const;
 
 /**
- * A scratch database with `keep` migrations deployed (all three by default),
+ * A scratch database with `keep` migrations deployed (every migration by default),
  * through a config whose migrations path holds only those.
  */
 export async function migratedScratch(

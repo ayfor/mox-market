@@ -9,6 +9,7 @@
 // runs with TMPDIR pointed at a fresh directory, so the per-run download
 // directory is seen holding Meta.json mid-run and gone afterwards (ADV.10).
 // Unreachable server: fails when CI=true, skips with a warning otherwise.
+import { RATE_URL } from "@/lib/currency/consts";
 import { existsSync } from "node:fs";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import os from "node:os";
@@ -119,8 +120,19 @@ describe.skipIf(!server.reachable)(
       delete g.historyPrisma;
     };
 
+    /** S2.9: the cron's rate step fetches the Bank of Canada beside MTGJson. */
+    const rateFetched: string[] = [];
     const fetchStub = vi.fn(async (input: string | URL | Request) => {
       const url = input instanceof Request ? input.url : String(input);
+      if (url === RATE_URL) {
+        rateFetched.push(url);
+        return Response.json({
+          observations: [
+            { d: "2026-10-01", FXUSDCAD: { v: "1.3912" } },
+            { d: "2026-10-02", FXUSDCAD: { v: "1.3900" } },
+          ],
+        });
+      }
       fetched.push(url);
       const name = url.startsWith(MTGJSON_BASE_URL)
         ? (url.slice(MTGJSON_BASE_URL.length) as MtgjsonFileName)
@@ -223,6 +235,7 @@ describe.skipIf(!server.reachable)(
       duringRun = [];
       served = fixtureFiles();
       fetched.length = 0;
+      rateFetched.length = 0;
       fetchStub.mockClear();
       vi.stubGlobal("fetch", fetchStub);
       vi.useFakeTimers({ toFake: ["Date"] });
@@ -231,7 +244,7 @@ describe.skipIf(!server.reachable)(
       vi.spyOn(console, "warn").mockImplementation(() => undefined);
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       await seed.query(
-        "TRUNCATE price_history, mtgjson_identifiers, price_sync_runs RESTART IDENTITY",
+        "TRUNCATE price_history, mtgjson_identifiers, price_sync_runs, reference_rates RESTART IDENTITY",
       );
       await upsertIdentifierChunk(seedDb, STANDARD_IDENTIFIERS);
       // One row the prune deletes (runDate − 31) and one it keeps (runDate − 30).
@@ -291,6 +304,33 @@ describe.skipIf(!server.reachable)(
         staleRunsMarked: 0,
       });
       expect(String(body.dbBytes)).toBe(all[0].dbBytes);
+
+      // S2.9 (S2.9d7): the rate step ran beside the sync and wrote its rows.
+      expect(rateFetched).toEqual([RATE_URL]);
+      expect(body.referenceRate).toEqual({
+        status: "ok",
+        latestDate: "2026-10-02",
+        latestRateE4: 13900,
+        written: 2,
+      });
+      const rates = await seed.query(
+        `SELECT series, to_char(date, 'YYYY-MM-DD') AS date, rate_e4, source
+           FROM reference_rates ORDER BY date`,
+      );
+      expect(rates.rows).toEqual([
+        {
+          series: "FXUSDCAD",
+          date: "2026-10-01",
+          rate_e4: 13912,
+          source: "bank-of-canada-valet",
+        },
+        {
+          series: "FXUSDCAD",
+          date: "2026-10-02",
+          rate_e4: 13900,
+          source: "bank-of-canada-valet",
+        },
+      ]);
 
       expect(fetched.length).toBeGreaterThan(0);
       for (const url of fetched) {

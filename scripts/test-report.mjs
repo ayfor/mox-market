@@ -91,6 +91,12 @@ export const FEATURES = [
       /src\/types\/scryfall/,
       // S2.8: the price graph's copy module.
       /src\/lib\/copy\/price-graph/,
+      // S2.9d17: the currency selector, its copy, the stored reference rate
+      // and its migration.
+      /src\/lib\/currency/,
+      /src\/lib\/copy\/currency/,
+      /src\/app\/currency-rate/,
+      /prisma\/reference-rates/,
     ],
   ],
   [

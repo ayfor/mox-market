@@ -196,3 +196,61 @@ describe("the log's only write entry point is the Server Action (T8, AC-6)", () 
     );
   });
 });
+
+// S2.9 T22's source half (Writes; S2.9d7, AGENTS.md Writes): the only
+// writer of reference_rates is src/lib/currency/rate-sync.ts, and it is
+// reached (at runtime) only from the cron's sync-handler.ts. Every other
+// module that names the table only reads it.
+describe("reference_rates is written only by the cron's rate step (S2.9 T22)", () => {
+  const RATE_SYNC = "src/lib/currency/rate-sync.ts";
+  /** A SQL write naming the table. */
+  const WRITES_TABLE =
+    /INSERT\s+INTO\s+"reference_rates"|UPDATE\s+"reference_rates"|DELETE\s+FROM\s+"reference_rates"|TRUNCATE[^;]*reference_rates/i;
+
+  test("the only source naming reference_rates beside a write is rate-sync.ts", () => {
+    const naming = SRC.filter((f) =>
+      /reference_rates|referenceRate\b/.test(
+        readFileSync(path.join(ROOT, f), "utf8"),
+      ),
+    );
+    const writers = naming.filter((f) => {
+      const code = readFileSync(path.join(ROOT, f), "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/\/\/.*$/gm, "");
+      return WRITES_TABLE.test(code);
+    });
+    expect(writers).toEqual([RATE_SYNC]);
+    // No Prisma model access writes it either.
+    for (const f of SRC) {
+      const code = readFileSync(path.join(ROOT, f), "utf8");
+      expect(code, f).not.toMatch(
+        /\.referenceRate\.(?:create|update|upsert|delete)/,
+      );
+    }
+    // Self-test: the pattern sees each kind of write.
+    for (const sql of [
+      'INSERT INTO "reference_rates"',
+      'UPDATE "reference_rates" SET',
+      'DELETE FROM "reference_rates"',
+      "TRUNCATE reference_rates",
+    ]) {
+      expect(WRITES_TABLE.test(sql), sql).toBe(true);
+    }
+  });
+
+  test("rate-sync.ts is imported (at runtime) only by sync-handler.ts", () => {
+    const importsRateSync = importsModule(RATE_SYNC);
+    expect(SRC.filter((f) => f !== RATE_SYNC && importsRateSync(f))).toEqual([
+      "src/lib/mtgjson/sync-handler.ts",
+    ]);
+  });
+
+  test("the readers' SQL is a SELECT only", () => {
+    const reader = readFileSync(
+      path.join(ROOT, "src/lib/currency/rate-reader.ts"),
+      "utf8",
+    );
+    expect(reader).toMatch(/\$queryRaw`SELECT /);
+    expect(reader).not.toMatch(/INSERT|UPDATE|DELETE|\$executeRaw/);
+  });
+});
