@@ -12,11 +12,33 @@
 // the error panel's Retry focuses itself (S2.3 ADV-2), so a switch never
 // leaves focus on <body> and a stale request never moves focus on a later
 // Back or Forward. Any other navigation or a refresh clears it.
+//
+// S5.1 (F5 W2, S5.1d10): a switch also parks one log for the page it pushed.
+// The selectors' change handler parks it right after navigating; the next
+// panel's RecommendationLogger takes it only on that page and then invokes
+// the Server Action. The action is never dispatched while the switch's own
+// navigation is pending: Next's router holds a navigation's commit behind a
+// Server Action queued after it (S5.1 Deviation 9).
+//
+// A parked log never outlives the navigation it was parked for (PR #28
+// review, S51-UNHAPPY-1; AC-10): the next panel to mount takes it whatever
+// page it shows, so a panel for another page (Back to the previous query)
+// drops it, and a Back or Forward (popstate) drops it before any panel
+// mounts. A popstate also removes the marker of the last submit, so a submit
+// abandoned with Back or Forward never logs a later visit. That record lives
+// in module scope, not in a hook: a submit from / or /evaluate unmounts the
+// submitting page's hook when the result route commits, and a Back while the
+// result is still suspended must still find it (PR #28 Codex review). A
+// panel that cannot log (the error panel, a lookup miss) consumes the page's
+// triggers too; the error panel re-parks them in memory for its Retry, so a
+// reload drops them (LogTriggerHandoff).
+import { clearSubmitMarker } from "@/lib/submit-marker";
 import { useRouter } from "next/navigation";
 import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -67,15 +89,53 @@ export interface ResultNavigation {
    * dock request for the dock, which mounts after them).
    */
   takeFocus(targets?: readonly FocusTarget[]): FocusRequest | null;
+  /**
+   * Parks one recommendation log for the page `href` names (pathname plus
+   * search), replacing any parked one (S5.1d10).
+   */
+  logSwitch(href: string): void;
+  /**
+   * True once when a log is parked for `href`; false otherwise. Either way
+   * the parked log is cleared: a panel mounting for another page means the
+   * parked navigation was abandoned (S51-UNHAPPY-1).
+   */
+  takeSwitchLog(href: string): boolean;
 }
 
 const ResultNavigationContext = createContext<ResultNavigation | null>(null);
+
+// The href of the last submit (a navigation without a focus target), whose
+// marker a Back or Forward removes. Module scope, so it survives the route
+// transition that unmounts the hook that submitted (PR #28 Codex review).
+let lastSubmit: string | null = null;
+let listeningForPopState = false;
+
+function dropLastSubmit() {
+  if (lastSubmit !== null) clearSubmitMarker(lastSubmit);
+  lastSubmit = null;
+}
+
+/** Records a submit's href; the first call starts the one popstate listener. */
+function trackSubmit(href: string) {
+  lastSubmit = href;
+  if (listeningForPopState || typeof window === "undefined") return;
+  window.addEventListener("popstate", dropLastSubmit);
+  listeningForPopState = true;
+}
 
 function useOwnNavigation(): ResultNavigation {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [switches, setSwitches] = useState(0);
   const focusRequest = useRef<FocusRequest | null>(null);
+  const parkedLog = useRef<string | null>(null);
+  useEffect(() => {
+    const onPopState = () => {
+      parkedLog.current = null;
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
   const takeFocus = useCallback((targets?: readonly FocusTarget[]) => {
     const request = focusRequest.current;
     if (request === null) return null;
@@ -84,6 +144,14 @@ function useOwnNavigation(): ResultNavigation {
     }
     focusRequest.current = null;
     return request;
+  }, []);
+  const logSwitch = useCallback((href: string) => {
+    parkedLog.current = href;
+  }, []);
+  const takeSwitchLog = useCallback((href: string) => {
+    const parked = parkedLog.current === href;
+    parkedLog.current = null;
+    return parked;
   }, []);
   return useMemo(
     () => ({
@@ -95,6 +163,17 @@ function useOwnNavigation(): ResultNavigation {
         focusRequest.current =
           options?.focus === undefined ? null : { target: options.focus, href };
         if (options?.focus !== undefined) setSwitches((n) => n + 1);
+        // A submit (an entry form's navigation, or the price dock's, which
+        // writes a marker but returns focus like a switch, S2.5d9) drops a
+        // parked switch log, since its own marker logs its page, and is
+        // tracked so a Back or Forward removes its marker. The dock pushes
+        // a query-only href; its marker key carries the current pathname.
+        if (options?.focus === undefined || options.focus === "dock") {
+          parkedLog.current = null;
+          trackSubmit(
+            href.startsWith("?") ? window.location.pathname + href : href,
+          );
+        }
         // A selector switch re-evaluates the card in place, so it keeps the
         // scroll position instead of jumping to the top (S2.3 Deviation 3).
         startTransition(() =>
@@ -108,8 +187,10 @@ function useOwnNavigation(): ResultNavigation {
         startTransition(() => router.refresh());
       },
       takeFocus,
+      logSwitch,
+      takeSwitchLog,
     }),
-    [isPending, switches, router, takeFocus],
+    [isPending, switches, router, takeFocus, logSwitch, takeSwitchLog],
   );
 }
 

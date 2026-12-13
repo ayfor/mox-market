@@ -220,7 +220,8 @@ describe.skipIf(!server.reachable)(
         expect(next).toBeGreaterThan(base);
       });
 
-      test("_prisma_migrations holds exactly the two, finished and not rolled back, in order", async () => {
+      // S5.1: the chain now ends with 0002_recommendation_log.
+      test("_prisma_migrations holds exactly the three, finished and not rolled back, in order", async () => {
         const { rows } = await client.query(
           `SELECT migration_name, finished_at IS NOT NULL AS finished,
                   rolled_back_at IS NOT NULL AS rolled_back
@@ -237,17 +238,22 @@ describe.skipIf(!server.reachable)(
             finished: true,
             rolled_back: false,
           },
+          {
+            migration_name: "0002_recommendation_log",
+            finished: true,
+            rolled_back: false,
+          },
         ]);
       });
 
-      test("the three F0 tables exist in public beside V1's two", async () => {
+      test("the three F0 tables exist in public beside V1's two (and S5.1's log)", async () => {
         const { rows } = await client.query<{ table_name: string }>(
           `SELECT table_name FROM information_schema.tables
             WHERE table_schema = 'public' AND table_name <> '_prisma_migrations'
             ORDER BY table_name`,
         );
         expect(rows.map((r) => r.table_name)).toEqual(
-          [...NEW_TABLES, ...V1_TABLES].sort(),
+          [...NEW_TABLES, ...V1_TABLES, "recommendation_log"].sort(),
         );
       });
 
@@ -664,11 +670,15 @@ describe.skipIf(!server.reachable)(
 
     // S0.1 ADV.6: Josh's production sequence (README, Production), rehearsed
     // on a database built the way production was: 0000's SQL applied outside
-    // Migrate, V1 rows present, no _prisma_migrations table.
+    // Migrate, V1 rows present, no _prisma_migrations table. S5.1: from a
+    // checkout of the S0.1 merge, as the README says, so only 0000 and 0001
+    // and the S0.1-era schema (07054ac, main before S5.1) are in play.
     describe("the README's production steps, rehearsed locally (ADV.6, T14)", () => {
       let prod: ScratchDatabase;
       let dir: string;
       let schema0000: string;
+      let schema0001: string;
+      let s01Config: string;
       const V1_ROWS = {
         card: ["card-1", "Esper Sentinel", "mh2", "Modern Horizons 2", "12"],
         snapshot: ["snap-1", "card-1", 59.17, 120.5],
@@ -704,6 +714,35 @@ describe.skipIf(!server.reachable)(
             encoding: "utf8",
           }),
         );
+        schema0001 = path.join(dir, "schema-0001.prisma");
+        writeFileSync(
+          schema0001,
+          execFileSync("git", ["show", "07054ac:prisma/schema.prisma"], {
+            cwd: path.join(__dirname, ".."),
+            encoding: "utf8",
+          }),
+        );
+        for (const name of ["0000_baseline", "0001_price_history"]) {
+          cpSync(
+            path.join(__dirname, "migrations", name),
+            path.join(dir, "migrations", name),
+            { recursive: true },
+          );
+        }
+        cpSync(
+          path.join(__dirname, "migrations", "migration_lock.toml"),
+          path.join(dir, "migrations", "migration_lock.toml"),
+        );
+        s01Config = path.join(dir, "prisma.config.mjs");
+        writeFileSync(
+          s01Config,
+          `export default {
+  schema: ${JSON.stringify(schema0001)},
+  migrations: { path: ${JSON.stringify(path.join(dir, "migrations"))} },
+  datasource: { url: process.env.POSTGRES_URL_NON_POOLING },
+};
+`,
+        );
       });
 
       afterAll(async () => {
@@ -732,6 +771,8 @@ describe.skipIf(!server.reachable)(
             "--to-schema",
             schema0000,
             "--exit-code",
+            "--config",
+            s01Config,
           ],
           prod.url,
         );
@@ -739,24 +780,40 @@ describe.skipIf(!server.reachable)(
         expect(a.output).toMatch(/No difference detected/);
 
         const b = prismaCli(
-          ["migrate", "resolve", "--applied", "0000_baseline"],
+          [
+            "migrate",
+            "resolve",
+            "--applied",
+            "0000_baseline",
+            "--config",
+            s01Config,
+          ],
           prod.url,
         );
         expect(b.status, b.output).toBe(0);
 
         // (c0): the pre-check shows exactly 0001_price_history pending.
-        const c0 = prismaCli(["migrate", "status"], prod.url);
+        const c0 = prismaCli(
+          ["migrate", "status", "--config", s01Config],
+          prod.url,
+        );
         expect(c0.output).toMatch(
           /Following migration have not yet been applied:\s+0001_price_history\s/,
         );
         expect(c0.output).not.toMatch(/000[2-9]_/);
 
-        const c = prismaCli(["migrate", "deploy"], prod.url);
+        const c = prismaCli(
+          ["migrate", "deploy", "--config", s01Config],
+          prod.url,
+        );
         expect(c.status, c.output).toBe(0);
         expect(c.output).toMatch(/Applying migration `0001_price_history`/);
         expect(c.output).not.toMatch(/Applying migration `0000_baseline`/);
 
-        const d1 = prismaCli(["migrate", "status"], prod.url);
+        const d1 = prismaCli(
+          ["migrate", "status", "--config", s01Config],
+          prod.url,
+        );
         expect(d1.status, d1.output).toBe(0);
         expect(d1.output).toMatch(/Database schema is up to date/);
         const d2 = prismaCli(
@@ -765,14 +822,19 @@ describe.skipIf(!server.reachable)(
             "diff",
             "--from-config-datasource",
             "--to-schema",
-            "prisma/schema.prisma",
+            schema0001,
             "--exit-code",
+            "--config",
+            s01Config,
           ],
           prod.url,
         );
         expect(d2.status, d2.output).toBe(0);
 
-        const twice = prismaCli(["migrate", "deploy"], prod.url);
+        const twice = prismaCli(
+          ["migrate", "deploy", "--config", s01Config],
+          prod.url,
+        );
         expect(twice.status, twice.output).toBe(0);
         expect(twice.output).toMatch(/No pending migrations to apply/i);
 

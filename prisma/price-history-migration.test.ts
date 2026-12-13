@@ -140,12 +140,17 @@ describe("0001_price_history (T1)", () => {
     expect(sql).not.toMatch(/FOREIGN KEY|REFERENCES/i);
   });
 
-  test("migration directories are exactly 0000_baseline then 0001_price_history, one per prefix", () => {
+  // S5.1 T1: 0002_recommendation_log follows 0001.
+  test("migration directories are exactly 0000_baseline, 0001_price_history, 0002_recommendation_log, one per prefix", () => {
     const dirs = readdirSync(MIGRATIONS, { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .map((d) => d.name)
       .sort();
-    expect(dirs).toEqual(["0000_baseline", "0001_price_history"]);
+    expect(dirs).toEqual([
+      "0000_baseline",
+      "0001_price_history",
+      "0002_recommendation_log",
+    ]);
     const prefixes = dirs.map((d) => d.slice(0, 4));
     expect(new Set(prefixes).size).toBe(prefixes.length);
   });

@@ -6,6 +6,10 @@
 import { CategoryChips } from "@/components/category-chips";
 import { PriceDock } from "@/components/price-dock";
 import {
+  LogTriggerHandoff,
+  RecommendationLogger,
+} from "@/components/recommendation-logger";
+import {
   SelectionControls,
   type SelectionOption,
 } from "@/components/selection-controls";
@@ -18,16 +22,19 @@ import {
 import type {
   EvaluatedPrinting,
   Evaluation,
+  EvaluationQuery,
 } from "@/lib/evaluation/build-evaluation";
 import { STALENESS_FLAG_HOURS } from "@/lib/evaluation/consts";
 import { printingLine } from "@/lib/evaluation/printing-line";
 import { shockTooltip } from "@/lib/evaluation/shock-tooltip";
 import { isHistoryStale, relativeTime } from "@/lib/evaluation/staleness";
 import { signalTiles } from "@/lib/evaluation/tiles";
+import type { LogRequest } from "@/lib/recommendation-log/types";
 import { FALLBACK_NOTICE, fillTemplate } from "@/lib/recommendation/copy";
 import type { ShockAnnotation } from "@/lib/recommendation/types";
 import { FINISH_LABELS, UI_COPY } from "@/lib/recommendation/ui-copy";
 import { getCardImageUri } from "@/lib/scryfall";
+import { logRecommendation } from "./actions";
 import { LookupMiss } from "./lookup-miss";
 import { StaleBannerReport } from "./result-slot";
 import { RetryButton } from "./retry-button";
@@ -234,14 +241,43 @@ function OkView({ evaluation }: { evaluation: OkEvaluation }) {
   );
 }
 
+/** The panel's query as F5's LogRequest (S5.1d9): no kind, price or category. */
+function logRequestOf(query: EvaluationQuery): LogRequest {
+  return {
+    card: query.card,
+    askingPriceCents: query.askingPriceCents,
+    finish: query.finish,
+    finishFromUrl: query.finishFromUrl ?? true,
+    printing: query.printing ?? null,
+  };
+}
+
 /**
  * One evaluation's panel: the result, the error panel, a lookup miss
- * (S2.4d9), or the validation message.
+ * (S2.4d9), or the validation message. With its query, an ok panel is
+ * wrapped in F5's logger (S5.1d9), which writes nothing during the render:
+ * the browser posts the Server Action after a submit or a switch. The other
+ * panels consume those triggers instead (LogTriggerHandoff, S51-UNHAPPY-1).
  */
-export function ResultView({ evaluation }: { evaluation: Evaluation }) {
+export function ResultView({
+  evaluation,
+  query,
+}: {
+  evaluation: Evaluation;
+  query?: EvaluationQuery;
+}) {
   switch (evaluation.status) {
     case "ok":
-      return <OkView evaluation={evaluation} />;
+      return query === undefined ? (
+        <OkView evaluation={evaluation} />
+      ) : (
+        <RecommendationLogger
+          request={logRequestOf(query)}
+          action={logRecommendation}
+        >
+          <OkView evaluation={evaluation} />
+        </RecommendationLogger>
+      );
     case "error":
       return (
         <div
@@ -251,11 +287,17 @@ export function ResultView({ evaluation }: { evaluation: Evaluation }) {
         >
           <p className="mm-result-message-text">{UI_COPY.errorPanel}</p>
           <RetryButton />
+          <LogTriggerHandoff retryable />
         </div>
       );
     case "ambiguous":
     case "not_found":
-      return <LookupMiss status={evaluation.status} />;
+      return (
+        <>
+          <LookupMiss status={evaluation.status} />
+          <LogTriggerHandoff retryable={false} />
+        </>
+      );
     case "invalid":
       return (
         <div
@@ -264,6 +306,7 @@ export function ResultView({ evaluation }: { evaluation: Evaluation }) {
           role="alert"
         >
           <p className="mm-result-message-text">{UI_COPY.validationError}</p>
+          <LogTriggerHandoff retryable={false} />
         </div>
       );
   }

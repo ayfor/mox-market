@@ -524,3 +524,16 @@ describe("withOfferedPrices (ADV-3, AC-9)", () => {
     expect({ ...view, prices: input.prices }).toEqual(input);
   });
 });
+
+// S5.1 T6 (AC-2; S5.1d7): the log's cents come from this boundary only, and
+// it equals Math.round(parseFloat × 100) for every string it accepts.
+describe("scryfallPriceCents for F5's log (S5.1 T6)", () => {
+  test.each([
+    ["19.99", 1999],
+    ["80.00", 8000],
+    ["0.29", 29],
+  ])("%s is %i cents, as Math.round(parseFloat × 100)", (price, cents) => {
+    expect(scryfallPriceCents(price)).toBe(cents);
+    expect(Math.round(parseFloat(price) * 100)).toBe(cents);
+  });
+});

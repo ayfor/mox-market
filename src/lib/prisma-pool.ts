@@ -40,6 +40,18 @@ export const HISTORY_POOL_LIMITS: PoolLimits = Object.freeze({
   idleTimeoutMillis: 10_000,
 });
 
+/**
+ * The recommendation log's pool (S5.1d4): its own two connections, so a log
+ * write never takes a history read's slot, and an abandoned write frees its
+ * slot within query_timeout.
+ */
+export const LOG_POOL_LIMITS: PoolLimits = Object.freeze({
+  max: 2,
+  connectionTimeoutMillis: 3_000,
+  query_timeout: 2_000,
+  idleTimeoutMillis: 10_000,
+});
+
 /** Hosts that never get TLS forced on them (local development and CI). */
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 

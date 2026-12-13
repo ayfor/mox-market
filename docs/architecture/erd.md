@@ -1,6 +1,6 @@
 # Mox Market — Entity relationship diagram
 
-> Living ERD. Update it in the same branch as any migration: `tests/contract/erd.test.ts` fails until every model, column, relation and enum in `prisma/schema.prisma` appears here. Seeded by S1.1 (`0000_baseline`); extended by S0.1 (`0001_price_history`); S5.1 (`0002_recommendation_log`) extends it next.
+> Living ERD. Update it in the same branch as any migration: `tests/contract/erd.test.ts` fails until every model, column, relation and enum in `prisma/schema.prisma` appears here. Seeded by S1.1 (`0000_baseline`); extended by S0.1 (`0001_price_history`) and S5.1 (`0002_recommendation_log`).
 
 Entity names are the database table names (`@@map`) and attribute names are the database column names (`@map`), not the Prisma field names. An enum-typed attribute's type is the enum's database name (`@@map`); Mermaid's `erDiagram` has no enum construct, so the enums and their values are listed under [Enums](#enums).
 
@@ -11,6 +11,7 @@ Entity names are the database table names (`@@map`) and attribute names are the 
 | `price_history` | F0 (S0.1, `0001_price_history`) | One price per `(scryfall_id, finish, date)`: the composite primary key is both the read path and the ingest's upsert target. No foreign key and no other index. |
 | `mtgjson_identifiers` | F0 (S0.1, `0001_price_history`) | MTGJson UUID to Scryfall card ID, loaded whole by the sync. No foreign key. |
 | `price_sync_runs` | F0 (S0.1, `0001_price_history`) | One row per ingest or sync run; freshness reads the newest `ok` `cron` or `bulk` run. |
+| `recommendation_log` | F5 (S5.1, `0002_recommendation_log`) | One row per user submit or printing/finish switch, written only by the `logRecommendation` Server Action. Engine union values are plain text (no enum type). No foreign key. |
 
 ```mermaid
 erDiagram
@@ -61,6 +62,25 @@ erDiagram
         bigint db_bytes "nullable"
         text error "nullable; the writer caps it at 1,000 characters"
     }
+    recommendation_log {
+        text id PK "cuid(2), client-generated"
+        timestamp created_at "TIMESTAMP(3), default now()"
+        text card_id "Scryfall card ID of the printing"
+        text set_code
+        text finish "requested finish"
+        text applied_finish "nullable; null when no price applied"
+        int asking_price_cents
+        int market_price_cents "nullable"
+        text kind "served kind"
+        text confidence
+        text params_version "PARAMS_VERSION"
+        jsonb category "nullable; F4 signals.category"
+        text raw_kind "Tier 1 kind"
+        text adjusted_kind "nullable; dark Tier 2 kind"
+        boolean disagreed "default false"
+        timestamp disagreed_at "TIMESTAMP(3), nullable"
+        varchar disagree_reason "VARCHAR(200), nullable"
+    }
 ```
 
 Indexes and settings:
@@ -69,6 +89,7 @@ Indexes and settings:
 - `price_history_pkey` on `price_history (scryfall_id, finish, date)`, the table's only index.
 - `price_sync_runs_status_finished_at_idx` on `price_sync_runs (status, finished_at)`, for the freshness read.
 - Hand-added in `0001_price_history` (Prisma's schema cannot express them): `price_history_price_cents_check` `CHECK (price_cents > 0)`, and `price_history`'s `autovacuum_vacuum_scale_factor = 0.02` and `autovacuum_vacuum_insert_scale_factor = 0.02` (C2-A.8), and row level security enabled with no policy on all three F0 tables, so Supabase's `anon` and `authenticated` roles can neither read nor write them while the owning role is unaffected (S0.1 ADV.7). The whole migration is one transaction (S0.1 ADV.2).
+- `recommendation_log_created_at_idx` on `recommendation_log (created_at)`, for the daily breaker's count, and `recommendation_log_kind_params_version_idx` on `recommendation_log (kind, params_version)`. `0002_recommendation_log` hand-adds row level security with no policy and runs as one transaction, as `0001` does (S5.1d3).
 
 ## Enums
 

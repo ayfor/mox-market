@@ -2,7 +2,7 @@
 // S0.1 ADV.1 and ADV.4: both runtime clients get the explicit TLS posture,
 // and the history client the bounded pool (S0.1d20, S0.1d21).
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { HISTORY_POOL_LIMITS } from "./prisma-pool";
+import { HISTORY_POOL_LIMITS, LOG_POOL_LIMITS } from "./prisma-pool";
 
 // This file tests the real module, so it opts out of the unit project's
 // no-database mock (src/test/no-database.ts). It never connects.
@@ -13,6 +13,7 @@ const LOCAL = "postgresql://postgres:postgres@localhost:5432/mox_market";
 function clearCachedClient() {
   delete (globalThis as { prisma?: unknown }).prisma;
   delete (globalThis as { historyPrisma?: unknown }).historyPrisma;
+  delete (globalThis as { logPrisma?: unknown }).logPrisma;
 }
 
 beforeEach(() => {
@@ -110,13 +111,15 @@ describe("@/lib/prisma", () => {
     expect(typeof prisma.trackedCard.findMany).toBe("function");
   });
 
-  test("a remote URL: both clients verify TLS against POSTGRES_SSL_ROOT_CERT, sslmode stripped (S0.1d20)", async () => {
+  test("a remote URL: all three clients verify TLS against POSTGRES_SSL_ROOT_CERT, sslmode stripped (S0.1d20; S5.1 T14)", async () => {
     vi.stubEnv("POSTGRES_PRISMA_URL", POOLER);
     vi.stubEnv("POSTGRES_SSL_ROOT_CERT", PEM);
     const configs = recordAdapters();
-    const { prisma, historyPrisma } = await import("@/lib/prisma");
+    const { prisma, historyPrisma, logPrisma } = await import("@/lib/prisma");
     expect(prisma).not.toBe(historyPrisma);
-    expect(configs).toHaveLength(2);
+    expect(logPrisma).not.toBe(historyPrisma);
+    expect(logPrisma).not.toBe(prisma);
+    expect(configs).toHaveLength(3);
     for (const config of configs as {
       connectionString: string;
       ssl: unknown;
@@ -128,7 +131,7 @@ describe("@/lib/prisma", () => {
     }
   });
 
-  test("the history client alone carries HISTORY_POOL_LIMITS (S0.1d21)", async () => {
+  test("the history client carries HISTORY_POOL_LIMITS and the log client LOG_POOL_LIMITS (S0.1d21; S5.1 T14)", async () => {
     vi.stubEnv(
       "POSTGRES_PRISMA_URL",
       "postgresql://postgres:postgres@localhost:1/mox_market",
@@ -146,7 +149,30 @@ describe("@/lib/prisma", () => {
           "postgresql://postgres:postgres@localhost:1/mox_market",
         ...HISTORY_POOL_LIMITS,
       },
+      {
+        connectionString:
+          "postgresql://postgres:postgres@localhost:1/mox_market",
+        ...LOG_POOL_LIMITS,
+      },
     ]);
+  });
+
+  // S5.1 T14 (S5.1d4): the log pool is its own, and the history pool is as #26 left it.
+  test("LOG_POOL_LIMITS is max 2, 3 s connect, 2 s query, 10 s idle; HISTORY_POOL_LIMITS is unchanged", () => {
+    expect(LOG_POOL_LIMITS).toEqual({
+      max: 2,
+      connectionTimeoutMillis: 3_000,
+      query_timeout: 2_000,
+      idleTimeoutMillis: 10_000,
+    });
+    expect(HISTORY_POOL_LIMITS).toEqual({
+      max: 5,
+      connectionTimeoutMillis: 3_000,
+      query_timeout: 2_000,
+      idleTimeoutMillis: 10_000,
+    });
+    expect(LOG_POOL_LIMITS).not.toBe(HISTORY_POOL_LIMITS);
+    expect(Object.isFrozen(LOG_POOL_LIMITS)).toBe(true);
   });
 
   test("a malformed POSTGRES_SSL_ROOT_CERT fails the load without echoing it", async () => {
