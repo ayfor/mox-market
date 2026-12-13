@@ -11,7 +11,20 @@ export type LogEvent =
   | "write_timeout"
   | "detached_failed"
   | "breaker_tripped"
-  | "evaluation_failed";
+  | "evaluation_failed"
+  // S5.2d9: the disagree path's events.
+  | "disagree_not_found"
+  | "disagree_breaker_tripped"
+  | "disagree_failed"
+  | "disagree_timeout"
+  | "disagree_detached_failed";
+
+/** The events printed with console.warn; every other one is console.error. */
+const WARNINGS: ReadonlySet<LogEvent> = new Set<LogEvent>([
+  "breaker_tripped",
+  "disagree_not_found",
+  "disagree_breaker_tripped",
+]);
 
 /** A server-side log sink: an event, and the error when there is one. */
 export type RecommendationLogSink = (event: LogEvent, error?: unknown) => void;
@@ -25,9 +38,9 @@ export function logLine(event: LogEvent, error?: unknown): string {
   return `[recommendation-log] ${event}: ${name}${suffix}`;
 }
 
-/** The default sink: console.warn for the breaker, console.error otherwise. */
+/** The default sink: console.warn for the breakers and an unknown row, console.error otherwise. */
 export const consoleSink: RecommendationLogSink = (event, error) => {
   const line = logLine(event, error);
-  if (event === "breaker_tripped") console.warn(line);
+  if (WARNINGS.has(event)) console.warn(line);
   else console.error(line);
 };

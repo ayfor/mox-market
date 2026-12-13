@@ -38,7 +38,31 @@ export const UI_COPY = Object.freeze({
   navSoon: "soon",
   /** PrintingSelect's chip below 768 px, e.g. "MH2 · #12" (S2.5 AC-8, AC-14). */
   printingChip: "{SET} · #{collector_number}",
+  /** The Disagree control's quiet trigger under the reason line (F5 §UI; S5.2d12). */
+  disagreePrompt: "Disagree with this recommendation?",
+  /** After a disagree, on ok and not_found alike (F5 §UI and result shape). */
+  disagreeThanks: "Thanks — this helps tune the recommendations.",
+  /** On rate_limited (S5.2 AC-4, F5 result shape). */
+  disagreeRateLimited: "Too many reports — try again later",
 } as const);
+
+/**
+ * The Disagree form's two strings that F5 and F1 do not word: the reason
+ * field's label (its accessible name) and the submit button's label. Held
+ * for Josh's wording (S5.2 Deviation 1). While either is null the Disagree
+ * control renders nothing, so no unruled string ships; ruling them is this
+ * one change, and they then move into UI_COPY as disagreeFieldLabel and
+ * disagreeSubmit.
+ */
+export interface DisagreeFormCopy {
+  readonly fieldLabel: string | null;
+  readonly submit: string | null;
+}
+
+export const DISAGREE_FORM_COPY: DisagreeFormCopy = Object.freeze({
+  fieldLabel: null,
+  submit: null,
+});
 
 /** The finishes Phase 1 shows; etched is hidden (C1.08 = A). */
 export type ShownFinish = Exclude<Finish, "etched">;

@@ -6,10 +6,10 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { FALLBACK_NOTICE, fillTemplate } from "./copy";
 import { MAX_ASKING_PRICE_CENTS, MIN_ASKING_PRICE_CENTS } from "./limits";
-import { FINISH_LABELS, UI_COPY } from "./ui-copy";
+import { DISAGREE_FORM_COPY, FINISH_LABELS, UI_COPY } from "./ui-copy";
 
 describe("UI_COPY is F1's UI-strings table (T14)", () => {
-  test("every string equals F1's text, 16 keys (S2.5 AC-14 adds printingChip)", () => {
+  test("every string equals F1's text, 19 keys (S2.5 AC-14 adds printingChip; S5.2 T14 adds the three disagree strings)", () => {
     expect(UI_COPY).toStrictEqual({
       errorPanel: "Couldn't reach price data — try again.",
       submitHelper: "Enter a card and a price.",
@@ -27,8 +27,19 @@ describe("UI_COPY is F1's UI-strings table (T14)", () => {
       printingOption: "{set_name} ({SET}) · #{collector_number}",
       navSoon: "soon",
       printingChip: "{SET} · #{collector_number}",
+      disagreePrompt: "Disagree with this recommendation?",
+      disagreeThanks: "Thanks \u2014 this helps tune the recommendations.",
+      disagreeRateLimited: "Too many reports \u2014 try again later",
     });
-    expect(Object.keys(UI_COPY)).toHaveLength(16);
+    expect(Object.keys(UI_COPY)).toHaveLength(19);
+  });
+
+  test("the Disagree form's field label and submit are held for Josh (S5.2 Deviation 1): null, frozen", () => {
+    expect(DISAGREE_FORM_COPY).toStrictEqual({
+      fieldLabel: null,
+      submit: null,
+    });
+    expect(Object.isFrozen(DISAGREE_FORM_COPY)).toBe(true);
   });
 
   test("FINISH_LABELS is Normal and Foil, with no etched key (C1.08 = A)", () => {

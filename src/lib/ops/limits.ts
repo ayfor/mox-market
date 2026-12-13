@@ -18,3 +18,24 @@ export const LOG_DAILY_CAP = 5_000;
  * { rowId: null }.
  */
 export const LOG_WRITE_BUDGET_MS = 300;
+
+/**
+ * The disagree breaker (S5.2d8; C1.15 = A): at this many rows with
+ * disagreed_at in the rolling last 24 hours, disagreeRecommendation writes
+ * nothing and still answers ok (S5.2 Deviation 2). A fifth of
+ * LOG_DAILY_CAP; the value awaits Josh's ruling (S5.2 Deviation 3).
+ */
+export const DISAGREE_DAILY_CAP = 1_000;
+
+/** Disagrees per anonymous session per rolling hour (F5, AC-4; S5.2 Deviation 8). */
+export const DISAGREE_HOURLY_LIMIT = 5;
+
+/** The most session keys one instance's bucket holds; the least recently used goes first (S5.2d7). */
+export const DISAGREE_BUCKET_MAX_KEYS = 10_000;
+
+/**
+ * The most a disagree may hold its Server Action (S5.2 Deviation 4): one
+ * budget covers the lookup and the transaction. Past it, the pending chain is
+ * handed to after() and the action answers ok.
+ */
+export const DISAGREE_WRITE_BUDGET_MS = 300;

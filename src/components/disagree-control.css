@@ -1,0 +1,135 @@
+/* ─────────────────────────────────────────────────────────
+   Mox Market V2 — F5's Disagree control (S5.2d11, S5.2d13). It sits
+   under the reason line in the ok panel, on desktop and on S2.5's phone
+   layout alike. Design language: a quiet text trigger, a glass field and
+   a solid ruby submit (solid = action), and an Amethyst-tinted glass line
+   for the thanks and the rate-limit notice (glass with tint = state).
+   Tokens only. The slot reserves the trigger's line while the log is in
+   flight, so the row id's arrival moves nothing (S5.2 Deviation 10).
+   Its own file: result.css is untouched (S2.10 runs in parallel).
+   ───────────────────────────────────────────────────────── */
+
+.mm-disagree {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 24px;
+}
+
+[data-disagree-slot][data-state="pending"] {
+  min-height: 24px;
+}
+
+.mm-disagree-trigger {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-secondary);
+  font: var(--ts-body-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mm-disagree-trigger:hover:not(:disabled),
+.mm-disagree-trigger:focus-visible {
+  text-decoration: underline;
+}
+
+.mm-disagree-trigger:focus-visible {
+  outline: 2px solid var(--mox-sapphire-bright);
+  outline-offset: 2px;
+}
+
+.mm-disagree-trigger:disabled {
+  cursor: default;
+}
+
+.mm-disagree-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 520px;
+}
+
+.mm-disagree-label {
+  flex-basis: 100%;
+  color: var(--fg-secondary);
+  font: var(--ts-caption);
+}
+
+.mm-disagree-input {
+  flex: 1 1 200px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--glass-stroke);
+  border-radius: var(--mox-radius-md);
+  background: var(--glass-surface);
+  color: var(--fg-primary);
+  font: var(--ts-body-sm);
+  outline: none;
+}
+
+.mm-disagree-input:focus {
+  border-color: var(--mox-ruby);
+  box-shadow: 0 0 0 3px var(--bg-ruby-soft);
+}
+
+.mm-disagree-submit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--mox-ruby);
+  border-radius: var(--mox-radius-md);
+  background: var(--mox-ruby);
+  color: var(--fg-on-ruby);
+  font: var(--ts-body-sm);
+  cursor: pointer;
+}
+
+.mm-disagree-submit:focus-visible {
+  outline: 2px solid var(--mox-sapphire-bright);
+  outline-offset: 2px;
+}
+
+.mm-disagree-submit:disabled {
+  cursor: default;
+}
+
+.mm-disagree-status {
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--glass-stroke);
+  border-radius: var(--mox-radius-md);
+  background:
+    linear-gradient(var(--bg-amethyst-15), var(--bg-amethyst-15)),
+    var(--panel-base);
+  color: var(--fg-primary);
+  font: var(--ts-body-sm);
+}
+
+/* Phones (S2.5): 44 px tap targets, 16 px field text so iOS does not zoom,
+   and the focused field scrolls clear of the sticky price dock. */
+@media (max-width: 767px) {
+  .mm-disagree,
+  [data-disagree-slot][data-state="pending"] {
+    min-height: 44px;
+  }
+
+  .mm-disagree-trigger,
+  .mm-disagree-input,
+  .mm-disagree-submit {
+    min-height: 44px;
+  }
+
+  .mm-disagree-input {
+    font-size: 16px;
+    scroll-margin-bottom: 96px;
+  }
+}

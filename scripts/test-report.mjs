@@ -61,6 +61,8 @@ export const FEATURES = [
       // S5.1 T17: the render-writes-nothing proof and the entry-point contract.
       /render-writes-nothing/,
       /tests\/contract\/log-write-entry-points/,
+      // S5.2 T18: the anonymous session (F5's rate-limit key).
+      /src\/lib\/session\//,
     ],
   ],
   [

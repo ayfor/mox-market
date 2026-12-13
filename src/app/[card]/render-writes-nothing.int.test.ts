@@ -11,6 +11,10 @@
 // ResultPanel included, with fixture deps instead of Scryfall), then
 // react-dom/server renders the rest, so OkView, the logger and every client
 // component's render body run. Effects never run on the server.
+//
+// S5.2 T12: the same renders disagree with nothing and set no cookie: no row
+// has disagreed set, the disagree action is never called, and the mocked
+// cookie store's set() is never called.
 import type { PrismaClient } from "@/generated/prisma/client";
 import {
   aRisingDeps,
@@ -26,6 +30,7 @@ import {
   type ReactNode,
 } from "react";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { withClient } from "../../../tests/helpers/local-db";
 import { logRowCount, migratedScratch } from "../../../tests/helpers/log-db";
 import {
   CI_UNREACHABLE_TEST,
@@ -36,6 +41,24 @@ import {
 } from "../../../tests/helpers/scratch-db";
 
 const server = await probeScratchServer();
+
+// S5.2 T12: a render must never issue the session cookie.
+const cookieSet = vi.hoisted(() => vi.fn());
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => undefined, set: cookieSet }),
+}));
+
+/** count(*) of rows a disagree has flipped. */
+const disagreedCount = (url: string) =>
+  withClient(url, async (c) =>
+    Number(
+      (
+        await c.query(
+          "SELECT count(*) AS n FROM recommendation_log WHERE disagreed",
+        )
+      ).rows[0].n,
+    ),
+  );
 
 // The client components' router (no app router is mounted in a test).
 vi.mock("next/navigation", async (importOriginal) => ({
@@ -139,6 +162,8 @@ describe.skipIf(!server.reachable)("renders write nothing (T8, AC-6)", () => {
       const { ResultPanel } = await import("./result-panel");
       const action = await import("./actions");
       const spy = vi.spyOn(action, "logRecommendation");
+      const disagree = await import("./disagree-action");
+      const disagreeSpy = vi.spyOn(disagree, "disagreeRecommendation");
       const panels: unknown[] = [];
       const html = await renderFully(
         await ResultPage({
@@ -157,6 +182,9 @@ describe.skipIf(!server.reachable)("renders write nothing (T8, AC-6)", () => {
       expect(html.includes('data-status="ok"')).toBe(priced);
       expect(spy).not.toHaveBeenCalled();
       expect(await logRowCount(db.url)).toBe(0);
+      expect(disagreeSpy).not.toHaveBeenCalled();
+      expect(await disagreedCount(db.url)).toBe(0);
+      expect(cookieSet).not.toHaveBeenCalled();
     },
   );
 
@@ -206,6 +234,8 @@ describe.skipIf(!server.reachable)("renders write nothing (T8, AC-6)", () => {
       const { ResultPanel } = await import("./result-panel");
       const action = await import("./actions");
       const spy = vi.spyOn(action, "logRecommendation");
+      const disagree = await import("./disagree-action");
+      const disagreeSpy = vi.spyOn(disagree, "disagreeRecommendation");
       const panel = await ResultPanel({
         query: {
           card: "Esper Sentinel",
@@ -227,6 +257,9 @@ describe.skipIf(!server.reachable)("renders write nothing (T8, AC-6)", () => {
       expect(html).toContain(`data-status="${status}"`);
       expect(spy).not.toHaveBeenCalled();
       expect(await logRowCount(db.url)).toBe(0);
+      expect(disagreeSpy).not.toHaveBeenCalled();
+      expect(await disagreedCount(db.url)).toBe(0);
+      expect(cookieSet).not.toHaveBeenCalled();
     },
   );
 });

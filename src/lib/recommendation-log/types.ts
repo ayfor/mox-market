@@ -49,3 +49,14 @@ export interface LogRow {
   readonly paramsVersion: string;
   readonly category: LoggedCategory;
 }
+
+/** What the Disagree control sends (S5.2d2): the row id and an optional reason. */
+export interface DisagreeRequest {
+  readonly rowId: string;
+  readonly reason: string;
+}
+
+/** The disagree action's answer (F5 result shape; C1.62): a value, not an HTTP status. */
+export interface DisagreeResult {
+  readonly status: "ok" | "rate_limited" | "not_found";
+}
