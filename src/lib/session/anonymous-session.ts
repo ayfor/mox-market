@@ -1,7 +1,8 @@
 // F5's anonymous session (S5.2d6; F5 §Functionality, No PII): an httpOnly
 // random-UUID cookie with a 24-hour life, the app-wide rate-limit key. It is
-// set only inside actions: the caller passes the cookie store, so nothing
-// under src/lib reads next/headers. A missing or malformed value (anything
+// set only on a write's response (the disagree POST route, S5.2 Deviation 6):
+// the caller passes the cookie store, so nothing under src/lib reads
+// next/headers. A missing or malformed value (anything
 // but a lower-case RFC 4122 v4 UUID) is replaced. The key is never logged or
 // stored; F7 reuses this module.
 

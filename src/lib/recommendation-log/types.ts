@@ -56,7 +56,7 @@ export interface DisagreeRequest {
   readonly reason: string;
 }
 
-/** The disagree action's answer (F5 result shape; C1.62): a value, not an HTTP status. */
+/** The disagree route's answer (F5 result shape; C1.62): a value in a 200 body, not an HTTP status. */
 export interface DisagreeResult {
   readonly status: "ok" | "rate_limited" | "not_found";
 }

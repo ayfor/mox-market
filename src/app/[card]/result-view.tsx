@@ -36,7 +36,6 @@ import type { ShockAnnotation } from "@/lib/recommendation/types";
 import { FINISH_LABELS, UI_COPY } from "@/lib/recommendation/ui-copy";
 import { getCardImageUri } from "@/lib/scryfall";
 import { logRecommendation } from "./actions";
-import { disagreeRecommendation } from "./disagree-action";
 import { LookupMiss } from "./lookup-miss";
 import { StaleBannerReport } from "./result-slot";
 import { RetryButton } from "./retry-button";
@@ -202,7 +201,7 @@ function OkView({ evaluation }: { evaluation: OkEvaluation }) {
               </div>
             )}
             <p className="mm-rec-reason">{reasonText}</p>
-            <DisagreeControl action={disagreeRecommendation} />
+            <DisagreeControl />
             <p className="mm-rec-disclaimer">{RECOMMENDATION_DISCLAIMER}</p>
             {signals.fallbackNotice && (
               <p className="mm-rec-notice" role="note">

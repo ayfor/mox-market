@@ -13,7 +13,8 @@
 // component's render body run. Effects never run on the server.
 //
 // S5.2 T12: the same renders disagree with nothing and set no cookie: no row
-// has disagreed set, the disagree action is never called, and the mocked
+// has disagreed set, nothing is fetched (the disagree route is posted only
+// from a click, Deviation 6), and the mocked
 // cookie store's set() is never called. One seeded, undisagreed row stays
 // exactly as it was (PR #34 review, S52-IAC-7).
 import type { PrismaClient } from "@/generated/prisma/client";
@@ -186,8 +187,7 @@ describe.skipIf(!server.reachable)("renders write nothing (T8, AC-6)", () => {
       const { ResultPanel } = await import("./result-panel");
       const action = await import("./actions");
       const spy = vi.spyOn(action, "logRecommendation");
-      const disagree = await import("./disagree-action");
-      const disagreeSpy = vi.spyOn(disagree, "disagreeRecommendation");
+      const disagreeSpy = vi.spyOn(globalThis, "fetch");
       const panels: unknown[] = [];
       const html = await renderFully(
         await ResultPage({
@@ -206,7 +206,9 @@ describe.skipIf(!server.reachable)("renders write nothing (T8, AC-6)", () => {
       expect(html.includes('data-status="ok"')).toBe(priced);
       expect(spy).not.toHaveBeenCalled();
       expect(await logRowCount(db.url)).toBe(1);
+      // No render posts to the disagree route (S5.2 Deviation 6).
       expect(disagreeSpy).not.toHaveBeenCalled();
+      disagreeSpy.mockRestore();
       expect(await seededDisagree(db.url)).toEqual(UNTOUCHED);
       expect(cookieSet).not.toHaveBeenCalled();
     },
@@ -258,8 +260,7 @@ describe.skipIf(!server.reachable)("renders write nothing (T8, AC-6)", () => {
       const { ResultPanel } = await import("./result-panel");
       const action = await import("./actions");
       const spy = vi.spyOn(action, "logRecommendation");
-      const disagree = await import("./disagree-action");
-      const disagreeSpy = vi.spyOn(disagree, "disagreeRecommendation");
+      const disagreeSpy = vi.spyOn(globalThis, "fetch");
       const panel = await ResultPanel({
         query: {
           card: "Esper Sentinel",
@@ -281,7 +282,9 @@ describe.skipIf(!server.reachable)("renders write nothing (T8, AC-6)", () => {
       expect(html).toContain(`data-status="${status}"`);
       expect(spy).not.toHaveBeenCalled();
       expect(await logRowCount(db.url)).toBe(1);
+      // No render posts to the disagree route (S5.2 Deviation 6).
       expect(disagreeSpy).not.toHaveBeenCalled();
+      disagreeSpy.mockRestore();
       expect(await seededDisagree(db.url)).toEqual(UNTOUCHED);
       expect(cookieSet).not.toHaveBeenCalled();
     },

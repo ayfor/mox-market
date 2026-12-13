@@ -10,7 +10,7 @@
 // The control is a quiet text button; it opens an inline field and a solid
 // submit (no modal). ok and not_found show the thanks and disable the
 // trigger; rate_limited shows the rate-limit line and keeps the form; a
-// rejected action reopens the form with no message (Deviations 14, 15).
+// rejected request reopens the form with no message (Deviations 14, 15).
 // The status line is one live region, rendered empty with the control, so
 // its text is announced when it changes; after a submit that ends the form,
 // focus moves to it (PR #34 review, S52-IAC-3, S52-IAC-4).
@@ -22,11 +22,12 @@ import type {
 } from "@/lib/recommendation-log/types";
 import { UI_COPY } from "@/lib/recommendation/ui-copy";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { postDisagree } from "./disagree-client";
 import "./disagree-control.css";
 import { LoadingIndicator } from "./loading-indicator";
 import { useLogRowId, useLogState } from "./recommendation-logger";
 
-/** The Server Action's shape (disagreeRecommendation in src/app/[card]/disagree-action.ts). */
+/** The transport's shape: postDisagree, the POST route handler's client (Deviation 6). */
 export type DisagreeAction = (
   request: DisagreeRequest,
 ) => Promise<DisagreeResult>;
@@ -37,10 +38,13 @@ const REASON_MAX_LENGTH = 200;
 type Phase = "closed" | "open" | "pending" | "rate_limited" | "done";
 
 export interface DisagreeControlProps {
-  readonly action: DisagreeAction;
+  /** postDisagree by default; tests inject a fake. */
+  readonly action?: DisagreeAction;
 }
 
-export function DisagreeControl({ action }: DisagreeControlProps) {
+export function DisagreeControl({
+  action = postDisagree,
+}: DisagreeControlProps) {
   const state = useLogState();
   const rowId = useLogRowId();
   if (state === "none" || state === "unlogged") return null;

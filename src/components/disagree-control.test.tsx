@@ -26,13 +26,14 @@ import {
 } from "./recommendation-logger";
 import { ResultNavigationProvider } from "./result-navigation";
 
+const router = vi.hoisted(() => ({
+  push: vi.fn(),
+  refresh: vi.fn(),
+  replace: vi.fn(),
+  prefetch: vi.fn(),
+}));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({
-    push: vi.fn(),
-    refresh: vi.fn(),
-    replace: vi.fn(),
-    prefetch: vi.fn(),
-  }),
+  useRouter: () => router,
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
@@ -72,7 +73,7 @@ function StateProbe() {
 }
 
 /** An ok panel's reason line and the control, as OkView places them. */
-function Panel({ action }: { action: DisagreeAction }) {
+function Panel({ action }: { action?: DisagreeAction }) {
   return (
     <section aria-label="panel">
       <p className="mm-rec-reason">Reason.</p>
@@ -403,5 +404,53 @@ describe("no layout shift on success (T16)", () => {
     expect(screen.getByRole("status", { name: "log state" })).toHaveTextContent(
       "unlogged",
     );
+  });
+});
+
+// S5.2 Deviation 6 (Josh 2026-12-13, "go with (a)"): the shipped control posts
+// to the route handler with fetch. A first disagree (the response issues the
+// session cookie) makes no router call, so nothing re-renders the page.
+describe("the shipped transport: one fetch, no route refresh (Deviation 6)", () => {
+  test("a first disagree sends one POST to the route and never touches the router", async () => {
+    const fetchSpy = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ status: "ok" }), {
+          status: 200,
+          headers: {
+            "content-type": "application/json",
+            "set-cookie": "mm_session=x; Path=/; HttpOnly",
+          },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    try {
+      Object.values(router).forEach((fn) => fn.mockClear());
+      window.sessionStorage.setItem(submitMarkerKey(HREF), "uuid");
+      const { container } = render(
+        <ResultNavigationProvider>
+          <RecommendationLogger request={REQUEST} action={withRow}>
+            <Panel />
+          </RecommendationLogger>
+        </ResultNavigationProvider>,
+      );
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: PROMPT }));
+      fireEvent.change(screen.getByRole("textbox", { name: FIELD_LABEL }), {
+        target: { value: "too high" },
+      });
+      const statusLine = screen.getByRole("status", { name: "" });
+      fireEvent.click(screen.getByRole("button", { name: SUBMIT_LABEL }));
+      await settle();
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy.mock.calls[0][0]).toBe(
+        "/api/recommendation-log/disagree",
+      );
+      expect(statusLine).toHaveTextContent(THANKS);
+      expect(statusLine).toHaveFocus();
+      expect(slot(container)?.contains(statusLine)).toBe(true);
+      for (const fn of Object.values(router)) expect(fn).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

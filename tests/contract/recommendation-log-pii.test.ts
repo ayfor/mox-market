@@ -86,26 +86,39 @@ describe("the log path reads no PII (T3, AC-4)", () => {
   });
 });
 
-// S5.2 T13 (no PII; S5.2d6): the disagree action is the one cookie reader.
-describe("the disagree action reads only the session cookie (T13)", () => {
-  const ACTION = "src/app/[card]/disagree-action.ts";
+// S5.2 T13 (no PII; S5.2d6, Deviation 6): the disagree route is the one
+// cookie reader. It reads the session cookie through request.cookies and
+// only the headers its CSRF, content-type and size checks need.
+describe("the disagree route reads only the session cookie and its check headers (T13)", () => {
+  const ROUTE = "src/app/api/recommendation-log/disagree/route.ts";
   const strip = (source: string) =>
     source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
-  const code = strip(readFileSync(path.join(ROOT, ACTION), "utf8"));
+  const code = strip(readFileSync(path.join(ROOT, ROUTE), "utf8"));
 
-  test("it names cookies() once, imports only cookies from next/headers, and no header, IP or user agent", () => {
-    expect(code.match(/\bcookies\s*\(/g)).toHaveLength(1);
-    const fromHeaders = [
-      ...code.matchAll(/import\s*\{([^}]*)\}\s*from\s*["']next\/headers["']/g),
-    ].map((m) => m[1].trim());
-    expect(fromHeaders).toEqual(["cookies"]);
+  test("it reads cookies only via request.cookies.get, headers only by these names, and no IP, user agent or forwarded-for", () => {
+    expect(code).not.toMatch(/from\s+["']next\/headers["']/);
+    expect(code).not.toMatch(/\bcookies\s*\(/);
     expect(code).not.toMatch(/\bheaders\s*\(/);
-    expect(code).not.toMatch(/x-forwarded-for/i);
+    expect(code.match(/request\.cookies\.get\(/g)).toHaveLength(1);
+    const read = [...code.matchAll(/headers\.get\(\s*"([^"]+)"/g)].map(
+      (m) => m[1],
+    );
+    expect(new Set(read)).toEqual(
+      new Set([
+        "sec-fetch-site",
+        "origin",
+        "x-forwarded-host",
+        "host",
+        "content-type",
+        "content-length",
+      ]),
+    );
+    expect(code).not.toMatch(/x-forwarded-for|x-real-ip/i);
     expect(code).not.toMatch(/\.ip\b/);
     expect(code).not.toMatch(/user-agent|userAgent/i);
   });
 
-  test("no other source under src/ calls cookies(), and the only cookie name is mm_session", () => {
+  test("no source under src/ calls cookies(), and the only cookie name is mm_session", () => {
     const files = (function walk(dir: string): string[] {
       return readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap(
         (e) => {
@@ -118,7 +131,7 @@ describe("the disagree action reads only the session cookie (T13)", () => {
     const callers = files.filter((f) =>
       /\bcookies\s*\(/.test(strip(readFileSync(path.join(ROOT, f), "utf8"))),
     );
-    expect(callers).toEqual([ACTION]);
+    expect(callers).toEqual([]);
     const session = strip(
       readFileSync(
         path.join(ROOT, "src/lib/session/anonymous-session.ts"),
