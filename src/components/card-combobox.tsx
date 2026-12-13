@@ -13,17 +13,20 @@
 // (openCombobox sets defaultToFirstOption, and the activeOptionIndex
 // selector returns the first option while nothing else is active), and its
 // Enter and Tab handlers then select that option. So the field tracks
-// whether the user has moved to an option since the list last changed: an
-// arrow, Home, End or Page key while it is open, or a real pointer move
-// over an option. Until then no option is shown as active, the input
-// carries no aria-activedescendant, Enter submits the typed text, and a
-// pick Headless UI makes on Enter or Tab is ignored, so the typed text
-// stays. The first ArrowDown only reveals the option Headless UI holds
-// active (the first suggestion, or the one equal to the text), since its
-// own ArrowDown would skip past it. Once the user has moved, Enter or Tab
-// picks the highlighted suggestion, as before; a click always picks. The
-// list holds its active option when the pointer leaves it (hold), so what
-// is highlighted is what Enter picks.
+// whether the user has moved to an option: an arrow, Page key, or Home or
+// End without Shift while the list is open with suggestions, or a real
+// pointer move over an option. Typing, a new list, an arrow on the closed
+// list and blur clear it; when the pointer leaves the list, Headless UI
+// itself clears its active option, so Enter keeps the text again. Until the user
+// moves, no option is shown as active, the input carries no
+// aria-activedescendant, and Enter or Tab keep the typed text: Headless
+// UI's pick of its default option is ignored, the search stops, onCommit
+// gets the text, and Enter submits the form. The first arrow on a list goes
+// to its first (Down) or last (Up) suggestion, by handing Headless UI Home
+// or End, since its own arrow moves from whatever option it holds active.
+// That also covers an arrow pressed before the list arrived, which
+// clears Headless UI's default option. Once the user has moved, Enter or
+// Tab picks the highlighted suggestion; a click always picks.
 //
 // After an ambiguous miss the form sets suggestOnFocus (S2.4 ADV-7): focusing
 // the field searches for the text already in it and opens the list, so "Pick
@@ -233,7 +236,6 @@ export function CardCombobox({
         if (picked === null || ignorePick.current) return;
         cancel();
         setSuggestions([]);
-        setNavigated(false);
         onChange(picked);
         onCommit?.(picked);
       }}
@@ -265,7 +267,6 @@ export function CardCombobox({
                   search(event.target.value);
                 }}
                 onFocus={() => {
-                  setNavigated(false);
                   if (suggestOnFocus && suggestions.length === 0) search(value);
                 }}
                 onBlur={(event) => {
@@ -277,40 +278,67 @@ export function CardCombobox({
                   // mergeProps), which skips itself when this one prevents
                   // the event's default.
                   if (event.nativeEvent.isComposing) return;
-                  const listed = open && suggestions.length > 0;
                   if (NAVIGATION_KEYS.has(event.key)) {
-                    // Closed, ArrowDown or ArrowUp only opens the list.
-                    if (!listed) return setNavigated(false);
-                    if (!navigatedRef.current && event.key === "ArrowDown") {
-                      // Reveal the option Headless UI holds active; its own
-                      // ArrowDown would move past it.
+                    // Headless UI ignores Home and End with Shift held (the
+                    // input selects text) and while the list is closed.
+                    const isHomeEnd =
+                      event.key === "Home" || event.key === "End";
+                    if (isHomeEnd && (event.shiftKey || !open)) return;
+                    // Closed: ArrowDown or ArrowUp only opens the list, and
+                    // nothing in it is the user's choice yet.
+                    if (!open) return setNavigated(false);
+                    // Open with nothing listed yet: nothing to move to.
+                    if (suggestions.length === 0) return;
+                    const first =
+                      !navigatedRef.current || activeOption === null;
+                    if (first && event.key.startsWith("Arrow")) {
+                      // The first arrow on a list goes to its first (Down) or
+                      // last (Up) suggestion. Headless UI's own arrow moves
+                      // from the option it holds active: its default first
+                      // one, one left over from an earlier list, or none (an
+                      // arrow before the list arrived clears its default),
+                      // and from none its ArrowDown lands on the second. So
+                      // this hands it Home or End instead.
                       event.preventDefault();
+                      event.currentTarget.dispatchEvent(
+                        new KeyboardEvent("keydown", {
+                          key: event.key === "ArrowDown" ? "Home" : "End",
+                          bubbles: true,
+                          cancelable: true,
+                        }),
+                      );
+                      return;
                     }
                     setNavigated(true);
                     return;
                   }
-                  const moved = navigatedRef.current;
-                  if (event.key === "Tab") {
-                    if (open && !moved) ignoreThisPick();
-                    return;
-                  }
-                  if (event.key === "Escape") return setNavigated(false);
-                  if (event.key !== "Enter") return;
-                  if (!open) return; // closed: the browser submits the form
+                  if (event.key !== "Enter" && event.key !== "Tab") return;
+                  if (!open) return; // closed: the browser submits or tabs
+                  const picking =
+                    navigatedRef.current &&
+                    activeOption !== null &&
+                    activeOption !== value;
                   // A suggestion the user moved to: Headless UI fills it in.
-                  if (moved && activeOption !== null && activeOption !== value)
-                    return;
-                  // Otherwise the typed text: Headless UI then closes the
-                  // list and cancels the browser's own submit, so the form
-                  // submits once.
+                  if (picking) return;
+                  // Otherwise the typed text stays: ignore Headless UI's pick
+                  // of its default option, settle the field as a pick would
+                  // (no search left running; the Set picker looks the text
+                  // up), and on Enter submit the form. Headless UI then closes
+                  // the list and cancels the browser's own submit, so the
+                  // form submits once.
                   ignoreThisPick();
-                  event.currentTarget.form?.requestSubmit();
+                  if (event.key === "Enter")
+                    event.currentTarget.form?.requestSubmit();
+                  cancel();
+                  setSuggestions([]);
+                  setNavigated(false);
+                  onCommit?.(value);
                 }}
               />
               {searching && <LoadingIndicator />}
             </span>
             {suggestions.length > 0 && (
-              <ComboboxOptions className={optionsClassName} hold>
+              <ComboboxOptions className={optionsClassName}>
                 {suggestions.map((name) => (
                   <ComboboxOption
                     key={name}

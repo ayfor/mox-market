@@ -317,7 +317,7 @@ describe("free text stays free under the keyboard (ADV-2, AC-20; PO9B-kBupXLo)",
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith("Bolt");
     expect(screen.getByTestId("value")).toHaveTextContent(/^Bolt$/);
     expect(input()).toHaveValue("Bolt");
-    expect(onCommit).not.toHaveBeenCalledWith("Bolt Bend");
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith("Bolt");
     expect(input()).toHaveAttribute("aria-expanded", "false");
   });
 
@@ -402,7 +402,7 @@ describe("free text stays free under the keyboard (ADV-2, AC-20; PO9B-kBupXLo)",
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith("Bolt ");
   });
 
-  test("a real pointer move highlights a suggestion and Enter picks it; a resting pointer does not", async () => {
+  test("a real pointer move highlights a suggestion and Enter over it picks it; a resting pointer does not", async () => {
     fetchMock.mockResolvedValue(ok(["Bolt Bend", "Lightning Bolt"]));
     const onSubmit = vi.fn();
     render(<FormHarness onSubmit={onSubmit} />);
@@ -416,13 +416,196 @@ describe("free text stays free under the keyboard (ADV-2, AC-20; PO9B-kBupXLo)",
     fireEvent.mouseMove(second, { screenX: 9, screenY: 6 });
     await flush();
     expect(highlighted()).toEqual(["Lightning Bolt"]);
-    // The list holds it when the pointer leaves, so Enter picks what shows.
-    fireEvent.mouseLeave(second, { screenX: 40, screenY: 60 });
-    await flush();
-    expect(highlighted()).toEqual(["Lightning Bolt"]);
     await key("Enter");
     expect(screen.getByTestId("value")).toHaveTextContent("Lightning Bolt");
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  test("once the pointer leaves the list, nothing is highlighted and Enter submits the typed text (review finding 3)", async () => {
+    fetchMock.mockResolvedValue(ok(["Bolt Bend", "Lightning Bolt"]));
+    const onSubmit = vi.fn();
+    render(<FormHarness onSubmit={onSubmit} />);
+    await suggest("Bolt");
+    const second = screen.getAllByRole("option")[1];
+    fireEvent.mouseEnter(second, { screenX: 5, screenY: 5 });
+    fireEvent.mouseMove(second, { screenX: 9, screenY: 6 });
+    await flush();
+    expect(highlighted()).toEqual(["Lightning Bolt"]);
+    fireEvent.mouseLeave(second, { screenX: 40, screenY: 90 });
+    fireEvent.mouseLeave(screen.getByRole("listbox"), {
+      screenX: 40,
+      screenY: 90,
+    });
+    await flush();
+    expect(highlighted()).toEqual([]);
+    expect(input()).not.toHaveAttribute("aria-activedescendant");
+    await key("Enter");
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith("Bolt");
+  });
+
+  test("an ArrowDown before the suggestions arrive leaves the next one landing on the first (review finding 1)", async () => {
+    let answer: (r: Response) => void = () => {};
+    fetchMock.mockImplementation(
+      () => new Promise<Response>((resolve) => (answer = resolve)),
+    );
+    render(<FormHarness onSubmit={vi.fn()} />);
+    type("Bolt");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150);
+    });
+    await key("ArrowDown");
+    await act(async () => {
+      answer(ok(["Bolt Bend", "Lightning Bolt"]));
+    });
+    await flush();
+    expect(highlighted()).toEqual([]);
+    await key("ArrowDown");
+    expect(highlighted()).toEqual(["Bolt Bend"]);
+    await key("ArrowDown");
+    expect(highlighted()).toEqual(["Lightning Bolt"]);
+  });
+
+  test("the first ArrowUp on a list goes to its last suggestion", async () => {
+    fetchMock.mockResolvedValue(
+      ok(["Bolt Bend", "Bolt Bolt", "Lightning Bolt"]),
+    );
+    render(<FormHarness onSubmit={vi.fn()} />);
+    await suggest("Bolt");
+    await key("ArrowUp");
+    expect(highlighted()).toEqual(["Lightning Bolt"]);
+  });
+
+  test.each(["Home", "End"])(
+    "Shift+%s selects text and moves to no option: Enter still submits the typed text (review finding 2)",
+    async (name) => {
+      fetchMock.mockResolvedValue(ok(["Bolt Bend", "Lightning Bolt"]));
+      const onSubmit = vi.fn();
+      render(<FormHarness onSubmit={onSubmit} />);
+      await suggest("Bolt");
+      fireEvent.keyDown(input(), { key: name, shiftKey: true });
+      await flush();
+      expect(highlighted()).toEqual([]);
+      await key("Enter");
+      expect(onSubmit).toHaveBeenCalledExactlyOnceWith("Bolt");
+    },
+  );
+
+  test.each([
+    ["Home", "Bolt Bend"],
+    ["End", "Lightning Bolt"],
+  ])("%s without Shift moves to %s", async (name, expected) => {
+    fetchMock.mockResolvedValue(ok(["Bolt Bend", "Lightning Bolt"]));
+    render(<FormHarness onSubmit={vi.fn()} />);
+    await suggest("Bolt");
+    await key(name);
+    expect(highlighted()).toEqual([expected]);
+  });
+
+  test("after arrowing to the third suggestion and typing, the first ArrowDown lands on the first again (review finding 4)", async () => {
+    const names = ["Bolt Bend", "Bolt Bolt", "Lightning Bolt"];
+    fetchMock.mockImplementation(() => Promise.resolve(ok(names)));
+    render(<FormHarness onSubmit={vi.fn()} />);
+    await suggest("Bolt");
+    await key("ArrowDown");
+    await key("ArrowDown");
+    await key("ArrowDown");
+    expect(highlighted()).toEqual(["Lightning Bolt"]);
+    // The old list, still shown while the new search waits.
+    type("Bolt ");
+    await key("ArrowDown");
+    expect(highlighted()).toEqual(["Bolt Bend"]);
+    // And on the new list, which keeps the third name.
+    await key("ArrowDown");
+    await key("ArrowDown");
+    type("Bolt B");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150);
+    });
+    await flush();
+    expect(highlighted()).toEqual([]);
+    await key("ArrowDown");
+    expect(highlighted()).toEqual(["Bolt Bend"]);
+  });
+
+  test("Enter on the typed text stops a running search and commits the text once (review finding 5)", async () => {
+    const signals: AbortSignal[] = [];
+    fetchMock
+      .mockResolvedValueOnce(ok(["Bolt Bend", "Lightning Bolt"]))
+      .mockImplementation((_url, init) => {
+        signals.push(init!.signal!);
+        return new Promise<Response>(() => {});
+      });
+    const onSubmit = vi.fn();
+    const onCommit = vi.fn();
+    render(<FormHarness onSubmit={onSubmit} onCommit={onCommit} />);
+    await suggest("Bolt");
+    await suggest("Bolt B");
+    expect(document.querySelectorAll("[data-loading-indicator]")).toHaveLength(
+      1,
+    );
+    await key("Enter");
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith("Bolt B");
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith("Bolt B");
+    expect(signals[0].aborted).toBe(true);
+    expect(document.querySelectorAll("[data-loading-indicator]")).toHaveLength(
+      0,
+    );
+  });
+
+  test("Tab on the typed text stops a running search and commits the text (review finding 5)", async () => {
+    const signals: AbortSignal[] = [];
+    fetchMock
+      .mockResolvedValueOnce(ok(["Bolt Bend", "Lightning Bolt"]))
+      .mockImplementation((_url, init) => {
+        signals.push(init!.signal!);
+        return new Promise<Response>(() => {});
+      });
+    const onCommit = vi.fn();
+    render(<FormHarness onSubmit={vi.fn()} onCommit={onCommit} />);
+    await suggest("Bolt");
+    await suggest("Bolt B");
+    await key("Tab");
+    expect(screen.getByTestId("value")).toHaveTextContent(/^Bolt B$/);
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith("Bolt B");
+    expect(signals[0].aborted).toBe(true);
+    expect(document.querySelectorAll("[data-loading-indicator]")).toHaveLength(
+      0,
+    );
+  });
+
+  test("a new list clears the choice made on the old one (review finding 6)", async () => {
+    fetchMock
+      .mockResolvedValueOnce(ok(["Bolt Bend", "Lightning Bolt"]))
+      .mockResolvedValueOnce(ok(["Lightning Bolt", "Bolt Bend"]));
+    const onSubmit = vi.fn();
+    render(<FormHarness onSubmit={onSubmit} />);
+    await suggest("Bolt");
+    type("Bolt ");
+    await key("ArrowDown");
+    expect(highlighted()).toEqual(["Bolt Bend"]);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150);
+    });
+    await flush();
+    expect(highlighted()).toEqual([]);
+    await key("Enter");
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith("Bolt ");
+  });
+
+  test("an arrow on the closed list clears the choice: Escape, ArrowDown, Enter submits the text (review finding 6)", async () => {
+    fetchMock.mockResolvedValue(ok(["Bolt Bend", "Lightning Bolt"]));
+    const onSubmit = vi.fn();
+    render(<FormHarness onSubmit={onSubmit} />);
+    await suggest("Bolt");
+    await key("ArrowDown");
+    expect(highlighted()).toEqual(["Bolt Bend"]);
+    await key("Escape");
+    expect(input()).toHaveAttribute("aria-expanded", "false");
+    await key("ArrowDown");
+    expect(input()).toHaveAttribute("aria-expanded", "true");
+    expect(highlighted()).toEqual([]);
+    await key("Enter");
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith("Bolt");
   });
 
   test("clicking a suggestion picks it", async () => {
@@ -474,6 +657,50 @@ describe("free text stays free under the keyboard (ADV-2, AC-20; PO9B-kBupXLo)",
       "Jace, the Mind Sculptor",
       "Jace Beleren",
     ]);
+    await key("Enter");
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith("jace");
+  });
+
+  test("blur clears the choice: refocusing reopens the list with nothing highlighted (review finding 6)", async () => {
+    fetchMock.mockResolvedValue(
+      ok(["Jace, the Mind Sculptor", "Jace Beleren"]),
+    );
+    const onSubmit = vi.fn();
+    function Ambiguous() {
+      const [value, setValue] = useState("jace");
+      return (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSubmit(value);
+          }}
+        >
+          <CardCombobox
+            id="card"
+            ariaLabel="Card"
+            value={value}
+            onChange={setValue}
+            suggestOnFocus
+          />
+          <button type="button">elsewhere</button>
+        </form>
+      );
+    }
+    render(<Ambiguous />);
+    act(() => input().focus());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(AUTOCOMPLETE_DEBOUNCE_MS);
+    });
+    await flush();
+    await key("ArrowDown");
+    expect(highlighted()).toEqual(["Jace, the Mind Sculptor"]);
+    act(() => document.querySelector("button")!.focus());
+    await flush();
+    expect(input()).toHaveAttribute("aria-expanded", "false");
+    act(() => input().focus());
+    await flush();
+    expect(input()).toHaveAttribute("aria-expanded", "true");
+    expect(highlighted()).toEqual([]);
     await key("Enter");
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith("jace");
   });
