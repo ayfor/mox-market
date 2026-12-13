@@ -93,4 +93,38 @@ describe("currency CSS (S2.9 T17)", () => {
       "contents",
     );
   });
+
+  // Critique S29-A11Y-1: from 768 to about 900 px the group drew over the
+  // tablist, and the CTA wrapped up to 1100 px. The 1fr column may no longer
+  // shrink below the group; 768 to 1199 px hides the visible label (still
+  // the accessible name) and 768 to 1023 px shows the CTA's short text. The
+  // positions are measured over CDP (plan, Critique): no overlap and a
+  // one-line CTA at 768, 800, 820, 880, 900, 1024, 1200, 1280 and 1440.
+  test("S29-A11Y-1: the right group never shrinks over the tablist", () => {
+    const end = declared(NAV, ".mm-nav > .mm-nav-end");
+    expect(end["min-width"]).toBeUndefined();
+  });
+
+  test("S29-A11Y-1: 768 to 1199 px hides the label visually, 768 to 1023 px shortens the CTA", () => {
+    const MID = "@media (min-width: 768px) and (max-width: 1199px)";
+    const NARROW = "@media (min-width: 768px) and (max-width: 1023px)";
+    const label = declared(SELECT, ".mm-currency-label", [MID]);
+    expect(label).toMatchObject({
+      position: "absolute",
+      width: "1px",
+      height: "1px",
+      overflow: "hidden",
+    });
+    expect(label.display).toBeUndefined();
+    expect(
+      declared(NAV, ".mm-nav-end:has(.mm-currency-select) .mm-nav-cta-long", [
+        NARROW,
+      ]).display,
+    ).toBe("none");
+    expect(
+      declared(NAV, ".mm-nav-end:has(.mm-currency-select) .mm-nav-cta-short", [
+        NARROW,
+      ]).display,
+    ).toBe("inline");
+  });
 });

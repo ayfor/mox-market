@@ -6,11 +6,11 @@
 // entry form. The form and the slot share one field, so a miss message
 // describes the card field (S2.4d9). Renders write nothing (C1.28).
 //
-// S2.9: the page reads the mm_currency preference and the stored rate once
-// (requestRate, shared with the panel through React's cache) before it
-// renders, so the top bar's selector, the price fields' sign and the
-// prefilled amount are right in the first HTML. The URL's `cur` wins over
-// the preference (S2.9d9). The top bar sits inside the shared navigation so
+// S2.9: the page reads the mm_currency preference before it renders, and
+// the stored rate first only for a CAD preference (requestRate, shared with
+// the panel through React's cache; otherwise it streams to the selector), so
+// the top bar's selector, the price fields' sign and the prefilled amount are
+// right in the first HTML. The URL's `cur` wins over the preference (S2.9d9). The top bar sits inside the shared navigation so
 // a currency switch shows the skeleton like any other switch.
 import { CurrencyProvider } from "@/components/currency-provider";
 import { EntryForm } from "@/components/entry-form";
@@ -48,21 +48,23 @@ interface ResultPageProps {
 type Shown = Exclude<ResultParams, { kind: "not_found" }>;
 
 /**
- * The page's currency (S2.9d9): a URL `cur` as given; otherwise the
- * preference, CAD only while a rate is usable (AC-5).
+ * The page's currency (S2.9d9): a URL `cur` as given; otherwise a typed
+ * price is USD, as a link without `cur` means (critique M1: the form state
+ * too, so "74.99" never shows under "CA$"); otherwise the preference, CAD
+ * only while a rate is usable (AC-5).
  */
 function pageCurrency(
   parsed: Shown,
   preference: Currency | null,
   rate: UsableRate | null,
 ): Currency {
-  const fromUrl =
-    parsed.kind === "ok"
-      ? parsed.curFromUrl
-        ? parsed.priceCurrency
-        : null
-      : parsed.priceCurrency;
-  if (fromUrl !== null) return fromUrl;
+  if (parsed.kind === "ok") {
+    if (parsed.curFromUrl) return parsed.priceCurrency;
+  } else if (parsed.priceCurrency !== null) {
+    return parsed.priceCurrency;
+  } else if (parsed.price.trim() !== "") {
+    return "usd";
+  }
   return preference === "cad" && rate !== null ? "cad" : "usd";
 }
 
@@ -97,15 +99,26 @@ export default async function ResultPage({
   ]);
   const parsed = parseResultParams(card, search, preference);
   if (parsed.kind === "not_found") notFound();
-  const rate = await todaysRate();
+  // Only a CAD preference needs the rate before rendering: it decides the
+  // currency and the prefilled amount. Otherwise the read streams to the
+  // selector, so the shell never waits on it (critique S29-SCHEMA-1).
+  const rate = preference === "cad" ? await todaysRate() : null;
   const currency = pageCurrency(parsed, preference, rate);
+  // A CAD preference that fell back to USD says so once (AC-5): in the
+  // panel's footer on a result, in the form's hint otherwise (S29-SPEC-2).
+  const rateNotice =
+    parsed.kind === "form" &&
+    preference === "cad" &&
+    rate === null &&
+    currency === "usd";
 
   return (
     <div className="mm-app">
       <CurrencyProvider
         currency={currency}
-        rate={rate}
+        rate={preference === "cad" ? rate : todaysRate()}
         resultSwitch={parsed.kind === "ok"}
+        rateNotice={rateNotice}
       >
         <ResultNavigationProvider>
           <NavBar active="evaluate" />

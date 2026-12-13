@@ -104,7 +104,7 @@ export function PriceDock({ printing, finish, shownPrice }: PriceDockProps) {
             aria-invalid={error || undefined}
             aria-describedby={error ? errorId : undefined}
             onChange={(event) => {
-              setPrice(withoutTypedSign(event.target.value));
+              setPrice(withoutTypedSign(event.target.value, currency));
               setError(false);
             }}
           />

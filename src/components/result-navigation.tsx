@@ -64,9 +64,9 @@ export interface NavigateOptions {
   /** Return focus to this control when the selectors next mount. */
   readonly focus?: FocusTarget;
   /**
-   * A currency switch (S2.9d11): keeps the scroll position like a selector
-   * switch, but is neither a submit (no marker is tracked) nor a selector
-   * switch (unsubmitted edits survive it, and nothing is logged).
+   * A currency switch (S2.9d11): keeps the scroll position and resets the
+   * entry form's unsubmitted edits like a selector switch (critique
+   * S29-SPEC-1), but is not a submit (no marker is tracked) and logs nothing.
    */
   readonly keepScroll?: boolean;
 }
@@ -75,9 +75,10 @@ export interface ResultNavigation {
   /** A navigation or refresh started here has not finished. */
   readonly isPending: boolean;
   /**
-   * How many selector switches (navigations with a focus target) started
-   * here. The entry form resets its unsubmitted edits when it changes, since
-   * a switch evaluates the URL's card and price (S2.3 ADV-6).
+   * How many selector switches (navigations with a focus target) and
+   * currency switches (keepScroll) started here. The entry form resets its
+   * unsubmitted edits when it changes, since a switch evaluates the URL's
+   * card and price (S2.3 ADV-6, critique S29-SPEC-1).
    */
   readonly switches: number;
   /**
@@ -168,7 +169,12 @@ function useOwnNavigation(): ResultNavigation {
       navigate: (href: string, options?: NavigateOptions) => {
         focusRequest.current =
           options?.focus === undefined ? null : { target: options.focus, href };
-        if (options?.focus !== undefined) setSwitches((n) => n + 1);
+        // A currency switch counts too (critique S29-SPEC-1): it evaluates
+        // the URL's card and its converted price, so an unsubmitted edit is
+        // dropped rather than read in the new currency.
+        if (options?.focus !== undefined || options?.keepScroll === true) {
+          setSwitches((n) => n + 1);
+        }
         // A submit (an entry form's navigation, or the price dock's, which
         // writes a marker but returns focus like a switch, S2.5d9) drops a
         // parked switch log, since its own marker logs its page, and is

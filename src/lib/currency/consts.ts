@@ -49,8 +49,13 @@ export const RATE_MAX_E4 = 30_000;
 
 /**
  * A stored rate older than this many calendar days at the request's UTC date
- * is not used (S2.9d10). Seven covers every weekend and holiday run (five
- * days at most, after Christmas) and still refuses a week-old rate.
+ * is not used (S2.9d10). The 17:00 UTC cron stores the previous business
+ * day's rate, so with every run succeeding the worst case is six days: after
+ * Christmas on a Thursday or Friday the 2026-12-29 observation is first
+ * stored on 2026-12-30, which until then reads 2026-12-24 (critique
+ * S29-SCHEMA-2). Seven leaves one failed or late run of margin there, two
+ * make CAD unavailable until the next good run; it still refuses a rate the
+ * cron has not refreshed for a week. Eight is the alternative, for Josh.
  */
 export const RATE_MAX_AGE_DAYS = 7;
 

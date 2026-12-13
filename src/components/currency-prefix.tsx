@@ -10,19 +10,32 @@
 // placeholder grey ("keep the $ grey", Josh 2026-12-13); the wrapper's
 // data-currency (CAD only, so USD markup is unchanged) sets its advance.
 import { currencySign } from "@/lib/currency/amount";
+import type { Currency } from "@/lib/currency/consts";
 import type { ReactNode } from "react";
 import "./currency-prefix.css";
 import { useCurrency } from "./currency-provider";
 
+/** The leading signs a field of each currency strips (any case). */
+const OWN_SIGN: Readonly<Record<Currency, RegExp>> = {
+  usd: /^\s*(?:us)?\$\s*/i,
+  cad: /^\s*(?:ca)?\$\s*/i,
+};
+
 /**
- * The field's text without a leading "$", "CA$" or "US$" (any case) the user
- * typed or pasted, which the prefix already shows ("$5" would read "$ $5",
- * "CA$5" "CA$ CA$5"; S2.9d16). The price parser strips every "$" and space
+ * The field's text without a leading sign of the field's own currency the
+ * user typed or pasted, which the prefix already shows ("$5" would read
+ * "$ $5", "CA$5" "CA$ CA$5"; S2.9d16): "$" or "US$" in a USD field, "$" or
+ * "CA$" in a CAD field. The other currency's sign stays in the text (critique
+ * M2), so "US$50" pasted into a CAD field fails validation instead of being
+ * read silently as CA$50. The price parser strips every "$" and space
  * anyway (normalisePrice), so this changes what the field shows, never the
  * price it submits.
  */
-export function withoutTypedSign(text: string): string {
-  return text.replace(/^\s*(?:ca|us)?\$\s*/i, "");
+export function withoutTypedSign(
+  text: string,
+  currency: Currency = "usd",
+): string {
+  return text.replace(OWN_SIGN[currency], "");
 }
 
 export interface CurrencyPrefixProps {

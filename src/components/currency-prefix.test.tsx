@@ -2,6 +2,7 @@
 // 2026-12-13): drawn beside the input, never in its value, hidden from the
 // accessibility tree, not focusable.
 import { FORM_LABELS } from "@/lib/copy/result-labels";
+import { parsePriceCents } from "@/lib/evaluation/result-params";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, test } from "vitest";
@@ -94,11 +95,35 @@ describe("CurrencyPrefix in CAD (S2.9 T11)", () => {
   });
 
   test.each([
-    ["CA$5", "5"],
-    ["ca$ 74.99", "74.99"],
-    ["US$5", "5"],
-    ["CA5", "CA5"],
-  ])("withoutTypedSign(%j) is %j", (typed, kept) => {
-    expect(withoutTypedSign(typed)).toBe(kept);
+    ["cad", "CA$5", "5"],
+    ["cad", "ca$ 74.99", "74.99"],
+    ["cad", "$5", "5"],
+    ["usd", "US$5", "5"],
+    ["usd", "us$ 74.99", "74.99"],
+    ["usd", "$5", "5"],
+    ["usd", "CA5", "CA5"],
+  ] as const)("in %s, withoutTypedSign(%j) is %j", (currency, typed, kept) => {
+    expect(withoutTypedSign(typed, currency)).toBe(kept);
+  });
+
+  // Critique M2: the other currency's sign is never stripped, so the price
+  // fails validation instead of being read in the field's currency.
+  test.each([
+    ["cad", "US$50"],
+    ["cad", "us$ 50"],
+    ["usd", "CA$50"],
+    ["usd", "ca$ 50"],
+  ] as const)(
+    "in %s, a pasted %j keeps its sign and is invalid",
+    (currency, typed) => {
+      const kept = withoutTypedSign(typed, currency);
+      expect(kept).toBe(typed.trimStart());
+      expect(parsePriceCents(kept)).toBeNull();
+    },
+  );
+
+  test("with no currency it is the USD field's rule", () => {
+    expect(withoutTypedSign("US$5")).toBe("5");
+    expect(withoutTypedSign("CA$5")).toBe("CA$5");
   });
 });

@@ -2,6 +2,7 @@
 // takes every visible string from LANDING_COPY; it defines no title of its
 // own, so the root layout's title.default applies, and its description is
 // the copy module's.
+import { CURRENCY_COPY } from "@/lib/copy/currency";
 import { LANDING_COPY } from "@/lib/copy/entry-points";
 import { FORM_LABELS, SET_PICKER_LABELS } from "@/lib/copy/result-labels";
 import { UI_COPY } from "@/lib/recommendation/ui-copy";
@@ -13,8 +14,11 @@ import { metadata as layoutMetadata } from "./layout";
 import LandingPage, { metadata } from "./page";
 
 // S2.9: the page reads the currency preference before rendering.
+const currencyState = vi.hoisted(() => ({
+  preference: null as "usd" | "cad" | null,
+}));
 vi.mock("./currency-rate", () => ({
-  readPreference: async () => null,
+  readPreference: async () => currencyState.preference,
   todaysRate: async () => null,
 }));
 vi.mock("next/navigation", () => ({
@@ -154,5 +158,19 @@ describe("the landing page on phones (S2.5 T5, T8)", () => {
     const { container } = render(await LandingPage());
     expect(container.querySelector("nav")).toBeNull();
     expect(container.querySelector(".mm-nav")).toBeNull();
+  });
+});
+
+// AC-5, critique S29-SPEC-2: a CAD preference with no usable rate falls back
+// to USD and says so once, beside the price field.
+describe("the landing with a CAD preference and no rate (S2.9 critique)", () => {
+  test("shows CURRENCY_COPY.unavailable once; a USD visitor sees none", async () => {
+    currencyState.preference = "cad";
+    const cad = render(await LandingPage());
+    expect(screen.getAllByText(CURRENCY_COPY.unavailable)).toHaveLength(1);
+    cad.unmount();
+    currencyState.preference = null;
+    render(await LandingPage());
+    expect(screen.queryByText(CURRENCY_COPY.unavailable)).toBeNull();
   });
 });

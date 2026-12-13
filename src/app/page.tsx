@@ -7,7 +7,8 @@
 // S2.9 (Deviation 4): the landing has no top bar, so no selector; its price
 // field follows the visitor's mm_currency preference, read before
 // rendering (no flash), and its submit writes that currency as `cur`. CAD
-// needs a usable rate, so the rate is read only when the preference is CAD.
+// needs a usable rate, so the rate is read only when the preference is CAD,
+// and the field says when it fell back to USD (AC-5, critique S29-SPEC-2).
 import { CurrencyProvider } from "@/components/currency-provider";
 import { LANDING_COPY } from "@/lib/copy/entry-points";
 import type { Metadata } from "next";
@@ -153,6 +154,7 @@ export default async function LandingPage() {
             <CurrencyProvider
               currency={rate !== null ? "cad" : "usd"}
               rate={rate}
+              rateNotice={preference === "cad" && rate === null}
             >
               <LandingForm />
             </CurrencyProvider>

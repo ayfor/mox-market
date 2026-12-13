@@ -5,7 +5,13 @@
 // result page (no submit marker) or changes the context in place elsewhere.
 import { CURRENCY_COPY } from "@/lib/copy/currency";
 import { currencyHref } from "@/lib/currency/href";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -13,8 +19,10 @@ import { CurrencyProvider, useCurrency } from "./currency-provider";
 import {
   CurrencySelect,
   CurrencyToggles,
+  forgetLastSwitch,
   preferenceCookie,
 } from "./currency-select";
+import { EntryForm } from "./entry-form";
 import { ResultNavigationProvider } from "./result-navigation";
 
 const router = vi.hoisted(() => ({
@@ -37,6 +45,7 @@ beforeEach(() => {
   for (const fn of Object.values(router)) fn.mockReset();
   url.search = "";
   cookies = [];
+  forgetLastSwitch();
   window.sessionStorage.clear();
   vi.spyOn(Document.prototype, "cookie", "set").mockImplementation(
     (value: string) => {
@@ -223,4 +232,120 @@ describe("a change (T12)", () => {
 test("no literal colour in the component", () => {
   const tsx = readFileSync(path.join(__dirname, "currency-select.tsx"), "utf8");
   expect(tsx).not.toMatch(/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(|style=/i);
+});
+
+// The S2.9 adversarial review: the result-page switch.
+describe("a switch on a result page (S2.9 critique)", () => {
+  const PRICE = () => screen.getByRole("textbox", { name: "Your price" });
+  const signOf = () =>
+    PRICE().parentElement!.querySelector(".mm-currency-prefix")!;
+
+  function ResultTree({
+    currency,
+    price,
+  }: {
+    currency: "usd" | "cad";
+    price: string;
+  }) {
+    return (
+      <CurrencyProvider currency={currency} rate={RATE} resultSwitch>
+        <ResultNavigationProvider>
+          <CurrencySelect />
+          <CurrencyToggles />
+          <Shown />
+          <EntryForm initialCard="Esper Sentinel" initialPrice={price} />
+        </ResultNavigationProvider>
+      </CurrencyProvider>
+    );
+  }
+
+  test("L3: the currency changes when the server's value lands, not before", async () => {
+    url.search = "price=100&cur=cad";
+    const view = render(<ResultTree currency="cad" price="100" />);
+    await act(async () => {
+      fireEvent.click(toggle("USD"));
+    });
+    expect(router.push).toHaveBeenCalledOnce();
+    // Pending: the field still shows the CAD amount under "CA$".
+    expect(screen.getByTestId("shown")).toHaveTextContent("cad");
+    expect(PRICE()).toHaveValue("100");
+    expect(signOf()).toHaveTextContent(/^CA\$$/);
+    url.search = "price=69.58&cur=usd";
+    view.rerender(<ResultTree currency="usd" price="69.58" />);
+    expect(screen.getByTestId("shown")).toHaveTextContent("usd");
+    expect(PRICE()).toHaveValue("69.58");
+    expect(signOf()).toHaveTextContent(/^\$$/);
+  });
+
+  test("S29-SPEC-1: an unsubmitted edit is dropped, never read in the new currency", async () => {
+    url.search = "price=50&cur=usd";
+    const view = render(<ResultTree currency="usd" price="50" />);
+    fireEvent.change(PRICE(), { target: { value: "80" } });
+    await act(async () => {
+      fireEvent.click(toggle("CAD"));
+    });
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(
+      "?price=71.86&cur=cad",
+      { scroll: false },
+    );
+    expect(PRICE()).toHaveValue("50");
+    expect(signOf()).toHaveTextContent(/^\$$/);
+    url.search = "price=71.86&cur=cad";
+    view.rerender(<ResultTree currency="cad" price="71.86" />);
+    expect(PRICE()).toHaveValue("71.86");
+    expect(signOf()).toHaveTextContent(/^CA\$$/);
+    // An unchanged resubmit evaluates the URL's own price and currency.
+    fireEvent.submit(PRICE().closest("form")!);
+    expect(router.push).toHaveBeenLastCalledWith(
+      "/Esper%20Sentinel?price=71.86&cur=cad",
+    );
+  });
+
+  test("L1: CA$100.00 → US$69.58 → CA$100.00, not CA$99.99", async () => {
+    url.search = `price=100&cur=cad&printing=${ID}`;
+    const view = render(<ResultTree currency="cad" price="100" />);
+    await act(async () => {
+      fireEvent.click(toggle("USD"));
+    });
+    expect(router.push).toHaveBeenLastCalledWith(
+      `?price=69.58&cur=usd&printing=${ID}`,
+      { scroll: false },
+    );
+    url.search = `price=69.58&cur=usd&printing=${ID}`;
+    view.rerender(<ResultTree currency="usd" price="69.58" />);
+    await act(async () => {
+      fireEvent.click(toggle("CAD"));
+    });
+    expect(router.push).toHaveBeenLastCalledWith(
+      `?price=100&cur=cad&printing=${ID}`,
+      { scroll: false },
+    );
+  });
+});
+
+describe("a streamed rate (critique S29-SCHEMA-1)", () => {
+  test("renders at once with CAD unavailable while the read is pending, then enables CAD", async () => {
+    let resolve!: (rate: typeof RATE | null) => void;
+    const pending = new Promise<typeof RATE | null>((r) => {
+      resolve = r;
+    });
+    await act(async () => {
+      render(
+        <CurrencyProvider currency="usd" rate={pending}>
+          <ResultNavigationProvider>
+            <CurrencySelect />
+            <CurrencyToggles />
+          </ResultNavigationProvider>
+        </CurrencyProvider>,
+      );
+    });
+    expect(button()).toHaveTextContent("USD");
+    expect(toggle("CAD")).toBeDisabled();
+    await act(async () => {
+      resolve(RATE);
+      await pending;
+    });
+    await waitFor(() => expect(toggle("CAD")).toBeEnabled());
+    expect(button()).toHaveTextContent("USD");
+  });
 });

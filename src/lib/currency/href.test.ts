@@ -6,7 +6,12 @@
 import { describe, expect, test } from "vitest";
 import { parsePriceCents } from "../evaluation/result-params";
 import { cadToUsdCents, usdToCadCents } from "./convert";
-import { currencyHref, priceCurrencyOf } from "./href";
+import {
+  currencyHref,
+  priceCurrencyOf,
+  switchedPrice,
+  typedPriceOf,
+} from "./href";
 
 const ID = "f8b6c532-b837-42b6-9ed2-0231d0779626";
 const RATE = 14371;
@@ -23,7 +28,7 @@ describe("currencyHref (T4)", () => {
     ).toBe(`?price=69.58&cur=usd&finish=foil&printing=${ID}`);
   });
 
-  test("switching back gives CA$99.99 (6958 × 1.4371 = 9999.35 → 9999; Risk 6)", () => {
+  test("switching back with no record of the switch gives CA$99.99 (6958 × 1.4371 = 9999.35 → 9999; Risk 6)", () => {
     expect(
       currencyHref(
         q(`price=69.58&cur=usd&finish=foil&printing=${ID}`),
@@ -101,5 +106,84 @@ describe("the switch invariant (T6)", () => {
       (usd) => cadToUsdCents(usdToCadCents(usd, 5000), 5000) !== usd,
     );
     expect(moved.length).toBeGreaterThan(0);
+  });
+});
+
+// Critique L1: a switch back to the currency the price was typed in, while
+// the URL still holds the converted price, restores the typed text, so a
+// toggle never drifts (CA$100.00 → US$69.58 → CA$100.00, not CA$99.99).
+describe("switching back restores the typed price (critique L1)", () => {
+  const ORIGIN = {
+    from: { price: "100", cur: "cad" as const },
+    to: { price: "69.58", cur: "usd" as const },
+  };
+
+  test("CA$100.00 → US$69.58 → CA$100.00", () => {
+    const there = currencyHref(
+      q(`price=100&cur=cad&finish=foil&printing=${ID}`),
+      "usd",
+      RATE,
+    );
+    expect(there).toBe(`?price=69.58&cur=usd&finish=foil&printing=${ID}`);
+    const origin = {
+      from: typedPriceOf(q(`price=100&cur=cad`)),
+      to: typedPriceOf(q(there.slice(1))),
+    };
+    expect(origin).toEqual(ORIGIN);
+    expect(
+      currencyHref(
+        q(`price=69.58&cur=usd&finish=foil&printing=${ID}`),
+        "cad",
+        RATE,
+        origin,
+      ),
+    ).toBe(`?price=100&cur=cad&finish=foil&printing=${ID}`);
+  });
+
+  test("the way back needs no rate (a stale tab, critique L2)", () => {
+    expect(switchedPrice(q("price=69.58&cur=usd"), "cad", null, ORIGIN)).toBe(
+      "100",
+    );
+    expect(switchedPrice(q("price=69.58&cur=usd"), "cad", 14000, ORIGIN)).toBe(
+      "100",
+    );
+  });
+
+  test("a price changed since the switch converts as usual", () => {
+    expect(switchedPrice(q("price=70&cur=usd"), "cad", RATE, ORIGIN)).toBe(
+      "100.60",
+    );
+  });
+
+  test("an origin for the other direction is ignored", () => {
+    expect(switchedPrice(q("price=100&cur=cad"), "usd", RATE, ORIGIN)).toBe(
+      "69.58",
+    );
+  });
+
+  test("a link without cur matches an origin typed in USD", () => {
+    const origin = {
+      from: typedPriceOf(q("price=74.99")),
+      to: { price: "107.77", cur: "cad" as const },
+    };
+    expect(origin.from).toEqual({ price: "74.99", cur: "usd" });
+    expect(switchedPrice(q("price=107.77&cur=cad"), "usd", RATE, origin)).toBe(
+      "74.99",
+    );
+  });
+});
+
+// Critique L2: the switch converts with the rate the page was rendered with;
+// the server converts a CAD price with the rate stored at request time. A
+// rate stored between the two (a tab left open across the 17:00 UTC cron)
+// can therefore move the engine's input on the first switch. Pinned here so
+// the behaviour is explicit; the way back (above) needs no rate, and every
+// page view re-renders with the server's rate.
+describe("a rate stored between render and switch (critique L2, documented)", () => {
+  test("US$69.58 switched at 1.4371 and evaluated at 1.4000 is 7142 USD cents", () => {
+    const href = currencyHref(q("price=69.58&cur=usd"), "cad", RATE);
+    expect(href).toBe("?price=99.99&cur=cad");
+    expect(engineCents("99.99", "cad", 14000)).toBe(7142);
+    expect(engineCents("99.99", "cad", RATE)).toBe(6958);
   });
 });

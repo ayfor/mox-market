@@ -536,6 +536,29 @@ describe("the entry form in CAD (S2.9 T11)", () => {
     );
   });
 
+  // Critique M2: a USD amount pasted into a CAD field keeps its sign and is
+  // rejected, never read as CA$50.
+  test('a pasted "US$50" is invalid in CAD and never navigates', () => {
+    inCad();
+    fill("Esper Sentinel", "US$50");
+    expect(priceInput()).toHaveValue("US$50");
+    send();
+    expect(router.push).not.toHaveBeenCalled();
+    expect(screen.getByText(UI_COPY.validationError)).toBeInTheDocument();
+  });
+
+  test('a pasted "CA$50" is invalid in USD and never navigates', () => {
+    render(
+      <CurrencyProvider currency="usd" rate={RATE}>
+        <EntryForm />
+      </CurrencyProvider>,
+    );
+    fill("Esper Sentinel", "CA$50");
+    expect(priceInput()).toHaveValue("CA$50");
+    send();
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
   test("with no provider a submit writes no cur (today's href)", () => {
     render(<EntryForm />);
     fill("Esper Sentinel", "100");

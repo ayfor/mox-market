@@ -78,6 +78,14 @@ describe("loadUsableRate (T7)", () => {
       "2026-12-29",
       "ok",
     ],
+    // Critique S29-SCHEMA-2: the worst case with every run succeeding. The
+    // 2026-12-29 observation is first stored by the 2026-12-30 17:00 UTC
+    // run, so a request earlier that day still reads 2026-12-24.
+    [
+      "2026-12-30 before the cron, 6 days (the worst case with no failed run), is ok",
+      "2026-12-30",
+      "ok",
+    ],
     ["2026-12-31, 7 days, is ok", "2026-12-31", "ok"],
     ["2027-01-01, 8 days, is stale", "2027-01-01", "stale"],
   ])("holiday gap (latest 2026-12-24): %s", async (_n, asOf, status) => {

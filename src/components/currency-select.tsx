@@ -9,8 +9,10 @@
 // hidden (S2.9d15). A change writes the mm_currency cookie in the browser
 // (no server action, no database write), then on a result page with a valid
 // query navigates query-only to the same card, printing and finish with the
-// price converted once (currencyHref); elsewhere it changes the page's
-// currency in place, so the price fields' sign and the next submit follow.
+// price converted once (currencyHref), or the typed price restored when it
+// switches back (critique L1); elsewhere it changes the page's currency in
+// place, so the price fields' sign and the next submit follow. The stored
+// rate streams in under its own Suspense (critique S29-SCHEMA-1).
 // A switch writes no submit marker and parks no log, so nothing is logged.
 import { CURRENCY_CODES, CURRENCY_COPY } from "@/lib/copy/currency";
 import {
@@ -18,8 +20,14 @@ import {
   CURRENCY_COOKIE,
   CURRENCY_COOKIE_MAX_AGE,
   type Currency,
+  type UsableRate,
 } from "@/lib/currency/consts";
-import { currencyHref } from "@/lib/currency/href";
+import {
+  currencyHref,
+  switchedPrice,
+  typedPriceOf,
+  type SwitchOrigin,
+} from "@/lib/currency/href";
 import {
   Field,
   Label,
@@ -29,8 +37,8 @@ import {
   ListboxOptions,
 } from "@headlessui/react";
 import { useSearchParams } from "next/navigation";
-import { useId } from "react";
-import { useCurrency } from "./currency-provider";
+import { Suspense, useId } from "react";
+import { useCurrency, useRate } from "./currency-provider";
 import "./currency-select.css";
 import { useResultNavigation } from "./result-navigation";
 import { SelectChevron } from "./select-chevron";
@@ -53,33 +61,62 @@ export function writePreference(currency: Currency): void {
   }
 }
 
+/**
+ * The last switch made on a result page (critique L1): module scope, so it
+ * survives the navigation that remounts the bar's selector.
+ */
+let lastSwitch: SwitchOrigin | null = null;
+
+/** Forgets the last switch (tests). */
+export function forgetLastSwitch(): void {
+  lastSwitch = null;
+}
+
 /** One change: the cookie, then a navigation or an in-place change. */
-function useChoose() {
-  const { currency, rate, resultSwitch, setCurrency } = useCurrency();
+function useChoose(rate: UsableRate | null) {
+  const { currency, resultSwitch, setCurrency } = useCurrency();
   const searchParams = useSearchParams();
   const navigation = useResultNavigation();
   return (next: Currency) => {
     if (next === currency) return;
     if (next === "cad" && rate === null) return;
     writePreference(next);
-    setCurrency(next);
-    if (resultSwitch) {
-      navigation.navigate(
-        currencyHref(searchParams, next, rate?.rateE4 ?? null),
-        { keepScroll: true },
-      );
+    if (!resultSwitch) {
+      setCurrency(next);
+      return;
     }
+    // On a result page the new currency arrives with the server's props when
+    // the navigation lands, so the fields never show the old amount under
+    // the new sign while it is pending (critique L3). Switching back to the
+    // typed currency restores the typed price (critique L1).
+    const rateE4 = rate?.rateE4 ?? null;
+    const from = typedPriceOf(searchParams);
+    const price = switchedPrice(searchParams, next, rateE4, lastSwitch);
+    const href = currencyHref(searchParams, next, rateE4, lastSwitch);
+    lastSwitch = { from, to: { price, cur: next } };
+    navigation.navigate(href, { keepScroll: true });
   };
 }
 
 /** The top bar's Listbox, 768 px and up; nothing outside a provider. */
 export function CurrencySelect() {
-  return useCurrency().selectable ? <CurrencyListbox /> : null;
+  if (!useCurrency().selectable) return null;
+  // The rate streams in (critique S29-SCHEMA-1): until it lands the button
+  // is the same and CAD reads as unavailable, so first paint never waits.
+  return (
+    <Suspense fallback={<CurrencyListbox rate={null} />}>
+      <RatedListbox />
+    </Suspense>
+  );
 }
 
-function CurrencyListbox() {
-  const { currency, rate } = useCurrency();
-  const choose = useChoose();
+function RatedListbox() {
+  return <CurrencyListbox rate={useRate()} />;
+}
+
+function CurrencyListbox({ rate }: { rate: UsableRate | null }) {
+  const { currency } = useCurrency();
+  const choose = useChoose(rate);
   const reasonId = `${useId()}-reason`;
   const disabled = (option: Currency) => option === "cad" && rate === null;
   return (
@@ -115,13 +152,22 @@ function CurrencyListbox() {
 
 /** The menu sheet's group, below 768 px; nothing outside a provider. */
 export function CurrencyToggles() {
-  return useCurrency().selectable ? <CurrencyToggleGroup /> : null;
+  if (!useCurrency().selectable) return null;
+  return (
+    <Suspense fallback={<CurrencyToggleGroup rate={null} />}>
+      <RatedToggles />
+    </Suspense>
+  );
+}
+
+function RatedToggles() {
+  return <CurrencyToggleGroup rate={useRate()} />;
 }
 
 /** Two toggles, 48 px tall. */
-function CurrencyToggleGroup() {
-  const { currency, rate } = useCurrency();
-  const choose = useChoose();
+function CurrencyToggleGroup({ rate }: { rate: UsableRate | null }) {
+  const { currency } = useCurrency();
+  const choose = useChoose(rate);
   const id = useId();
   const headingId = `${id}-heading`;
   const reasonId = `${id}-reason`;

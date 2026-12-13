@@ -16,6 +16,22 @@
   color: var(--fg-secondary);
   white-space: nowrap;
 }
+/* Below 1200 px the bar's 1fr columns are too narrow for the visible label
+   (critique S29-A11Y-1): it stays the button's accessible name, visually
+   hidden. */
+@media (min-width: 768px) and (max-width: 1199px) {
+  .mm-currency-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}
 .mm-currency-button {
   display: inline-flex;
   align-items: center;
