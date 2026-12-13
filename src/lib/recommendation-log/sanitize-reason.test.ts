@@ -28,6 +28,52 @@ describe("sanitizeReason (T1, AC-2)", () => {
     expect(sanitizeReason(raw)).toBe(expected);
   });
 
+  // PR #34 review (S52-ABUSE-1, S52-SPEC-1): a split or nested tag must not
+  // be put back together by a single pass.
+  test.each([
+    [
+      "a script split by an inner tag",
+      "<<b>script>alert(1)<</b>/script>",
+      null,
+    ],
+    ["an img split by an inner tag", "<<b>img src=x onerror=alert(1)>", null],
+    ["a tag split by a comment", "<<!-- -->b>bold<</b>/b>", "bold"],
+    ["three-deep nesting", "<<<b>b>b>ok", "ok"],
+    ["a < inside an attribute", '<img alt="<" onerror=x>ok', "ok"],
+  ])("%s leaves no tag", (_name, raw, expected) => {
+    const out = sanitizeReason(raw);
+    expect(out).toBe(expected);
+    expect(out ?? "").not.toMatch(/<[a-zA-Z/!][^>]*>/);
+  });
+
+  test("nesting past the pass cap still leaves no tag", () => {
+    const out = sanitizeReason("<".repeat(40) + "b>".repeat(40) + "ok");
+    expect(out ?? "").not.toMatch(/<[a-zA-Z/!][^>]*>/);
+    expect(out?.endsWith("ok")).toBe(true);
+  });
+
+  // S52-ABUSE-3: an unclosed '<' plus a letter is text, not a tag to the end.
+  test.each([
+    ["price <bad deal", "price <bad deal"],
+    ["a<b", "a<b"],
+    ["<USD 5 would be fair", "<USD 5 would be fair"],
+  ])("%j keeps its text", (raw, expected) => {
+    expect(sanitizeReason(raw)).toBe(expected);
+  });
+
+  test("nested input of 10,000 characters returns within 50 ms", () => {
+    for (const raw of [
+      "<".repeat(5_000) + "b>".repeat(2_500),
+      "<<b>".repeat(2_500),
+      "<<b>script>".repeat(1_000),
+    ]) {
+      const started = performance.now();
+      const out = sanitizeReason(raw);
+      expect(performance.now() - started).toBeLessThan(50);
+      expect(out ?? "").not.toMatch(/<[a-zA-Z/!][^>]*>/);
+    }
+  });
+
   test("the cap is 200, applied after stripping, in code points", () => {
     expect(REASON_MAX_CHARS).toBe(200);
     expect(sanitizeReason("a".repeat(250))).toBe("a".repeat(200));

@@ -10,6 +10,7 @@
    ───────────────────────────────────────────────────────── */
 
 .mm-disagree {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -79,6 +80,12 @@
   box-shadow: 0 0 0 3px var(--bg-ruby-soft);
 }
 
+/* The ruby border is about 2.1:1 on glass; the outline carries focus. */
+.mm-disagree-input:focus-visible {
+  outline: 2px solid var(--mox-sapphire-bright);
+  outline-offset: 2px;
+}
+
 .mm-disagree-submit {
   display: inline-flex;
   align-items: center;
@@ -114,8 +121,27 @@
   font: var(--ts-body-sm);
 }
 
-/* Phones (S2.5): 44 px tap targets, 16 px field text so iOS does not zoom,
-   and the focused field scrolls clear of the sticky price dock. */
+/* The live region is always in the ready slot, so its text is announced.
+   Empty, it is visually hidden and out of flow: the slot keeps its height. */
+.mm-disagree-status:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  padding: 0;
+  border: 0;
+}
+
+/* Focus lands here after a submit (the form is gone, the trigger disabled). */
+.mm-disagree-status:focus-visible {
+  outline: 2px solid var(--mox-sapphire-bright);
+  outline-offset: 2px;
+}
+
+/* Phones (S2.5): 44 px tap targets and 16 px field text so iOS does not
+   zoom. The focused field scrolls clear of the sticky price dock through
+   result.css's .mm-result-grid rule (with the safe-area inset). */
 @media (max-width: 767px) {
   .mm-disagree,
   [data-disagree-slot][data-state="pending"] {
@@ -130,6 +156,5 @@
 
   .mm-disagree-input {
     font-size: 16px;
-    scroll-margin-bottom: 96px;
   }
 }

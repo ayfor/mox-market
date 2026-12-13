@@ -8,7 +8,9 @@ import "server-only";
 //   already       the row was disagreed before, or a concurrent repeat won;
 //                 nothing written, no token spent (AC-3)
 //   rate_limited  the bucket refused; nothing written (AC-4)
-//   not_found     no such row; disagree_not_found warned, no token
+//   not_found     no such row; disagree_not_found warned, no token, one miss
+//                 from the session's miss budget; once that is spent, no
+//                 lookup and no warning (PR #34 review, S52-ABUSE-2)
 //   malformed     the request failed its shape check; no query, no log line
 //   capped        the breaker said no; nothing written (Deviation 2)
 //   failed        the chain rejected; disagree_failed
@@ -21,7 +23,11 @@ import "server-only";
 import { DISAGREE_DAILY_CAP, DISAGREE_WRITE_BUDGET_MS } from "@/lib/ops/limits";
 import { after } from "next/server";
 import { BREAKER_WINDOW_MS, type BreakerState } from "./breaker";
-import { instanceDisagreeBucket, type DisagreeBucket } from "./disagree-bucket";
+import {
+  instanceDisagreeBucket,
+  instanceDisagreeMissBucket,
+  type DisagreeBucket,
+} from "./disagree-bucket";
 import { consoleSink, type RecommendationLogSink } from "./log";
 import { sanitizeReason } from "./sanitize-reason";
 import type { DisagreeResult } from "./types";
@@ -89,6 +95,8 @@ export interface DisagreeDeps {
   readonly sessionKey: string;
   readonly client?: DisagreeClientGetter;
   readonly bucket?: DisagreeBucket;
+  /** Unknown-id lookups per session (S52-ABUSE-2). */
+  readonly missBucket?: DisagreeBucket;
   readonly now?: () => Date;
   readonly log?: RecommendationLogSink;
   readonly budgetMs?: number;
@@ -167,6 +175,7 @@ export async function runDisagree(
     sessionKey,
     client = defaultDisagreeClient,
     bucket = instanceDisagreeBucket,
+    missBucket = instanceDisagreeMissBucket,
     now = () => new Date(),
     log = consoleSink,
     budgetMs = DISAGREE_WRITE_BUDGET_MS,
@@ -184,6 +193,8 @@ export async function runDisagree(
     return { status: "malformed" };
   }
   const { rowId: id, reason } = parsed;
+  // A session that has spent its misses gets no lookup (and no log line).
+  if (missBucket.full(sessionKey)) return { status: "not_found" };
   const startedAt = now();
 
   const chain: Promise<DisagreeOutcome> = (async () => {
@@ -193,6 +204,7 @@ export async function runDisagree(
       select: { disagreed: true },
     });
     if (row === null) {
+      missBucket.take(sessionKey);
       log("disagree_not_found");
       return { status: "not_found" };
     }

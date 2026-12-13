@@ -11,6 +11,9 @@
 // submit (no modal). ok and not_found show the thanks and disable the
 // trigger; rate_limited shows the rate-limit line and keeps the form; a
 // rejected action reopens the form with no message (Deviations 14, 15).
+// The status line is one live region, rendered empty with the control, so
+// its text is announced when it changes; after a submit that ends the form,
+// focus moves to it (PR #34 review, S52-IAC-3, S52-IAC-4).
 // Every string comes from the copy module. While Josh has not worded the
 // field label and the submit (DISAGREE_FORM_COPY, Deviation 1) it renders
 // nothing at all.
@@ -88,10 +91,13 @@ function DisagreeForm({
   const [reason, setReason] = useState("");
   const inFlight = useRef(false);
   const input = useRef<HTMLInputElement>(null);
+  const status = useRef<HTMLParagraphElement>(null);
   const fieldId = useId();
 
   useEffect(() => {
     if (phase === "open") input.current?.focus();
+    // The form is gone and the trigger disabled: keep focus in the control.
+    if (phase === "done") status.current?.focus();
   }, [phase]);
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -148,11 +154,18 @@ function DisagreeForm({
           </button>
         </form>
       ) : null}
-      {done || phase === "rate_limited" ? (
-        <p className="mm-disagree-status" role="status">
-          {done ? UI_COPY.disagreeThanks : UI_COPY.disagreeRateLimited}
-        </p>
-      ) : null}
+      <p
+        ref={status}
+        className="mm-disagree-status"
+        role="status"
+        tabIndex={-1}
+      >
+        {done
+          ? UI_COPY.disagreeThanks
+          : phase === "rate_limited"
+            ? UI_COPY.disagreeRateLimited
+            : null}
+      </p>
     </>
   );
 }

@@ -19,6 +19,8 @@ export interface DisagreeBucket {
   refund(key: string): void;
   /** Tokens `key` holds now. */
   spent(key: string): number;
+  /** True when `key` holds `limit` tokens now (a take would be refused). */
+  full(key: string): boolean;
   /** Keys held. */
   size(): number;
 }
@@ -75,9 +77,22 @@ export function createDisagreeBucket({
       const at = now();
       return (spends.get(key) ?? []).filter((t) => at - t <= windowMs).length;
     },
+    full(key) {
+      return this.spent(key) >= limit;
+    },
     size: () => spends.size,
   };
 }
 
 /** This instance's bucket (a module singleton; S5.2d7). */
 export const instanceDisagreeBucket: DisagreeBucket = createDisagreeBucket();
+
+/**
+ * This instance's unknown-id budget (PR #34 review, S52-ABUSE-2): one token
+ * per lookup that found no row, DISAGREE_HOURLY_LIMIT per session per rolling
+ * hour. A full session's requests skip the lookup and the warning. Kept apart
+ * from the disagree bucket, so F5's order (unknown id before the bucket, no
+ * token spent) holds for every session that has not been guessing ids.
+ */
+export const instanceDisagreeMissBucket: DisagreeBucket =
+  createDisagreeBucket();

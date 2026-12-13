@@ -135,6 +135,7 @@ describe.skipIf(!server.reachable)(
         sessionKey: SESSION_A,
         client: as(client),
         bucket,
+        missBucket: createDisagreeBucket(),
         budgetMs: 10_000,
         detach: vi.fn(),
         log: vi.fn(),

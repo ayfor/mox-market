@@ -14,7 +14,8 @@
 //
 // S5.2 T12: the same renders disagree with nothing and set no cookie: no row
 // has disagreed set, the disagree action is never called, and the mocked
-// cookie store's set() is never called.
+// cookie store's set() is never called. One seeded, undisagreed row stays
+// exactly as it was (PR #34 review, S52-IAC-7).
 import type { PrismaClient } from "@/generated/prisma/client";
 import {
   aRisingDeps,
@@ -48,17 +49,39 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined, set: cookieSet }),
 }));
 
-/** count(*) of rows a disagree has flipped. */
-const disagreedCount = (url: string) =>
-  withClient(url, async (c) =>
-    Number(
-      (
-        await c.query(
-          "SELECT count(*) AS n FROM recommendation_log WHERE disagreed",
-        )
-      ).rows[0].n,
+// PR #34 review (S52-IAC-7): a count of disagreed rows is 0 by construction
+// when renders write no rows, so one undisagreed row is seeded first and
+// must come through every render untouched.
+const SEEDED_ROW = "s5" + "2".repeat(22);
+
+async function seedRow(url: string): Promise<void> {
+  await withClient(url, (c) =>
+    c.query(
+      `INSERT INTO recommendation_log
+         (id, card_id, set_code, finish, asking_price_cents, kind, confidence,
+          params_version, raw_kind)
+       VALUES ($1, 'card', 'mh2', 'normal', 7499, 'fair', 'high', 'v', 'fair')`,
+      [SEEDED_ROW],
     ),
   );
+}
+
+/** The seeded row's disagree columns. */
+const seededDisagree = (url: string) =>
+  withClient(url, async (c) => {
+    const { rows } = await c.query(
+      `SELECT disagreed, disagreed_at, disagree_reason
+         FROM recommendation_log WHERE id = $1`,
+      [SEEDED_ROW],
+    );
+    return rows[0];
+  });
+
+const UNTOUCHED = {
+  disagreed: false,
+  disagreed_at: null,
+  disagree_reason: null,
+};
 
 // The client components' router (no app router is mounted in a test).
 vi.mock("next/navigation", async (importOriginal) => ({
@@ -126,6 +149,7 @@ describe.skipIf(!server.reachable)("renders write nothing (T8, AC-6)", () => {
 
   beforeAll(async () => {
     db = await migratedScratch(serverUrl, "mox_s51_rnd");
+    await seedRow(db.url);
     vi.resetModules();
     const g = globalThis as Record<string, unknown>;
     delete g.prisma;
@@ -181,9 +205,9 @@ describe.skipIf(!server.reachable)("renders write nothing (T8, AC-6)", () => {
       expect(panels).toHaveLength(priced ? 1 : 0);
       expect(html.includes('data-status="ok"')).toBe(priced);
       expect(spy).not.toHaveBeenCalled();
-      expect(await logRowCount(db.url)).toBe(0);
+      expect(await logRowCount(db.url)).toBe(1);
       expect(disagreeSpy).not.toHaveBeenCalled();
-      expect(await disagreedCount(db.url)).toBe(0);
+      expect(await seededDisagree(db.url)).toEqual(UNTOUCHED);
       expect(cookieSet).not.toHaveBeenCalled();
     },
   );
@@ -256,9 +280,9 @@ describe.skipIf(!server.reachable)("renders write nothing (T8, AC-6)", () => {
       const html = await renderFully(panel);
       expect(html).toContain(`data-status="${status}"`);
       expect(spy).not.toHaveBeenCalled();
-      expect(await logRowCount(db.url)).toBe(0);
+      expect(await logRowCount(db.url)).toBe(1);
       expect(disagreeSpy).not.toHaveBeenCalled();
-      expect(await disagreedCount(db.url)).toBe(0);
+      expect(await seededDisagree(db.url)).toEqual(UNTOUCHED);
       expect(cookieSet).not.toHaveBeenCalled();
     },
   );

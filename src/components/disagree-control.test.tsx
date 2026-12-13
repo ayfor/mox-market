@@ -15,6 +15,8 @@ import { DISAGREE_FORM_COPY, UI_COPY } from "@/lib/recommendation/ui-copy";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import ts from "typescript";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { DisagreeControl, type DisagreeAction } from "./disagree-control";
@@ -97,7 +99,10 @@ function renderLogged(
   {
     marker = true,
     formCopy,
-  }: { marker?: boolean; formCopy?: typeof FORM } = {},
+  }: {
+    marker?: boolean;
+    formCopy?: typeof FORM | typeof DISAGREE_FORM_COPY;
+  } = {},
 ) {
   if (marker) window.sessionStorage.setItem(submitMarkerKey(HREF), "uuid");
   return render(
@@ -204,6 +209,48 @@ describe("the control (T8, AC-6)", () => {
     expect(screen.getByRole("button", { name: FORM.submit })).toBeEnabled();
   });
 
+  // PR #34 review (S52-IAC-3): after the form unmounts, focus lands on the
+  // status line inside the control, not on <body>.
+  test.each([["ok"], ["not_found"]] as const)(
+    "(d2) %s: focus moves from the submit to the status line",
+    async (status) => {
+      const { container } = await openForm(vi.fn(async () => ({ status })));
+      const submit = screen.getByRole("button", { name: FORM.submit });
+      submit.focus();
+      fireEvent.click(submit);
+      await settle();
+      expect(document.activeElement).not.toBe(document.body);
+      expect(slot(container)?.contains(document.activeElement)).toBe(true);
+      expect(document.activeElement?.textContent).toBe(THANKS);
+    },
+  );
+
+  // S52-IAC-4: one live region exists before any text is put in it, and the
+  // same node carries every message; a repeat rate limit clears and refills it.
+  test("(f2) the status region exists, empty, before submit and is the same node after", async () => {
+    let calls = 0;
+    const { container } = await openForm(
+      vi.fn(async () => {
+        calls++;
+        return { status: "rate_limited" } as const;
+      }),
+    );
+    const region = slot(container)?.querySelector("p[role=status]");
+    expect(region).not.toBeNull();
+    expect(region?.textContent).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: FORM.submit }));
+    await settle();
+    expect(slot(container)?.querySelector("p[role=status]")).toBe(region);
+    expect(region?.textContent).toBe(RATE_LIMITED);
+    // A second submit: the region empties while pending, then refills.
+    fireEvent.click(screen.getByRole("button", { name: FORM.submit }));
+    expect(region?.textContent).toBe("");
+    await settle();
+    expect(calls).toBe(2);
+    expect(slot(container)?.querySelector("p[role=status]")).toBe(region);
+    expect(region?.textContent).toBe(RATE_LIMITED);
+  });
+
   test("(g) a rejected action reopens the form with its text, the submit enabled, no status text", async () => {
     const { container } = await openForm(
       vi.fn(() => Promise.reject(new Error("network"))),
@@ -215,7 +262,9 @@ describe("the control (T8, AC-6)", () => {
     await settle();
     expect(screen.getByRole("textbox")).toHaveValue("too high");
     expect(screen.getByRole("button", { name: FORM.submit })).toBeEnabled();
-    expect(slot(container)?.querySelector("[role=status]")).toBeNull();
+    expect(slot(container)?.querySelector("[role=status]")?.textContent).toBe(
+      "",
+    );
   });
 
   test('(h) an empty submit sends reason ""', async () => {
@@ -263,19 +312,26 @@ describe("the control (T8, AC-6)", () => {
     expect(jsxText).toEqual([]);
   });
 
-  test("with the shipped held copy (Deviation 1) the control renders nothing, slot included", async () => {
-    const { container } = render(
-      <ResultNavigationProvider>
-        <RecommendationLogger request={REQUEST} action={withRow}>
-          <Panel action={vi.fn()} formCopy={DISAGREE_FORM_COPY} />
-        </RecommendationLogger>
-      </ResultNavigationProvider>,
-    );
-    window.sessionStorage.setItem(submitMarkerKey(HREF), "uuid");
-    await settle();
-    expect(slot(container)).toBeNull();
-    expect(screen.queryByRole("button", { name: /disagree/i })).toBeNull();
-  });
+  // PR #34 review (S52-IAC-1): the marker is set before render, so the log
+  // is triggered and answers a row id; only the held-copy gate can hide the
+  // control. The same render with stand-in copy shows it (the control case).
+  test.each([
+    ["the shipped held copy (Deviation 1)", false, DISAGREE_FORM_COPY],
+    ["stand-in copy (control case)", true, FORM],
+  ] as const)(
+    "with %s, a logged row shows the control: %s",
+    async (_n, shown, formCopy) => {
+      const { container } = renderLogged(withRow, undefined, { formCopy });
+      await settle();
+      expect(
+        screen.getByRole("status", { name: "log state" }),
+      ).toHaveTextContent("logged");
+      expect(slot(container) !== null).toBe(shown);
+      expect(screen.queryByRole("button", { name: /disagree/i }) !== null).toBe(
+        shown,
+      );
+    },
+  );
 });
 
 describe("AC-7: no row id, no control (T9)", () => {
@@ -313,7 +369,8 @@ describe("no layout shift on success (T16)", () => {
   test("before the log answers the slot is pending; a row id fills the same element; null removes it", async () => {
     const answer = deferred<LogResult>();
     const { container } = renderLogged(() => answer.promise);
-    // The layout effect has run before the first paint: no timers needed.
+    // Under act() this cannot tell a layout effect from a plain one; the
+    // flushSync test below does (S52-IAC-2).
     expect(screen.getByRole("status", { name: "log state" })).toHaveTextContent(
       "pending",
     );
@@ -325,6 +382,42 @@ describe("no layout shift on success (T16)", () => {
     expect(slot(container)).toBe(pendingSlot);
     expect(pendingSlot?.getAttribute("data-state")).toBe("ready");
     expect(pendingSlot?.querySelector("button")?.textContent).toBe(PROMPT);
+  });
+
+  // PR #34 review (S52-IAC-2): RTL's render() runs inside act(), which also
+  // flushes passive effects, so it cannot tell a layout effect from a plain
+  // effect. A flushSync mount outside act() can: a layout effect's update is
+  // committed before flushSync returns (before the browser could paint), while
+  // a passive effect's update is not.
+  test("the pending slot is committed in the mount's own synchronous pass (before paint)", async () => {
+    window.sessionStorage.setItem(submitMarkerKey(HREF), "uuid");
+    const host = document.createElement("div");
+    document.body.append(host);
+    const g = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const wasAct = g.IS_REACT_ACT_ENVIRONMENT;
+    g.IS_REACT_ACT_ENVIRONMENT = false;
+    const root = createRoot(host);
+    try {
+      flushSync(() =>
+        root.render(
+          <ResultNavigationProvider>
+            <RecommendationLogger
+              request={REQUEST}
+              action={() => new Promise<LogResult>(() => {})}
+            >
+              <Panel action={vi.fn()} />
+            </RecommendationLogger>
+          </ResultNavigationProvider>,
+        ),
+      );
+      expect(
+        host.querySelector('[data-disagree-slot][data-state="pending"]'),
+      ).not.toBeNull();
+    } finally {
+      root.unmount();
+      host.remove();
+      g.IS_REACT_ACT_ENVIRONMENT = wasAct;
+    }
   });
 
   test("{ rowId: null } after pending removes the slot", async () => {

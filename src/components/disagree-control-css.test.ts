@@ -81,7 +81,7 @@ describe("disagree-control.css (T15)", () => {
     ).toMatchObject({ "min-height": "24px" });
   });
 
-  test("below 768 px: 44 px targets, 16 px field text, a 44 px slot and a dock-clearing scroll margin", () => {
+  test("below 768 px: 44 px targets, 16 px field text and a 44 px slot", () => {
     for (const selector of [
       ".mm-disagree-trigger",
       ".mm-disagree-input",
@@ -94,7 +94,62 @@ describe("disagree-control.css (T15)", () => {
     }
     expect(declared(".mm-disagree-input", [MOBILE])).toMatchObject({
       "font-size": "16px",
-      "scroll-margin-bottom": "96px",
+    });
+  });
+
+  // PR #34 review (S52-IAC-5): S2.5's result-grid rule clears the dock for
+  // every input and button in an ok panel, with the safe-area inset; a local
+  // constant would lose to it on specificity and be too small with a notch.
+  test("the dock clearance is S2.5's result-grid rule, not a local constant", () => {
+    const declaresScrollMargin = extractRules(CSS).some((r) =>
+      r.declarations.some((d) => d.property.startsWith("scroll-margin")),
+    );
+    expect(declaresScrollMargin).toBe(false);
+    const result = readFileSync(
+      path.join(__dirname, "../app/[card]/result.css"),
+      "utf8",
+    );
+    const grid = extractRules(result).find(
+      (r) =>
+        r.atRules.join("|") === MOBILE &&
+        /\.mm-result\[data-status="ok"\]\s+\.mm-result-grid\s+:is\(a, button, input, \[tabindex\]\)/.test(
+          r.selector,
+        ),
+    );
+    expect(
+      grid?.declarations.find((d) => d.property === "scroll-margin-bottom")
+        ?.value,
+    ).toBe("calc(85px + max(12px, env(safe-area-inset-bottom)))");
+    const view = readFileSync(
+      path.join(__dirname, "../app/[card]/result-view.tsx"),
+      "utf8",
+    );
+    const gridAt = view.indexOf('className="mm-result-grid"');
+    const controlAt = view.indexOf("<DisagreeControl");
+    expect(gridAt).toBeGreaterThan(-1);
+    expect(controlAt).toBeGreaterThan(gridAt);
+  });
+
+  // S52-IAC-6: the field's focus indicator is the buttons' sapphire outline
+  // (about 4.5:1), not only the ruby border (about 2.1:1 on glass).
+  test("the field shows the sapphire focus-visible outline", () => {
+    expect(declared(".mm-disagree-input:focus-visible")).toMatchObject({
+      outline: "2px solid var(--mox-sapphire-bright)",
+      "outline-offset": "2px",
+    });
+  });
+
+  // S52-IAC-4: the status line is always present in the ready slot; empty,
+  // it is visually hidden and out of flow, so the slot's height is unchanged.
+  test("an empty status line takes no space", () => {
+    expect(declared(".mm-disagree")).toMatchObject({ position: "relative" });
+    expect(declared(".mm-disagree-status:empty")).toMatchObject({
+      position: "absolute",
+      width: "1px",
+      height: "1px",
+      overflow: "hidden",
+      padding: "0",
+      border: "0",
     });
   });
 });

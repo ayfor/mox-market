@@ -5,6 +5,7 @@
 // transaction; every result carries only `status`; the default detach is
 // after(); a detached failure is logged and never thrown; no log line
 // carries an id, a reason or a session key.
+import { DISAGREE_HOURLY_LIMIT } from "@/lib/ops/limits";
 import { after } from "next/server";
 import { describe, expect, test, vi } from "vitest";
 import {
@@ -102,6 +103,7 @@ function deps(f: ReturnType<typeof fake>, extra: Record<string, unknown> = {}) {
       sessionKey: SESSION_A,
       client: f.client,
       bucket,
+      missBucket: createDisagreeBucket({ now: () => NOW.getTime() }),
       now: () => NOW,
       log: sink.log,
       detach: vi.fn(),
@@ -226,6 +228,43 @@ describe("the write (T3 d, T4 c)", () => {
     expect(sink.printed).toEqual(["[recommendation-log] disagree_not_found"]);
     expect(bucket.spent(SESSION_A)).toBe(0);
     expect(f.calls.transactions).toBe(0);
+  });
+
+  // PR #34 review (S52-ABUSE-2): unknown ids cost a lookup on logPrisma's
+  // pool of 2, which S5.1's writer shares. A session that keeps its cookie
+  // gets DISAGREE_HOURLY_LIMIT misses an hour; past that, an unknown-shaped
+  // request answers not_found with no query and no log line.
+  test("past the session's miss budget an id answers not_found with no lookup and no warning", async () => {
+    const f = fake({ row: null });
+    const missBucket = createDisagreeBucket({ now: () => NOW.getTime() });
+    const { sink, bucket, deps: d } = deps(f, { missBucket });
+    for (let i = 0; i < DISAGREE_HOURLY_LIMIT; i++) {
+      expect(await disagreeWith({ rowId: ROW, reason: "" }, d)).toEqual({
+        status: "not_found",
+      });
+    }
+    expect(f.calls.findUnique).toHaveLength(DISAGREE_HOURLY_LIMIT);
+    expect(sink.printed).toHaveLength(DISAGREE_HOURLY_LIMIT);
+    expect(await disagreeWith({ rowId: ROW, reason: "" }, d)).toEqual({
+      status: "not_found",
+    });
+    expect(f.calls.findUnique).toHaveLength(DISAGREE_HOURLY_LIMIT);
+    expect(sink.printed).toHaveLength(DISAGREE_HOURLY_LIMIT);
+    expect(bucket.spent(SESSION_A)).toBe(0);
+    // Another session is unaffected.
+    await disagreeWith(
+      { rowId: ROW, reason: "" },
+      { ...d, sessionKey: "9f1c2a4e-7b3d-4c8e-a1f0-5d6e7f8a9b0c" },
+    );
+    expect(f.calls.findUnique).toHaveLength(DISAGREE_HOURLY_LIMIT + 1);
+  });
+
+  test("a found row spends no miss", async () => {
+    const f = fake();
+    const missBucket = createDisagreeBucket({ now: () => NOW.getTime() });
+    const { deps: d } = deps(f, { missBucket });
+    await disagreeWith({ rowId: ROW, reason: "" }, d);
+    expect(missBucket.spent(SESSION_A)).toBe(0);
   });
 
   test("a refused bucket answers rate_limited and writes nothing", async () => {
