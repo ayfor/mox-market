@@ -608,8 +608,10 @@ describe("the skeleton's selector slots (S2.7 T10)", () => {
     ).toBe("152px");
   });
 
-  // S2.6 R-1 stays open: the grid's columns and the art's sizing are exactly
-  // origin/main's (e46ad55) rule text.
+  // The grid's columns and the art's sizing are exactly origin/main's
+  // (e46ad55) rule text. S2.10 (S2.10d4) closes S2.6 R-1 with option (b):
+  // the list gains exactly its two DESKTOP rules, the reserve and the art's
+  // centring, and every other entry is unchanged.
   test("no rule changes the result grid's columns or the card art's sizing", () => {
     const rules = extractRules(RESULT_CSS)
       .filter((r) => /mm-result-grid|mm-card-art/.test(r.selector))
@@ -653,6 +655,75 @@ describe("the skeleton's selector slots (S2.7 T10)", () => {
         '.mm-result[data-status="ok"] .mm-result-grid :is(a, button, input, [tabindex])',
         ["scroll-margin-bottom: 0"],
       ],
+      [
+        "@media (min-width: 1024px)",
+        ".mm-result-grid",
+        ["--mm-result-main-reserve: 581px"],
+      ],
+      ["@media (min-width: 1024px)", ".mm-card-art", ["align-self: center"]],
     ]);
+  });
+});
+
+// --- S2.10 T1 (AC-1 to AC-4; S2.10d1 to S2.10d3): art centring ------------
+describe("art centring (S2.10)", () => {
+  const DESKTOP = "@media (min-width: 1024px)";
+  const MOBILE = "@media (max-width: 767px)";
+  /** A value with the space Prettier puts inside wrapped parentheses removed. */
+  const tidy = (value: string) =>
+    value.replace(/\(\s+/g, "(").replace(/\s+\)/g, ")");
+  const rulesUnder = (atRules: string[]) =>
+    extractRules(RESULT_CSS).filter(
+      (r) => r.atRules.join("|") === atRules.join("|"),
+    );
+
+  test("DESKTOP holds exactly the reserve, the centred art, the column's min-heights and the panel's fill", () => {
+    const rules = rulesUnder([DESKTOP]).map((r) => [
+      r.selector.replace(/\s+/g, " ").trim(),
+      r.declarations.map((d) => `${d.property}: ${tidy(d.value)}`),
+    ]);
+    expect(rules).toEqual([
+      [".mm-result-grid", ["--mm-result-main-reserve: 581px"]],
+      [".mm-card-art", ["align-self: center"]],
+      [".mm-result-main", ["min-height: var(--mm-result-main-reserve)"]],
+      [
+        ".mm-skeleton .mm-result-main",
+        [
+          "min-height: max(var(--mm-result-main-reserve), var(--mm-skeleton-main-height, 0px))",
+        ],
+      ],
+      [".mm-result-main > .mm-rec-panel", ["flex: 1 0 auto"]],
+      [".mm-rec-panel > .mm-data-footer", ["margin-top: auto"]],
+    ]);
+  });
+
+  test("no rule at the top level or under MOBILE names the reserve or the remembered height, or sets the column's min-height", () => {
+    for (const atRules of [[], [MOBILE]]) {
+      const hits = rulesUnder(atRules).flatMap((r) =>
+        r.declarations
+          .filter(
+            (d) =>
+              /--mm-result-main-reserve|--mm-skeleton-main-height/.test(
+                `${d.property} ${d.value}`,
+              ) ||
+              (d.property === "min-height" &&
+                /\.mm-result-main\b/.test(r.selector)),
+          )
+          .map((d) => `${r.selector} { ${d.property}: ${d.value} }`),
+      );
+      expect(hits, atRules.join("") || "top level").toEqual([]);
+    }
+  });
+
+  test("the reserve and the remembered height appear under no other at-rule", () => {
+    const elsewhere = extractRules(RESULT_CSS)
+      .filter((r) => r.atRules.join("|") !== DESKTOP)
+      .flatMap((r) => r.declarations)
+      .filter((d) =>
+        /--mm-result-main-reserve|--mm-skeleton-main-height/.test(
+          `${d.property} ${d.value}`,
+        ),
+      );
+    expect(elsewhere).toEqual([]);
   });
 });
