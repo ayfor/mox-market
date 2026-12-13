@@ -125,8 +125,23 @@ const S51_TEST_FILES = [
   "tests/contract/log-write-entry-points.test.ts",
 ] as const;
 
+/** S5.2 T18: every test file S5.2 adds, all F5's. */
+const S52_TEST_FILES = [
+  "src/lib/recommendation-log/sanitize-reason.test.ts",
+  "src/lib/recommendation-log/disagree.test.ts",
+  "src/lib/recommendation-log/disagree.int.test.ts",
+  "src/lib/recommendation-log/disagree-bucket.test.ts",
+  "src/lib/session/anonymous-session.test.ts",
+  "src/app/api/recommendation-log/disagree/route.test.ts",
+  "src/app/api/recommendation-log/disagree/route.int.test.ts",
+  "src/components/disagree-client.test.ts",
+  "src/components/disagree-control.test.tsx",
+  "src/components/disagree-control-css.test.ts",
+  "tests/contract/disagree-reason-unread.test.ts",
+] as const;
+
 describe("featureOf", () => {
-  test.each([
+  test.each<readonly [string, string]>([
     ["src/lib/price-history/reader.test.ts", "F0 · Price History"],
     ["src/lib/price_history.int.test.ts", "F0 · Price History"],
     ["src/app/api/prices/sync-mtgjson/route.test.ts", "F0 · Price History"],
@@ -155,6 +170,9 @@ describe("featureOf", () => {
     ["src/app/[card]/disagree.test.tsx", "F5 · Recommendation Log"],
     // S5.1 T17: this story's new test files map to F5.
     ...S51_TEST_FILES.map((file) => [file, "F5 · Recommendation Log"] as const),
+    // S5.2 T18: this story's new test files map to F5, the session module too.
+    ...S52_TEST_FILES.map((file) => [file, "F5 · Recommendation Log"] as const),
+    ["src/lib/session/x.test.ts", "F5 · Recommendation Log"],
     ["src/app/[card]/page.test.tsx", "F2 · Live Evaluation"],
     ["src/app/evaluate/form.test.tsx", "F2 · Live Evaluation"],
     ["src/app/api/cards/route.test.ts", "F2 · Live Evaluation"],
@@ -364,13 +382,13 @@ describe("featureOf", () => {
     }
   });
 
-  test("the committed docs/test-report.md lists S5.1's test files under F5 and has no Unmapped row (S5.1 T17)", () => {
+  test("the committed docs/test-report.md lists S5.1's and S5.2's test files under F5 and has no Unmapped row (S5.1 T17, S5.2 T18)", () => {
     const report = readFileSync(
       path.join(__dirname, "..", "docs", "test-report.md"),
       "utf8",
     );
     expect(report).not.toMatch(/\|\s*Unmapped\s*\|/);
-    for (const file of S51_TEST_FILES) {
+    for (const file of [...S51_TEST_FILES, ...S52_TEST_FILES]) {
       expect(report, file).toContain(
         `| \`${file}\` | F5 · Recommendation Log |`,
       );

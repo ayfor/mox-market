@@ -38,6 +38,16 @@ export const UI_COPY = Object.freeze({
   navSoon: "soon",
   /** PrintingSelect's chip below 768 px, e.g. "MH2 · #12" (S2.5 AC-8, AC-14). */
   printingChip: "{SET} · #{collector_number}",
+  /** The Disagree control's quiet trigger under the reason line (F5 §UI; S5.2d12). */
+  disagreePrompt: "Disagree with this recommendation?",
+  /** After a disagree, on ok and not_found alike (F5 §UI and result shape). */
+  disagreeThanks: "Thanks — this helps tune the recommendations.",
+  /** On rate_limited (S5.2 AC-4, F5 result shape). */
+  disagreeRateLimited: "Too many reports — try again later",
+  /** The Disagree form's reason field: visible label and accessible name (Josh, 2026-12-13; S5.2 Deviation 1). */
+  disagreeFieldLabel: "Reason (optional)",
+  /** The Disagree form's submit button (Josh, 2026-12-13; S5.2 Deviation 1). */
+  disagreeSubmit: "Send",
 } as const);
 
 /** The finishes Phase 1 shows; etched is hidden (C1.08 = A). */

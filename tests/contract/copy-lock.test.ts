@@ -217,6 +217,9 @@ const EM_DASH_HOMES = [
   "src/lib/recommendation/copy.ts → REASON_COPY.insufficientData",
   "src/lib/recommendation/copy.ts → FALLBACK_NOTICE",
   "src/lib/recommendation/ui-copy.ts → UI_COPY.errorPanel",
+  // F5 §UI: the copy-lock allowlist extended in S5.2 (S5.2d12, Deviation 13).
+  "src/lib/recommendation/ui-copy.ts → UI_COPY.disagreeThanks",
+  "src/lib/recommendation/ui-copy.ts → UI_COPY.disagreeRateLimited",
 ];
 
 /**
@@ -347,7 +350,7 @@ describe("tamper-evident copy text (T17)", () => {
     expect(withGlyph.sort()).toEqual(Object.keys(GLYPH_HOMES).sort());
   });
 
-  test("U+2014 appears only in the insufficient_data sentence, the fallback notice and the error panel", () => {
+  test("U+2014 appears only in the insufficient_data sentence, the fallback notice, the error panel, the disagree thanks and the disagree rate-limit line", () => {
     const withDash = COPY_STRINGS.filter(({ text }) =>
       text.includes("\u2014"),
     ).map((s) => s.id);
@@ -565,11 +568,29 @@ describe("every locked sentence has one home (T19, C1.54)", () => {
       "Couldn't find that card",
       "At market price",
       "Market price via Scryfall (TCGplayer), updated daily",
+      // S5.2 T14: the Disagree control's three ruled strings.
+      "Disagree with this recommendation?",
+      "Thanks \u2014 this helps tune the recommendations.",
+      "Too many reports \u2014 try again later",
+      // Josh's ruling 2026-12-13 (S5.2 Deviation 1): the field label.
+      "Reason (optional)",
     ]) {
       expect(LOCKED.has(copyKey(sentence)), sentence).toBe(true);
     }
     expect(LOCKED.has(copyKey("Normal"))).toBe(false);
     expect(LOCKED.has(copyKey("soon"))).toBe(false);
+    // "Send" is a one-word label, like "soon": not a locked sentence.
+    expect(LOCKED.has(copyKey("Send"))).toBe(false);
+    for (const key of [
+      "disagreePrompt",
+      "disagreeThanks",
+      "disagreeRateLimited",
+      "disagreeFieldLabel",
+    ] as const) {
+      expect(LOCKED.get(copyKey(uiCopyModule.UI_COPY[key])), key).toBe(
+        "src/lib/recommendation/ui-copy.ts",
+      );
+    }
   });
 
   test("the locked templates hold every placeholder template but the printing option and chip (ADV-2; S2.5 AC-14)", () => {

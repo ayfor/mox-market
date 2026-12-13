@@ -12,6 +12,8 @@ import { describe, expect, test } from "vitest";
 const ROOT = path.resolve(__dirname, "..", "..");
 const toPosix = (p: string) => p.split(path.sep).join("/");
 const ACTIONS = "src/app/[card]/actions.ts";
+const DISAGREE_ROUTE = "src/app/api/recommendation-log/disagree/route.ts";
+const DISAGREE_CLIENT = "src/components/disagree-client.ts";
 const LOG_DIR = "src/lib/recommendation-log/";
 
 function filesUnder(dir: string): string[] {
@@ -84,17 +86,65 @@ const importsLog = (file: string) =>
   specifiers(parse(file)).some(
     (s) => target(file, s)?.startsWith(LOG_DIR.slice(0, -1)) ?? false,
   );
-const importsActions = (file: string) =>
+const importsModule = (module: string) => (file: string) =>
   specifiers(parse(file)).some(
-    (s) => target(file, s)?.replace(/\.tsx?$/, "") === ACTIONS.slice(0, -3),
+    (s) => target(file, s)?.replace(/\.tsx?$/, "") === module.slice(0, -3),
   );
+const importsActions = importsModule(ACTIONS);
+const importsDisagreeRoute = importsModule(DISAGREE_ROUTE);
+const importsDisagreeClient = importsModule(DISAGREE_CLIENT);
+
+/** Every exported name of a module: declarations and export lists. */
+function exportedNames(file: string): string[] {
+  const sf = parse(file);
+  return sf.statements.flatMap((st) => {
+    if (ts.isExportDeclaration(st) && st.exportClause) {
+      return ts.isNamedExports(st.exportClause)
+        ? st.exportClause.elements.map((e) => e.name.text)
+        : [];
+    }
+    const mods = ts.canHaveModifiers(st) ? ts.getModifiers(st) : undefined;
+    if (!mods?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) return [];
+    if (ts.isFunctionDeclaration(st)) return [st.name?.text ?? "?"];
+    if (ts.isVariableStatement(st)) {
+      return st.declarationList.declarations.map((d) => d.name.getText(sf));
+    }
+    return [];
+  });
+}
 
 describe("the log's only write entry point is the Server Action (T8, AC-6)", () => {
-  test("src/lib/recommendation-log/ is imported (at runtime) only by actions.ts outside the directory", () => {
+  test("src/lib/recommendation-log/ is imported (at runtime) only by actions.ts and the disagree route outside the directory (S5.2 T12)", () => {
     const importers = SRC.filter(
       (f) => !f.startsWith(LOG_DIR) && importsLog(f),
     );
-    expect(importers).toEqual([ACTIONS]);
+    expect(importers.sort()).toEqual([ACTIONS, DISAGREE_ROUTE].sort());
+  });
+
+  test("the disagree route is a route handler, not a Server Action: no directive, POST plus 405 handlers, dynamic (S5.2 T12, Deviation 6)", () => {
+    const sf = parse(DISAGREE_ROUTE);
+    const first = sf.statements[0];
+    const directive =
+      ts.isExpressionStatement(first) && ts.isStringLiteral(first.expression);
+    expect(directive).toBe(false);
+    expect(exportedNames(DISAGREE_ROUTE).sort()).toEqual(
+      [
+        "DELETE",
+        "DISAGREE_BODY_MAX_BYTES",
+        "GET",
+        "HEAD",
+        "OPTIONS",
+        "PATCH",
+        "POST",
+        "PUT",
+        "dynamic",
+      ].sort(),
+    );
+    // No "use server" module anywhere names the disagree path.
+    const serverModules = SRC.filter((f) =>
+      /^\s*["']use server["']/.test(readFileSync(path.join(ROOT, f), "utf8")),
+    );
+    expect(serverModules).toEqual([ACTIONS]);
   });
 
   test('actions.ts starts with "use server" and exports only logRecommendation', () => {
@@ -119,17 +169,30 @@ describe("the log's only write entry point is the Server Action (T8, AC-6)", () 
     ).toEqual([]);
   });
 
-  test("no route.ts and no page.tsx imports the log or the action", () => {
+  test("no route.ts but the disagree route, and no page.tsx, imports the log or the action", () => {
     const entries = SRC.filter((f) => /\/(route\.ts|page\.tsx)$/.test(f));
     expect(entries.length).toBeGreaterThan(3);
-    expect(entries.filter((f) => importsLog(f) || importsActions(f))).toEqual(
-      [],
-    );
+    expect(
+      entries.filter(
+        (f) =>
+          f !== DISAGREE_ROUTE &&
+          (importsLog(f) || importsActions(f) || importsDisagreeRoute(f)),
+      ),
+    ).toEqual([]);
+    expect(importsActions(DISAGREE_ROUTE)).toBe(false);
   });
 
-  test("the action is handed to the panel by the server-side ResultView only", () => {
+  test("the log action is handed to the panel by the server-side ResultView only; the disagree route is reached only by the control's fetch", () => {
     expect(SRC.filter(importsActions)).toEqual([
       "src/app/[card]/result-view.tsx",
     ]);
+    expect(SRC.filter(importsDisagreeRoute)).toEqual([]);
+    expect(SRC.filter(importsDisagreeClient)).toEqual([
+      "src/components/disagree-control.tsx",
+    ]);
+    const client = readFileSync(path.join(ROOT, DISAGREE_CLIENT), "utf8");
+    expect(client).toContain(
+      `"/${DISAGREE_ROUTE.replace(/^src\/app\//, "").replace(/\/route\.ts$/, "")}"`,
+    );
   });
 });

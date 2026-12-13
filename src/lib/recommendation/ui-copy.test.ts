@@ -9,7 +9,7 @@ import { MAX_ASKING_PRICE_CENTS, MIN_ASKING_PRICE_CENTS } from "./limits";
 import { FINISH_LABELS, UI_COPY } from "./ui-copy";
 
 describe("UI_COPY is F1's UI-strings table (T14)", () => {
-  test("every string equals F1's text, 16 keys (S2.5 AC-14 adds printingChip)", () => {
+  test("every string equals F1's text, 21 keys (S2.5 AC-14 adds printingChip; S5.2 T14 adds the five disagree strings)", () => {
     expect(UI_COPY).toStrictEqual({
       errorPanel: "Couldn't reach price data — try again.",
       submitHelper: "Enter a card and a price.",
@@ -27,8 +27,19 @@ describe("UI_COPY is F1's UI-strings table (T14)", () => {
       printingOption: "{set_name} ({SET}) · #{collector_number}",
       navSoon: "soon",
       printingChip: "{SET} · #{collector_number}",
+      disagreePrompt: "Disagree with this recommendation?",
+      disagreeThanks: "Thanks \u2014 this helps tune the recommendations.",
+      disagreeRateLimited: "Too many reports \u2014 try again later",
+      disagreeFieldLabel: "Reason (optional)",
+      disagreeSubmit: "Send",
     });
-    expect(Object.keys(UI_COPY)).toHaveLength(16);
+    expect(Object.keys(UI_COPY)).toHaveLength(21);
+  });
+
+  test("the Disagree form's field label and submit are Josh's wording (S5.2 Deviation 1, ruled 2026-12-13)", () => {
+    // "suggestions approved": Bitey's "Reason (optional)" and "Send", verbatim.
+    expect(UI_COPY.disagreeFieldLabel).toBe("Reason (optional)");
+    expect(UI_COPY.disagreeSubmit).toBe("Send");
   });
 
   test("FINISH_LABELS is Normal and Foil, with no etched key (C1.08 = A)", () => {

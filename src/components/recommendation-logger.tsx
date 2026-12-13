@@ -11,6 +11,10 @@
 // neither and sends nothing. It renders nothing of its own, never delays the
 // panel, and gives the row id (or null) to useLogRowId() for S5.2's control.
 // The id lives only in client state, never in the server-rendered HTML.
+// useLogState() tells S5.2's control whether a log is in flight, so the panel
+// can reserve the control's line before the id arrives (S5.2 Deviation 10);
+// the triggers are taken in a layout effect, so that state is in the first
+// paint.
 //
 // Both triggers are always consumed together, and LogTriggerHandoff consumes
 // them on the panels that cannot log, so no trigger outlives the navigation
@@ -21,17 +25,39 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
 } from "react";
 import { useResultNavigation } from "./result-navigation";
 
-const LogRowIdContext = createContext<string | null>(null);
+/**
+ * Where this panel's log stands (S5.2d10):
+ *   none      no log was triggered (reload, shared link, no logger)
+ *   pending   the log action is in flight
+ *   logged    a row was written; useLogRowId() is its id
+ *   unlogged  the action answered no row, or rejected
+ */
+export type LogState = "none" | "pending" | "logged" | "unlogged";
+
+interface LogContextValue {
+  readonly state: LogState;
+  readonly rowId: string | null;
+}
+
+const NO_LOG: LogContextValue = Object.freeze({ state: "none", rowId: null });
+
+const LogRowIdContext = createContext<LogContextValue>(NO_LOG);
 
 /** This panel's recommendation_log row id; null until (and unless) one is written. */
 export function useLogRowId(): string | null {
-  return useContext(LogRowIdContext);
+  return useContext(LogRowIdContext).rowId;
+}
+
+/** Where this panel's log stands (S5.2d10). */
+export function useLogState(): LogState {
+  return useContext(LogRowIdContext).state;
 }
 
 /** The Server Action's shape (logRecommendation in src/app/[card]/actions.ts). */
@@ -68,11 +94,13 @@ export function RecommendationLogger({
   children,
 }: RecommendationLoggerProps) {
   const { takeSwitchLog } = useResultNavigation();
-  const [rowId, setRowId] = useState<string | null>(null);
+  const [log, setLog] = useState<LogContextValue>(NO_LOG);
   // Strict Mode mounts twice; the log goes out once.
   const sent = useRef(false);
 
-  useEffect(() => {
+  // A layout effect, so "pending" lands before the first paint and the
+  // control's line is reserved without a shift (S5.2 Deviation 10).
+  useLayoutEffect(() => {
     if (sent.current) return;
     const href = window.location.pathname + window.location.search;
     // Both are taken, so neither is left for a later visit (S51-UNHAPPY-1).
@@ -80,21 +108,25 @@ export function RecommendationLogger({
     const submitted = takeSubmitMarker();
     if (!switched && !submitted) return;
     sent.current = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the reserved slot must be in the first paint (S5.2 Deviation 10)
+    setLog({ state: "pending", rowId: null });
     Promise.resolve()
       .then(() => action(request))
       .then(
         (result) =>
-          setRowId(typeof result?.rowId === "string" ? result.rowId : null),
-        () => undefined,
+          setLog(
+            typeof result?.rowId === "string"
+              ? { state: "logged", rowId: result.rowId }
+              : { state: "unlogged", rowId: null },
+          ),
+        () => setLog({ state: "unlogged", rowId: null }),
       );
     // One log per mount: a new query remounts the keyed panel.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
-    <LogRowIdContext.Provider value={rowId}>
-      {children}
-    </LogRowIdContext.Provider>
+    <LogRowIdContext.Provider value={log}>{children}</LogRowIdContext.Provider>
   );
 }
 
