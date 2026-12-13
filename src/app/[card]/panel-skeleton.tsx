@@ -20,9 +20,15 @@
 // status and aria-busy announce the pending state; the indicators are
 // aria-hidden. With `indicatorElapsedMs` they resume a wait the pending
 // skeleton already showed (critique S27-RACE-1).
+//
+// S2.10 (AC-3, S2.10d1): with `mainHeight` the root carries the last settled
+// panel's result-column height as --mm-skeleton-main-height. From 1024 px the
+// column takes at least that height, so the centred art does not move when
+// a taller panel gives way to this skeleton. 0 sets nothing.
 import { LoadingIndicator } from "@/components/loading-indicator";
 import { LOADING_LABEL } from "@/lib/copy/result-labels";
 import { UI_COPY } from "@/lib/recommendation/ui-copy";
+import type { CSSProperties } from "react";
 
 const TILE_SLOTS = ["delta", "trend", "range", "volatility"] as const;
 
@@ -34,6 +40,7 @@ export function PanelSkeleton({
   dock = false,
   chipRowHeight = DEFAULT_CHIP_ROW_HEIGHT,
   indicatorElapsedMs = 0,
+  mainHeight = 0,
 }: {
   /** Reserve the stale banner above the grid, as the ok panel shows it. */
   readonly staleBanner?: boolean;
@@ -43,7 +50,15 @@ export function PanelSkeleton({
   readonly chipRowHeight?: number;
   /** How long the wait the selector slots show has run, in ms (S27-RACE-1). */
   readonly indicatorElapsedMs?: number;
+  /** The last settled panel's .mm-result-main height in px; 0 for none (S2.10d7). */
+  readonly mainHeight?: number;
 }) {
+  const style =
+    mainHeight > 0
+      ? ({
+          "--mm-skeleton-main-height": `${mainHeight}px`,
+        } as CSSProperties)
+      : undefined;
   return (
     <div
       className="mm-result mm-skeleton"
@@ -51,6 +66,7 @@ export function PanelSkeleton({
       aria-busy="true"
       aria-label={LOADING_LABEL}
       data-dock={dock || undefined}
+      style={style}
     >
       {staleBanner && (
         <p
