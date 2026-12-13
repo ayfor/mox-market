@@ -61,11 +61,12 @@ export const RATE_MAX_E4 = 30_000;
  * day's rate, so with every run succeeding the worst case is six days: after
  * Christmas on a Thursday or Friday the 2026-12-29 observation is first
  * stored on 2026-12-30, which until then reads 2026-12-24 (critique
- * S29-SCHEMA-2). Seven leaves one failed or late run of margin there, two
- * make CAD unavailable until the next good run; it still refuses a rate the
- * cron has not refreshed for a week. Eight is the alternative, for Josh.
+ * S29-SCHEMA-2). Eight leaves two failed or late runs of margin there; a
+ * third makes CAD unavailable until the next good run. It still refuses a
+ * rate the cron has not refreshed for over a week. Josh ruled eight on
+ * 2026-12-13 ("go with 8 days"); seven was the first build's value.
  */
-export const RATE_MAX_AGE_DAYS = 7;
+export const RATE_MAX_AGE_DAYS = 8;
 
 /** A failed rate read logs at most once per instance per this interval (S2.9d8). */
 export const RATE_LOG_INTERVAL_MS = 600_000;

@@ -6,7 +6,7 @@
 // one, a CAD evaluation is `currency_unavailable`, the cron's rate step is
 // `db_failed`, and the MTGJson half of the handler still answers 200 with
 // its run row. Then 0003 is deployed onto the same database: an empty table
-// is `missing`, a row 8 days old `stale`, a current row ok. Localhost only
+// is `missing`, a row 9 days old `stale`, a current row ok. Localhost only
 // (S0.1d10); skips with a warning without a server, fails in CI.
 import type { PrismaClient } from "@/generated/prisma/client";
 import {
@@ -254,11 +254,11 @@ describe.skipIf(!server.reachable)(
         ).toEqual({ status: "unavailable", why: "missing" });
       });
 
-      test("one row 8 days old is stale", async () => {
+      test("one row 9 days old is stale", async () => {
         await withClient(db.url, (c) =>
           c.query(
             `INSERT INTO reference_rates (series, date, rate_e4, source)
-               VALUES ('FXUSDCAD', '2026-10-02', 13950, 'test')`,
+               VALUES ('FXUSDCAD', '2026-10-01', 13950, 'test')`,
           ),
         );
         expect(

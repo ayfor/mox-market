@@ -1,6 +1,6 @@
 // S2.9 T7 (AC-5; S2.9d4, S2.9d8, S2.9d10): the stored rate as the page uses
 // it. Every failure is `unavailable` with its reason and nothing throws; a
-// rate older than 7 days is stale; the read is raced to 500 ms warm and
+// rate older than 8 days is stale; the read is raced to 500 ms warm and
 // 3,000 ms cold; a failure logs at most once per reader per 10 minutes.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
@@ -62,7 +62,8 @@ describe("loadUsableRate (T7)", () => {
 
   test.each([
     ["7 days old is ok", "2026-12-18", "ok"],
-    ["8 days old is stale", "2026-12-19", "stale"],
+    ["8 days old is ok", "2026-12-19", "ok"],
+    ["9 days old is stale", "2026-12-20", "stale"],
   ])("%s", async (_n, asOf, status) => {
     const result = await loadUsableRate({
       reader: rows(ROW),
@@ -87,7 +88,8 @@ describe("loadUsableRate (T7)", () => {
       "ok",
     ],
     ["2026-12-31, 7 days, is ok", "2026-12-31", "ok"],
-    ["2027-01-01, 8 days, is stale", "2027-01-01", "stale"],
+    ["2027-01-01, 8 days, is ok", "2027-01-01", "ok"],
+    ["2027-01-02, 9 days, is stale", "2027-01-02", "stale"],
   ])("holiday gap (latest 2026-12-24): %s", async (_n, asOf, status) => {
     const result = await loadUsableRate({
       reader: rows({ date: "2026-12-24", rateE4: 13925 }),

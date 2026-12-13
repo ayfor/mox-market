@@ -1,6 +1,7 @@
 // S2.9's currency strings (Deviation 1): the selector's label and option
 // names, the CAD marker, the reference-rate note and the unavailable reason.
-// No ruled wording exists for any of them, so each is plain wording for Josh
+// Josh approved all of them on 2026-12-13 ("wording approved"). Before that
+// no ruled wording existed for any of them, so each was plain wording for Josh
 // to rule on; S1.3's copy checks cover this module like every module under
 // src/lib/copy. USD's sign stays FORM_LABELS.pricePrefix ("$"), its one
 // home. String literals only, so client components may import it.
