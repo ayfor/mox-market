@@ -254,6 +254,15 @@ const DECLARED_PLACEHOLDERS: Record<string, string[]> = {
     "SET",
     "collector_number",
   ],
+  // S2.8 (Deviation 1): the price graph's text alternative.
+  "src/lib/copy/price-graph.ts → PRICE_GRAPH_COPY.summary": [
+    "start",
+    "end",
+    "low",
+    "high",
+    "latest",
+    "asking",
+  ],
 };
 
 /**

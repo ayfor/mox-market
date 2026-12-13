@@ -32,6 +32,9 @@
 // a wide-only line MOBILE hides, so a Retry that lands on a card with chips
 // keeps the art still and phones stay as S2.5d12 left them (critique
 // S211-LS-1).
+//
+// S2.8 (AC-8, S2.8d5): the graph placeholder, last in the column, at the
+// graph panel's fixed 240 px, so the page below does not move when it lands.
 import { LoadingIndicator } from "@/components/loading-indicator";
 import { LOADING_LABEL } from "@/lib/copy/result-labels";
 import { UI_COPY } from "@/lib/recommendation/ui-copy";
@@ -157,6 +160,10 @@ export function PanelSkeleton({
               ))}
             </div>
           </div>
+          <div
+            className="mm-price-graph mm-skeleton-block"
+            data-skeleton-part="graph"
+          />
         </div>
       </div>
       <div className="mm-skeleton-dock" data-skeleton-part="dock" />

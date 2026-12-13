@@ -1,0 +1,358 @@
+// S2.8 T3 (AC-2, AC-3, AC-5, AC-7), T4 (AC-4) and T5 (AC-6, AC-10): the
+// price graph by props. The text alternative, labels and empty states come
+// from the copy modules; every price goes through the one formatting helper;
+// the component is a server component with no colour of its own.
+import { MONTH_LABELS, PRICE_GRAPH_COPY } from "@/lib/copy/price-graph";
+import { FORM_LABELS } from "@/lib/copy/result-labels";
+import type { Evaluation } from "@/lib/evaluation/build-evaluation";
+import { formatCents } from "@/lib/evaluation/tiles";
+import { dailyHistory, flat, ramp } from "@/lib/recommendation/fixtures";
+import type { PriceSnapshot } from "@/lib/recommendation/types";
+import { UI_COPY } from "@/lib/recommendation/ui-copy";
+import { render, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { ASK_DASH, PriceGraph } from "./price-graph";
+
+vi.mock("@/lib/evaluation/tiles", async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import("@/lib/evaluation/tiles")>();
+  return { ...original, formatCents: vi.fn(original.formatCents) };
+});
+
+beforeEach(() => {
+  vi.mocked(formatCents).mockClear();
+});
+
+type OkEvaluation = Extract<Evaluation, { status: "ok" }>;
+
+const AS_OF = "2026-10-10";
+const RISING = dailyHistory(AS_OF, ramp(30, 5000, 50));
+const FALLING = dailyHistory(AS_OF, ramp(30, 6450, -50));
+const FLAT = dailyHistory(AS_OF, flat(30, 5917));
+const row = (date: string, priceCents: number): PriceSnapshot => ({
+  date,
+  priceCents,
+});
+const GAPPY: PriceSnapshot[] = [
+  ...["09-10", "09-11", "09-12", "09-13", "09-14"].map((d, i) =>
+    row(`2026-${d}`, 5000 + 50 * i),
+  ),
+  ...["09-20", "09-21", "09-22", "09-23", "09-24"].map((d) =>
+    row(`2026-${d}`, 5300),
+  ),
+  row("2026-10-01", 5250),
+  ...["10-05", "10-06", "10-07", "10-08", "10-09"].map((d, i) =>
+    row(`2026-${d}`, 5100 + 50 * i),
+  ),
+];
+const TWO = [row("2026-10-08", 5900), row("2026-10-09", 5917)];
+const SINGLE = [row("2026-10-09", 5917)];
+
+/** The fields PriceGraph reads; the rest of an ok evaluation is not drawn. */
+function okWith(
+  rows: readonly PriceSnapshot[],
+  askingPriceCents: number,
+  historyUnavailable = false,
+): OkEvaluation {
+  return {
+    status: "ok",
+    priceHistory: { asOf: AS_OF, rows },
+    askingPriceCents,
+    historyUnavailable,
+  } as unknown as OkEvaluation;
+}
+
+const NAMES: [string, readonly PriceSnapshot[], number, string][] = [
+  [
+    "RISING, 5400",
+    RISING,
+    5400,
+    "Price history, Sep 10 to Oct 9: low $50.00, high $64.50, latest $64.50. Your price $54.00.",
+  ],
+  [
+    "FALLING, 5400",
+    FALLING,
+    5400,
+    "Price history, Sep 10 to Oct 9: low $50.00, high $64.50, latest $50.00. Your price $54.00.",
+  ],
+  [
+    "FLAT, 5917",
+    FLAT,
+    5917,
+    "Price history, Sep 10 to Oct 9: low $59.17, high $59.17, latest $59.17. Your price $59.17.",
+  ],
+  [
+    "GAPPY, 5200",
+    GAPPY,
+    5200,
+    "Price history, Sep 10 to Oct 9: low $50.00, high $53.00, latest $53.00. Your price $52.00.",
+  ],
+  [
+    "TWO, 5400",
+    TWO,
+    5400,
+    "Price history, Oct 8 to Oct 9: low $59.00, high $59.17, latest $59.17. Your price $54.00.",
+  ],
+  [
+    "RISING, 100000",
+    RISING,
+    100000,
+    "Price history, Sep 10 to Oct 9: low $50.00, high $64.50, latest $64.50. Your price $1,000.00.",
+  ],
+  [
+    "RISING, 1",
+    RISING,
+    1,
+    "Price history, Sep 10 to Oct 9: low $50.00, high $64.50, latest $64.50. Your price $0.01.",
+  ],
+];
+
+const vertexCount = (d: string) => (d.match(/[ML]/g) ?? []).length;
+
+describe("the graph (S2.8 T3)", () => {
+  test.each(NAMES)(
+    "%s: the svg's accessible name",
+    (_n, rows, asking, name) => {
+      const { container } = render(
+        <PriceGraph evaluation={okWith(rows, asking)} />,
+      );
+      const svg = screen.getByRole("img", { name });
+      expect(svg.tagName.toLowerCase()).toBe("svg");
+      expect(
+        screen.getByRole("heading", { name: PRICE_GRAPH_COPY.heading }),
+      ).toBeInTheDocument();
+      const askLabel = container.querySelector(".mm-price-graph-label--ask")!;
+      expect(askLabel.textContent).toBe(
+        `${FORM_LABELS.price} ${formatCentsOriginal(asking)}`,
+      );
+      // One dashed asking line, after every series and dot path (AC-2).
+      const asks = container.querySelectorAll("line.mm-price-graph-ask");
+      expect(asks).toHaveLength(1);
+      expect(asks[0].getAttribute("stroke-dasharray")).toBe(ASK_DASH);
+      expect(ASK_DASH.trim()).not.toBe("");
+      const marks = [
+        ...svg.querySelectorAll(
+          "path.mm-price-graph-series, path.mm-price-graph-dot, line.mm-price-graph-ask",
+        ),
+      ];
+      expect(marks.at(-1)).toBe(asks[0]);
+      // The x labels are the window's ends.
+      const dates = [...container.querySelectorAll(".mm-price-graph-date")].map(
+        (el) => el.textContent,
+      );
+      expect(dates).toEqual(["Sep 10", "Oct 10"]);
+      // Every label is hidden from assistive tech; the svg's name carries the facts.
+      for (const label of container.querySelectorAll(
+        ".mm-price-graph-label, .mm-price-graph-date",
+      )) {
+        expect(
+          label.closest('[aria-hidden="true"]'),
+          label.textContent!,
+        ).not.toBeNull();
+      }
+      // Every vertex is a stored row (AC-3).
+      const ds = [
+        ...svg.querySelectorAll(
+          "path.mm-price-graph-series, path.mm-price-graph-dot",
+        ),
+      ].map((p) => p.getAttribute("d")!);
+      expect(ds.reduce((n, d) => n + vertexCount(d), 0)).toBe(rows.length);
+    },
+  );
+
+  test("GAPPY: three runs and one dot, a zero-length subpath; 16 vertices in all (AC-3)", () => {
+    const { container } = render(
+      <PriceGraph evaluation={okWith(GAPPY, 5200)} />,
+    );
+    const series = [
+      ...container.querySelectorAll("path.mm-price-graph-series"),
+    ];
+    const dots = [...container.querySelectorAll("path.mm-price-graph-dot")];
+    expect(series).toHaveLength(3);
+    expect(dots).toHaveLength(1);
+    expect(dots[0].getAttribute("d")).toMatch(/^M [\d.]+ [\d.]+ h 0$/);
+    for (const s of series) {
+      expect(s.getAttribute("d")!.match(/M/g)).toHaveLength(1);
+      expect(vertexCount(s.getAttribute("d")!)).toBe(5);
+    }
+    const total = [...series, ...dots].reduce(
+      (n, p) => n + vertexCount(p.getAttribute("d")!),
+      0,
+    );
+    expect(total).toBe(16);
+  });
+
+  test("the y labels: low and high for RISING, one for FLAT", () => {
+    const rising = render(<PriceGraph evaluation={okWith(RISING, 5400)} />);
+    expect(
+      [
+        ...rising.container.querySelectorAll(".mm-price-graph-label--price"),
+      ].map((el) => el.textContent),
+    ).toEqual(["$64.50", "$50.00"]);
+    rising.unmount();
+    const flatGraph = render(<PriceGraph evaluation={okWith(FLAT, 5917)} />);
+    expect(
+      [
+        ...flatGraph.container.querySelectorAll(".mm-price-graph-label--price"),
+      ].map((el) => el.textContent),
+    ).toEqual(["$59.17"]);
+    expect(
+      flatGraph.container.querySelectorAll("line.mm-price-graph-rule"),
+    ).toHaveLength(1);
+  });
+
+  test("labels reach CSS as a position, never a colour", () => {
+    const { container } = render(
+      <PriceGraph evaluation={okWith(RISING, 5400)} />,
+    );
+    for (const label of container.querySelectorAll<HTMLElement>(
+      ".mm-price-graph-label",
+    )) {
+      const y = Number(label.style.getPropertyValue("--mm-graph-y"));
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y).toBeLessThanOrEqual(1);
+      expect(label.getAttribute("style")).not.toMatch(/color|#|rgb/);
+    }
+  });
+
+  test("the asking label drops below its line when the line is near the top", () => {
+    const high = render(<PriceGraph evaluation={okWith(RISING, 100000)} />);
+    expect(
+      high.container.querySelector(".mm-price-graph-label--ask"),
+    ).toHaveClass("mm-price-graph-label--below");
+    high.unmount();
+    const plain = render(<PriceGraph evaluation={okWith(RISING, 5400)} />);
+    expect(
+      plain.container.querySelector(".mm-price-graph-label--ask"),
+    ).not.toHaveClass("mm-price-graph-label--below");
+  });
+
+  test("every price string comes through the one helper (S2.8d8)", () => {
+    const { container } = render(
+      <PriceGraph evaluation={okWith(RISING, 5400)} />,
+    );
+    const formatted = vi
+      .mocked(formatCents)
+      .mock.results.map((r) => r.value as string);
+    const prices =
+      (container.textContent ?? "").match(/\$[\d,]+\.\d{2}/g) ?? [];
+    const named =
+      container
+        .querySelector("svg")!
+        .getAttribute("aria-label")!
+        .match(/\$[\d,]+\.\d{2}/g) ?? [];
+    expect(prices.length + named.length).toBeGreaterThan(0);
+    for (const price of [...prices, ...named]) {
+      expect(formatted).toContain(price);
+    }
+    const source = readFileSync(
+      path.join(__dirname, "price-graph.tsx"),
+      "utf8",
+    );
+    expect(source.match(/formatCents\(/g)).toHaveLength(1);
+  });
+
+  test("month labels come from MONTH_LABELS", () => {
+    const { container } = render(<PriceGraph evaluation={okWith(TWO, 5400)} />);
+    const dates = [...container.querySelectorAll(".mm-price-graph-date")].map(
+      (el) => el.textContent!.split(" ")[0],
+    );
+    for (const month of dates) expect(MONTH_LABELS).toContain(month);
+  });
+});
+
+describe("empty states (S2.8 T4, AC-4)", () => {
+  test.each([
+    ["SINGLE", SINGLE],
+    ["EMPTY", []],
+  ])("%s: the too-little-history text, no svg", (_n, rows) => {
+    const { container } = render(
+      <PriceGraph evaluation={okWith(rows, 5400)} />,
+    );
+    const section = container.querySelector("section.mm-price-graph")!;
+    expect(section).not.toBeNull();
+    expect(section.querySelector("h2")).toHaveTextContent(
+      PRICE_GRAPH_COPY.heading,
+    );
+    expect(section.querySelector("p.mm-price-graph-empty")).toHaveTextContent(
+      PRICE_GRAPH_COPY.empty,
+    );
+    expect(PRICE_GRAPH_COPY.empty).toBe("Not enough price history to graph.");
+    expect(container.querySelector("svg")).toBeNull();
+  });
+
+  test("historyUnavailable: the failed-read text, no svg, even with rows", () => {
+    for (const rows of [[], RISING]) {
+      const { container, unmount } = render(
+        <PriceGraph evaluation={okWith(rows, 5400, true)} />,
+      );
+      const section = container.querySelector("section.mm-price-graph")!;
+      expect(section.querySelector("h2")).toHaveTextContent(
+        PRICE_GRAPH_COPY.heading,
+      );
+      expect(section.querySelector("p.mm-price-graph-empty")?.textContent).toBe(
+        UI_COPY.historyUnavailable,
+      );
+      expect(UI_COPY.historyUnavailable).toBe(
+        "Price history temporarily unavailable",
+      );
+      expect(container.querySelector("svg")).toBeNull();
+      unmount();
+    }
+  });
+});
+
+describe("colour and server-only (S2.8 T5, AC-6, AC-10)", () => {
+  const COMPONENT = readFileSync(
+    path.join(__dirname, "price-graph.tsx"),
+    "utf8",
+  );
+  const MODEL = readFileSync(
+    path.join(__dirname, "..", "..", "lib", "evaluation", "price-graph.ts"),
+    "utf8",
+  );
+  const COLOUR_KEYWORDS =
+    /\b(red|green|blue|white|black|gr[ae]y|yellow|orange|purple|pink|cyan|magenta|navy|teal|silver|gold)\b/i;
+
+  test('no "use client", no hook call, no event handler prop', () => {
+    expect(COMPONENT).not.toMatch(/["']use client["']/);
+    expect(COMPONENT).not.toMatch(/\buse[A-Z]\w*\(/);
+    expect(COMPONENT).not.toMatch(/\son[A-Z]\w*=/);
+  });
+
+  test("no literal colour in the component or the model", () => {
+    for (const source of [COMPONENT, MODEL]) {
+      const code = source
+        .replace(/\/\/.*$/gm, "")
+        .replace(/\/\*[\s\S]*?\*\//g, "");
+      expect(code).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+      expect(code).not.toMatch(/\b(rgba?|hsla?)\(/i);
+      expect(code).not.toMatch(COLOUR_KEYWORDS);
+    }
+  });
+
+  test("no element carries a fill or stroke colour attribute", () => {
+    for (const [, rows, asking] of NAMES) {
+      const { container, unmount } = render(
+        <PriceGraph evaluation={okWith(rows, asking)} />,
+      );
+      for (const el of container.querySelectorAll("*")) {
+        expect(el.hasAttribute("fill"), el.outerHTML).toBe(false);
+        expect(el.hasAttribute("stroke"), el.outerHTML).toBe(false);
+        expect(el.getAttribute("style") ?? "").not.toMatch(/color|fill|stroke/);
+      }
+      unmount();
+    }
+  });
+});
+
+/** The real formatter, for expected strings (the mock wraps it). */
+function formatCentsOriginal(cents: number): string {
+  const abs = Math.abs(cents);
+  const dollars = Math.floor(abs / 100)
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `$${dollars}.${(abs % 100).toString().padStart(2, "0")}`;
+}

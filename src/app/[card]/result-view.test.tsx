@@ -144,6 +144,8 @@ function evaluation(
     historyUnavailable: options.historyUnavailable ?? false,
     syncStale: options.syncStale ?? false,
     now: NOW,
+    priceHistory: { asOf: AS_OF, rows: history },
+    askingPriceCents: input.askingPriceCents,
   };
 }
 
@@ -532,7 +534,11 @@ describe("the card header (T25, AC-17, D2)", () => {
       ],
     });
     render(<ResultView evaluation={evaluation({ printing: dfc })} />);
-    expect(screen.getByRole("img")).toHaveAttribute("src", front);
+    // S2.8: the price graph's svg is also an img; the art is named for the card.
+    expect(screen.getByRole("img", { name: dfc.name })).toHaveAttribute(
+      "src",
+      front,
+    );
   });
 
   test("no image URI → no img", () => {
@@ -1071,7 +1077,12 @@ describe("the heading above the grid (S2.11)", () => {
       ]);
       const main = grid.querySelector(".mm-result-main")!;
       expect(main.querySelector(".mm-card-heading")).toBeNull();
-      expect(classesOf(main)).toEqual(["mm-selector-row", "mm-rec-panel"]);
+      // S2.8d14: the price graph is the column's last child.
+      expect(classesOf(main)).toEqual([
+        "mm-selector-row",
+        "mm-rec-panel",
+        "mm-price-graph",
+      ]);
       expect(main.lastElementChild!.tagName).toBe("SECTION");
       const h1s = container.querySelectorAll("h1");
       expect(h1s).toHaveLength(1);
@@ -1148,5 +1159,122 @@ describe("the heading above the grid (S2.11)", () => {
     expect(finishes.every((w) => w === "finish")).toBe(true);
     // The Finish select, and the phone's finish toggles beside it.
     expect(focusables.slice(5, -1)).toContain(finishSelect());
+  });
+});
+
+describe("price graph (S2.8)", () => {
+  const RISING_ROWS = dailyHistory(
+    AS_OF,
+    Array.from({ length: 30 }, (_, d) => 5000 + 50 * d),
+  );
+  const kinds: [
+    string,
+    (h: PriceSnapshot[]) => Extract<Evaluation, { status: "ok" }>,
+  ][] = [
+    ["buy", (history) => evaluation({ ...KINDS.buy, history })],
+    ["fair", (history) => evaluation({ ...KINDS.fair, history })],
+    ["wait", (history) => evaluation({ ...KINDS.wait, history })],
+    ["insufficient_data", (history) => insufficient({ history })],
+  ];
+  const classesOf = (el: Element) =>
+    [...el.children].map((child) => child.className.split(" ")[0]);
+
+  test.each(
+    kinds.flatMap(([kind, make]) => [
+      [`${kind} with RISING`, () => make(RISING_ROWS)] as const,
+      [`${kind} with EMPTY`, () => make([])] as const,
+    ]),
+  )(
+    "%s: the graph is the column's last child, after the decision panel",
+    (_name, make) => {
+      const { container } = render(<ResultView evaluation={make()} />);
+      const grid = container.querySelector(".mm-result-grid")!;
+      expect(classesOf(grid)).toEqual([
+        "mm-card-art",
+        "mm-card-heading",
+        "mm-result-main",
+      ]);
+      const main = grid.querySelector(".mm-result-main")!;
+      const last = main.lastElementChild!;
+      expect(last.tagName).toBe("SECTION");
+      expect(last).toHaveClass("mm-price-graph");
+      expect(last.previousElementSibling).toHaveClass("mm-rec-panel");
+      expect(last.previousElementSibling!.tagName).toBe("SECTION");
+      expect(container.querySelectorAll(".mm-price-graph")).toHaveLength(1);
+    },
+  );
+
+  test("the graph draws the evaluation's own rows and asking price", () => {
+    const { container } = render(
+      <ResultView
+        evaluation={evaluation({ ...KINDS.buy, history: RISING_ROWS })}
+      />,
+    );
+    expect(
+      screen.getByRole("img", {
+        name: "Price history, Sep 10 to Oct 9: low $50.00, high $64.50, latest $64.50. Your price $54.00.",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      container.querySelector(".mm-price-graph-label--ask"),
+    ).toHaveTextContent("Your price $54.00");
+  });
+
+  test("a failed read: the graph panel says the history is unavailable", () => {
+    const { container } = render(<ResultView evaluation={unavailable()} />);
+    expect(container.querySelector(".mm-price-graph-empty")?.textContent).toBe(
+      UI_COPY.historyUnavailable,
+    );
+    expect(container.querySelector(".mm-price-graph svg")).toBeNull();
+  });
+
+  test.each<[string, Evaluation]>([
+    ["error", { status: "error" }],
+    ["invalid", { status: "invalid" }],
+    ["ambiguous", { status: "ambiguous" }],
+    ["not_found", { status: "not_found" }],
+  ])("%s: no graph", (_name, e) => {
+    const { container } = render(<ResultView evaluation={e} />);
+    expect(container.querySelector(".mm-price-graph")).toBeNull();
+  });
+
+  test("with a query, the graph renders inside the logged ok view", () => {
+    const e = evaluation({ ...KINDS.buy, history: RISING_ROWS });
+    const { container } = render(
+      <ResultView
+        evaluation={e}
+        query={{
+          card: e.printing.name,
+          askingPriceCents: 5400,
+          finish: "normal",
+        }}
+      />,
+    );
+    const graph = container.querySelector(".mm-price-graph")!;
+    expect(graph).not.toBeNull();
+    expect(graph.closest('.mm-result[data-status="ok"]')).not.toBeNull();
+  });
+
+  test("a resubmit at a new price moves the asking line and its label (AC-9)", () => {
+    const at5400 = evaluation({ ...KINDS.buy, history: RISING_ROWS });
+    const { container, rerender } = render(<ResultView evaluation={at5400} />);
+    const yOf = () =>
+      Number(
+        container.querySelector("line.mm-price-graph-ask")!.getAttribute("y1"),
+      );
+    const before = yOf();
+    rerender(
+      <ResultView
+        evaluation={evaluation({
+          askingPriceCents: 6000,
+          history: RISING_ROWS,
+        })}
+      />,
+    );
+    expect(yOf()).not.toBe(before);
+    expect(yOf()).toBeLessThan(before);
+    expect(
+      container.querySelector(".mm-price-graph-label--ask"),
+    ).toHaveTextContent("Your price $60.00");
   });
 });

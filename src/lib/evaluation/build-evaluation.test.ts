@@ -60,7 +60,7 @@ import {
   type EvaluationDeps,
   type EvaluationQuery,
 } from "./build-evaluation";
-import { SCRYFALL_TIMEOUT_MS } from "./consts";
+import { HISTORY_TIMEOUT_MS, SCRYFALL_TIMEOUT_MS } from "./consts";
 import {
   defaultHistoryReader,
   emptyHistoryReader,
@@ -1653,4 +1653,98 @@ describe("the printing being priced is classified (S4.1 T8, AC-1; F4 Functionali
       expect(result.recommendation.signals.category?.age).toBe(age);
     },
   );
+});
+
+// --- S2.8 T9 (AC-1, AC-4, AC-9; S2.8d1): the graph's rows, no second read --
+describe("price history for the graph (S2.8)", () => {
+  const A = MH2_12_ID;
+  const B = MH2_328_ID;
+  const RISING = dailyHistory(AS_OF, ramp(30, 5000, 50));
+
+  test("one evaluation reads history once; the ok result carries that very array, asOf and the asking price", async () => {
+    const reader = fixtureReader(RISING);
+    let returned: unknown;
+    reader.getPriceHistory.mockImplementation(async () => {
+      const result = {
+        history: dailyHistory(AS_OF, ramp(30, 5000, 50)),
+        latestSnapshotAt: new Date("2026-10-10T06:00:00.000Z"),
+      };
+      returned = result.history;
+      return result;
+    });
+    const { deps } = depsWith({ reader });
+    const result = ok(await buildEvaluation(query(7499), deps));
+    expect(reader.getPriceHistory).toHaveBeenCalledTimes(1);
+    expect(reader.getHistoryFreshness).toHaveBeenCalledTimes(1);
+    expect(result.priceHistory.rows).toBe(returned);
+    expect(result.priceHistory.rows).toBe(computeSpy.mock.calls[0][1].history);
+    expect(result.priceHistory.asOf).toBe(AS_OF);
+    expect(result.askingPriceCents).toBe(7499);
+    expect(result.historyUnavailable).toBe(false);
+  });
+
+  const SERIES = {
+    [historyKey(A, "normal")]: dailyHistory(AS_OF, ramp(30, 5000, 50)),
+    [historyKey(A, "foil")]: dailyHistory(AS_OF, ramp(20, 6800, 45)),
+    [historyKey(B, "normal")]: dailyHistory(AS_OF, ramp(14, 5200, 10)),
+  };
+
+  test.each<[string, string, "normal" | "foil"]>([
+    ["printing A, normal", A, "normal"],
+    ["a finish switch to A foil", A, "foil"],
+    ["a printing switch to B", B, "normal"],
+  ])("%s: the graph gets that key's rows", async (_name, printing, finish) => {
+    const reader = keyedHistoryReader(SERIES, NOW);
+    const { deps } = depsWith({ reader });
+    const result = ok(
+      await buildEvaluation({ ...query(5400, finish), printing }, deps),
+    );
+    expect(reader.calls).toEqual([[printing, finish, AS_OF]]);
+    expect(result.priceHistory.rows).toEqual(
+      SERIES[historyKey(printing, finish)],
+    );
+  });
+
+  test("a foil request with no foil price (C1.21) graphs normal's rows", async () => {
+    const reader = keyedHistoryReader(SERIES, NOW);
+    const noFoilPrice = ESPER_SENTINEL_PRINTS.map((p) =>
+      p.id === A ? { ...p, prices: { ...p.prices, usd_foil: null } } : p,
+    );
+    const { deps } = depsWith({
+      reader,
+      getAllPrintings: async () => noFoilPrice,
+    });
+    const result = ok(
+      await buildEvaluation({ ...query(5400, "foil"), printing: A }, deps),
+    );
+    expect(result.appliedFinish).toBe("normal");
+    expect(result.priceHistory.rows).toEqual(SERIES[historyKey(A, "normal")]);
+  });
+
+  test("a rejecting read: no rows, historyUnavailable", async () => {
+    const reader = fixtureReader();
+    reader.getPriceHistory.mockRejectedValue(new Error("down"));
+    const { deps } = depsWith({ reader });
+    const result = ok(await buildEvaluation(query(7499), deps));
+    expect(result.priceHistory.rows).toEqual([]);
+    expect(result.historyUnavailable).toBe(true);
+    expect(reader.getPriceHistory).toHaveBeenCalledTimes(1);
+  });
+
+  test("a read that never settles: past HISTORY_TIMEOUT_MS, no rows, historyUnavailable", async () => {
+    vi.useFakeTimers();
+    try {
+      const reader = fixtureReader();
+      reader.getPriceHistory.mockImplementation(() => new Promise(() => {}));
+      const { deps } = depsWith({ reader });
+      const pending = buildEvaluation(query(7499), deps);
+      await vi.advanceTimersByTimeAsync(HISTORY_TIMEOUT_MS + 1);
+      const result = ok(await pending);
+      expect(result.priceHistory.rows).toEqual([]);
+      expect(result.historyUnavailable).toBe(true);
+      expect(reader.getPriceHistory).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

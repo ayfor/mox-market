@@ -244,9 +244,11 @@ describe("the decision panel's density", () => {
     const users = extractRules(RESULT_CSS)
       .filter((r) => r.atRules.length === 0 && dense(r))
       .map((r) => r.selector);
+    // S2.8 (S2.8d4): the price graph is a glass panel like the decision panel.
     expect(users).toEqual([
       ".mm-rec-panel",
       ".mm-stale-banner",
+      ".mm-price-graph",
       ".mm-result-message",
     ]);
     // S2.6 critique S26-SPEC-1: under any at-rule (MOBILE, short landscape,
@@ -844,5 +846,122 @@ describe("the skeleton's heading matches the landed one (S2.11)", () => {
         MOBILE_QUERY,
       ]),
     ).toEqual(["display: none"]);
+  });
+});
+
+// --- S2.8 T6 (AC-6, AC-8; S2.8d5, S2.8d10, S2.8d15): the price graph -------
+describe("price graph (S2.8)", () => {
+  const graphRules = () =>
+    extractRules(RESULT_CSS).filter((r) => /mm-price-graph/.test(r.selector));
+  const asMap = (lines: string[]) =>
+    Object.fromEntries(
+      lines.map((line) => {
+        const colon = line.indexOf(":");
+        return [line.slice(0, colon), line.slice(colon + 1).trim()];
+      }),
+    );
+
+  test(".mm-price-graph is 240 px tall, with the decision panel's glass", () => {
+    const panel = asMap(exactly(".mm-price-graph"));
+    expect(panel.height).toBe("240px");
+    expect(panel.background).toBe("var(--glass-surface)");
+    expect(panel.border).toBe("1px solid var(--glass-stroke)");
+    expect(panel["border-radius"]).toBe("var(--mox-radius-xl)");
+    expect(panel["backdrop-filter"]).toBe("blur(var(--glass-blur))");
+    const rec = asMap(exactly(".mm-rec-panel"));
+    for (const property of [
+      "background",
+      "border",
+      "border-radius",
+      "backdrop-filter",
+    ]) {
+      expect(panel[property], property).toBe(rec[property]);
+    }
+  });
+
+  test("under exactly MOBILE it takes the sheet's bleed, top hairline and top corners (S2.8d15)", () => {
+    const graph = asMap(exactly(".mm-price-graph", [MOBILE_QUERY]));
+    const sheet = asMap(exactly(".mm-rec-panel", [MOBILE_QUERY]));
+    expect(graph.margin).toBe(sheet.margin);
+    expect(graph["border-width"]).toBe("1px 0 0");
+    expect(graph["border-radius"]).toBe("24px 24px 0 0");
+    expect(sheet["border-width"]).toBe("1px 0 0");
+    expect(sheet["border-radius"]).toBe("24px 24px 0 0");
+  });
+
+  test("the series is neutral; the asking line and its label are Sapphire, dashed", () => {
+    expect(asMap(exactly(".mm-price-graph-series")).stroke).toBe(
+      "var(--fg-primary)",
+    );
+    expect(asMap(exactly(".mm-price-graph-dot")).stroke).toBe(
+      "var(--fg-primary)",
+    );
+    const ask = asMap(exactly(".mm-price-graph-ask"));
+    expect(ask.stroke).toBe("var(--mox-sapphire-bright)");
+    expect(ask["stroke-dasharray"]).toMatch(/^\d+ \d+$/);
+    expect(asMap(exactly(".mm-price-graph-label--ask")).color).toBe(
+      "var(--mox-sapphire-bright)",
+    );
+  });
+
+  test("every colour in a graph rule is a token, never Emerald, Ruby or a verdict colour", () => {
+    const rules = graphRules();
+    expect(rules.length).toBeGreaterThan(5);
+    const PAINT =
+      /^(color|fill|stroke|background|background-color|border|border-color)$/;
+    for (const rule of rules) {
+      for (const { property, value } of rule.declarations) {
+        const where = `${rule.atRules.join(" ")} ${rule.selector} { ${property}: ${value} }`;
+        if (PAINT.test(property)) {
+          expect(value, where).not.toMatch(LITERAL_COLOUR);
+          if (
+            /^(color|fill|stroke|background|background-color)$/.test(property)
+          ) {
+            expect(value, where).toMatch(
+              /^(var\(--[\w-]+\)|none|currentColor|transparent)$/,
+            );
+          }
+        }
+        expect(value, where).not.toMatch(
+          /--(mox-emerald|verdict-buy|mox-ruby|mox-ruby-bright|verdict-wait)\b/,
+        );
+      }
+    }
+  });
+
+  test("no graph rule clips, caps height or places itself on the grid", () => {
+    for (const rule of graphRules()) {
+      for (const { property } of rule.declarations) {
+        expect(
+          /^(overflow|overflow-x|overflow-y|max-height|grid-column|grid-area|grid-row)$/.test(
+            property,
+          ),
+          `${rule.selector} { ${property} }`,
+        ).toBe(false);
+      }
+    }
+  });
+
+  test("the skeleton placeholder sets no height of its own: it inherits 240 px", () => {
+    const skeleton = extractRules(RESULT_CSS).filter(
+      (r) =>
+        r.selector.replace(/\s+/g, " ").trim() ===
+        ".mm-skeleton .mm-price-graph",
+    );
+    expect(skeleton.length).toBeGreaterThan(0);
+    for (const rule of skeleton) {
+      for (const { property } of rule.declarations) {
+        expect(property).not.toMatch(/height/);
+      }
+    }
+    // Only .mm-price-graph itself sets a fixed height.
+    const sized = graphRules()
+      .filter((r) =>
+        r.declarations.some(
+          (d) => d.property === "height" && /px\b/.test(d.value),
+        ),
+      )
+      .map((r) => `${r.atRules.join("|")} ${r.selector}`);
+    expect(sized).toEqual([" .mm-price-graph"]);
   });
 });

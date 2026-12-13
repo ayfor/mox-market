@@ -191,9 +191,11 @@ describe("pending state (T17, AC-8)", () => {
         child.getAttribute("data-skeleton-part"),
       ),
     ).toEqual(["title", "set", "chips"]);
+    // S2.8d14: the graph placeholder is the column's last child.
     expect(classes(grid.querySelector(".mm-result-main")!)).toEqual([
       "mm-selector-row",
       "mm-rec-panel",
+      "mm-price-graph",
     ]);
   });
 });
@@ -539,6 +541,8 @@ function okEvaluation(
     historyUnavailable: false,
     syncStale,
     now: NOW,
+    priceHistory: { asOf: "2026-10-10", rows: [] },
+    askingPriceCents: 5400,
   };
 }
 
@@ -1050,5 +1054,49 @@ describe("the skeleton remembers the heading (S2.11)", () => {
     } finally {
       stub.restore();
     }
+  });
+});
+
+// S2.8 T10 (AC-8; S2.8d5): the skeleton's graph placeholder, last in its
+// column at the graph panel's place, so the page below holds still.
+describe("the graph placeholder (S2.8 T10)", () => {
+  const expectPlaceholder = (root: HTMLElement) => {
+    const parts = root.querySelectorAll('[data-skeleton-part="graph"]');
+    expect(parts).toHaveLength(1);
+    const graph = parts[0] as HTMLElement;
+    const main = root.querySelector(".mm-result-main")!;
+    expect(main.lastElementChild).toBe(graph);
+    expect(graph.previousElementSibling).toHaveClass("mm-rec-panel");
+    expect(graph.className).toBe("mm-price-graph mm-skeleton-block");
+    expect(graph.textContent).toBe("");
+    expect(graph.children).toHaveLength(0);
+    expect(graph.closest('[role="status"]')).toBe(root);
+    return graph.outerHTML;
+  };
+
+  test("PanelSkeleton carries one placeholder, after the panel, inside the status root", () => {
+    render(<PanelSkeleton />);
+    expectPlaceholder(skeleton()!);
+  });
+
+  test("SlotSkeleton, the Suspense fallback, carries the same", () => {
+    render(<SlotPage paramsKey="a" streaming />);
+    expectPlaceholder(skeleton()!);
+  });
+
+  test("with every option set the placeholder is still there and unchanged", () => {
+    const plain = render(<PanelSkeleton />);
+    const base = expectPlaceholder(skeleton()!);
+    plain.unmount();
+    render(
+      <PanelSkeleton
+        headingHeight={94}
+        afterMessage
+        chipRowHeight={0}
+        staleBanner
+        dock
+      />,
+    );
+    expect(expectPlaceholder(skeleton()!)).toBe(base);
   });
 });

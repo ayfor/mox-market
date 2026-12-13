@@ -348,6 +348,120 @@
   color: var(--fg-primary);
 }
 
+/* ─────────── PRICE HISTORY GRAPH (S2.8) ───────────
+   Its own glass panel under the decision panel (S2.8d4), 240 px tall at
+   every width whatever it holds (S2.8d5), so the skeleton's placeholder
+   matches every landed state. Colours by token only (S2.8d10): the series
+   is neutral, the asking line Sapphire (the user's own input) and dashed,
+   so it reads without colour; no Emerald, no Ruby. */
+.mm-price-graph {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 240px;
+  margin: 0;
+  padding: 16px 20px 12px;
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-stroke);
+  border-radius: var(--mox-radius-xl);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  box-shadow: var(--shadow-panel);
+}
+.mm-price-graph-heading {
+  margin: 0;
+  font: var(--ts-label);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  color: var(--fg-secondary);
+}
+.mm-price-graph-empty {
+  margin: auto 0;
+  font: var(--ts-body);
+  color: var(--fg-secondary);
+  text-align: center;
+}
+.mm-price-graph-figure {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  margin: 0;
+}
+.mm-price-graph-plot {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 14px;
+}
+.mm-price-graph-svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.mm-price-graph-rule {
+  stroke: var(--glass-stroke);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.mm-price-graph-series {
+  fill: none;
+  stroke: var(--fg-primary);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.mm-price-graph-dot {
+  fill: none;
+  stroke: var(--fg-primary);
+  stroke-width: 6;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.mm-price-graph-ask {
+  stroke: var(--mox-sapphire-bright);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+}
+/* Labels sit just above their line, positioned by --mm-graph-y (a
+   fraction of the plot's height, never a colour), on an Onyx chip so a
+   line passing behind never crosses the text. */
+.mm-price-graph-label {
+  position: absolute;
+  top: calc(var(--mm-graph-y, 0) * 100%);
+  padding: 0 4px;
+  border-radius: var(--mox-radius-sm);
+  background: var(--bg-base);
+  font: var(--ts-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--fg-secondary);
+  transform: translateY(calc(-100% - 2px));
+}
+.mm-price-graph-label--price {
+  left: 0;
+}
+.mm-price-graph-label--ask {
+  right: 0;
+  font-weight: var(--fw-bold);
+  color: var(--mox-sapphire-bright);
+}
+.mm-price-graph-label--below {
+  transform: translateY(2px);
+}
+.mm-price-graph-axis {
+  display: flex;
+  justify-content: space-between;
+  font: var(--ts-caption);
+  color: var(--fg-secondary);
+}
+
 /* ─────────── MESSAGES AND ERROR PANEL ─────────── */
 
 .mm-result-message {
@@ -431,6 +545,11 @@
 }
 .mm-skeleton-tile {
   animation: mm-skeleton-pulse 1.4s ease-in-out infinite;
+}
+/* S2.8d5: the graph placeholder keeps the panel's corners; its height is
+   .mm-price-graph's 240 px. */
+.mm-skeleton .mm-price-graph {
+  border-radius: var(--mox-radius-xl);
 }
 
 @keyframes mm-skeleton-pulse {
@@ -568,6 +687,19 @@
     padding: 20px max(20px, env(safe-area-inset-right)) 24px
       max(20px, env(safe-area-inset-left));
     border-width: 1px 0 0;
+    border-radius: 24px 24px 0 0;
+  }
+
+  /* S2.8d15: the graph panel reads as a second sheet under the first. */
+  .mm-price-graph {
+    margin: 0 calc(-1 * max(16px, env(safe-area-inset-right))) 0
+      calc(-1 * max(16px, env(safe-area-inset-left)));
+    padding: 16px max(20px, env(safe-area-inset-right)) 12px
+      max(20px, env(safe-area-inset-left));
+    border-width: 1px 0 0;
+    border-radius: 24px 24px 0 0;
+  }
+  .mm-skeleton .mm-price-graph {
     border-radius: 24px 24px 0 0;
   }
 

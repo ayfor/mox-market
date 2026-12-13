@@ -19,6 +19,7 @@ import {
 import { InvalidRecommendationInputError } from "@/lib/recommendation/errors";
 import type {
   Finish,
+  PriceSnapshot,
   Recommendation,
   TieredRecommendation,
 } from "@/lib/recommendation/types";
@@ -125,6 +126,17 @@ export type Evaluation =
       readonly historyUnavailable: boolean;
       readonly syncStale: boolean;
       readonly now: Date;
+      /**
+       * The rows the one history read returned and its asOf, for the price
+       * graph (S2.8d1): the same array the engine received, never re-read.
+       * Empty when the read failed or timed out (historyUnavailable).
+       */
+      readonly priceHistory: {
+        readonly asOf: string;
+        readonly rows: readonly PriceSnapshot[];
+      };
+      /** The query's asking price, the graph's asking line (S2.8). */
+      readonly askingPriceCents: number;
     }
   /** Scryfall failed or timed out: the error panel, nothing partial (AC-4). */
   | { readonly status: "error" }
@@ -317,5 +329,10 @@ async function evaluate(
     historyUnavailable: snapshot.historyUnavailable,
     syncStale: snapshot.syncStale,
     now,
+    priceHistory: {
+      asOf: snapshot.market.asOf,
+      rows: snapshot.market.history,
+    },
+    askingPriceCents: query.askingPriceCents,
   };
 }
