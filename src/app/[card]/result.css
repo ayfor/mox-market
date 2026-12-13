@@ -660,6 +660,9 @@
    From 1024 px the card art is centred against the result column, and the
    column reserves one height that every common ok panel fits (S2.10d2), so
    the art does not move when the skeleton gives way to a panel (F2 §UI).
+   612 px covers, at 1024 px where panels are tallest, one chip line with a
+   two-line reason or a two-line card name, and the fallback notice alone
+   (critique S210-LS-1, S2.10-SPEC-1; plan, What it costs).
    A pending skeleton also takes the last settled column's height, set by
    ResultSlot as --mm-skeleton-main-height, so a taller panel hands its own
    height to the skeleton that replaces it. The spare space goes inside the
@@ -667,7 +670,7 @@
    clipped: a panel taller than the reserve grows the column. */
 @media (min-width: 1024px) {
   .mm-result-grid {
-    --mm-result-main-reserve: 581px;
+    --mm-result-main-reserve: 612px;
   }
   .mm-card-art {
     align-self: center;
