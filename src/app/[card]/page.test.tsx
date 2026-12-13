@@ -369,7 +369,6 @@ describe("the settled miss page as the user edits (ADV-4, ADV-7)", () => {
     fireEvent.focus(cardInput());
     const options = await screen.findAllByRole("option");
     expect(options.map((o) => o.textContent)).toEqual([
-      "jace",
       "Jace Beleren",
       "Jace, the Mind Sculptor",
     ]);
@@ -377,8 +376,8 @@ describe("the settled miss page as the user edits (ADV-4, ADV-7)", () => {
       .map(([url]) => String(url))
       .filter((url) => url.startsWith("/api/cards/autocomplete"));
     expect(autocomplete).toEqual(["/api/cards/autocomplete?q=jace"]);
-    fireEvent.mouseDown(options[1]);
-    fireEvent.click(options[1]);
+    fireEvent.mouseDown(options[0]);
+    fireEvent.click(options[0]);
     fireEvent.submit(cardInput().closest("form")!);
     expect(router.push).toHaveBeenCalledExactlyOnceWith(
       resultHref("Jace Beleren", "5"),

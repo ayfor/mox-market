@@ -6,11 +6,24 @@
 // keystroke at 2 or more trimmed characters; a newer keystroke aborts the
 // older request, and any failure just shows no suggestions.
 //
-// Free text stays free (AC-20, ADV-2): Headless UI makes the first option
-// active as soon as the list opens, and Tab or Enter then selects it. So the
-// typed text is always the first option, and Enter on it, or Enter with no
-// option shown, keeps the text and submits the form. Enter on a suggestion
-// the user moved to fills it in, as before.
+// Free text stays free (AC-20, ADV-2), without echoing the typed text as an
+// option (Josh, Vercel comment PO9B-kBupXLo, 2026-12-13): the list shows
+// only the suggestions, so one equal to the typed text shows once. Headless
+// UI 2.2 still makes the first option active whenever the list opens
+// (openCombobox sets defaultToFirstOption, and the activeOptionIndex
+// selector returns the first option while nothing else is active), and its
+// Enter and Tab handlers then select that option. So the field tracks
+// whether the user has moved to an option since the list last changed: an
+// arrow, Home, End or Page key while it is open, or a real pointer move
+// over an option. Until then no option is shown as active, the input
+// carries no aria-activedescendant, Enter submits the typed text, and a
+// pick Headless UI makes on Enter or Tab is ignored, so the typed text
+// stays. The first ArrowDown only reveals the option Headless UI holds
+// active (the first suggestion, or the one equal to the text), since its
+// own ArrowDown would skip past it. Once the user has moved, Enter or Tab
+// picks the highlighted suggestion, as before; a click always picks. The
+// list holds its active option when the pointer leaves it (hold), so what
+// is highlighted is what Enter picks.
 //
 // After an ambiguous miss the form sets suggestOnFocus (S2.4 ADV-7): focusing
 // the field searches for the text already in it and opens the list, so "Pick
@@ -39,7 +52,14 @@ import {
   ComboboxOption,
   ComboboxOptions,
 } from "@headlessui/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentPropsWithRef,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import "./card-combobox.css";
 import { LoadingIndicator } from "./loading-indicator";
 
@@ -63,6 +83,33 @@ export interface CardComboboxProps {
   readonly ariaLabel?: string;
   /** The field settled on `card`: a suggestion was picked, or it blurred. */
   readonly onCommit?: (card: string) => void;
+}
+
+/** Keys that move Headless UI's active option while the list is open. */
+const NAVIGATION_KEYS = new Set([
+  "ArrowDown",
+  "ArrowUp",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+]);
+
+/**
+ * The input Headless UI renders, minus aria-activedescendant until the user
+ * has moved to an option: before that no option is active for them.
+ */
+function FreeTextInput({
+  showActive,
+  "aria-activedescendant": activeDescendant,
+  ...props
+}: ComponentPropsWithRef<"input"> & { readonly showActive: boolean }) {
+  return (
+    <input
+      {...props}
+      aria-activedescendant={showActive ? activeDescendant : undefined}
+    />
+  );
 }
 
 /** The route's names, or [] for anything that is not a string array. */
@@ -91,6 +138,21 @@ export function CardCombobox({
   const [suggestions, setSuggestions] = useState<string[]>([]);
   /** A search request is in flight (S2.7). */
   const [searching, setSearching] = useState(false);
+  /**
+   * The user moved to an option since the list last changed (ADV-2). A ref
+   * for the key handlers, which can run twice before a render; state for
+   * what the render shows.
+   */
+  const [navigated, setNavigatedState] = useState(false);
+  const navigatedRef = useRef(false);
+  const setNavigated = useCallback((next: boolean) => {
+    navigatedRef.current = next;
+    setNavigatedState(next);
+  }, []);
+  /** Ignore the pick Headless UI makes in this Enter or Tab (ADV-2). */
+  const ignorePick = useRef(false);
+  /** The pointer's last screen position over an option, as Headless UI tracks it. */
+  const pointerAt = useRef<readonly [number, number]>([-1, -1]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef<AbortController | null>(null);
   /** Bumped on every keystroke, so only the newest request may answer. */
@@ -134,16 +196,33 @@ export function CardCombobox({
           if (mine !== generation.current) return;
           inFlight.current = null;
           setSuggestions(names);
+          // A new list: nothing in it is the user's choice yet.
+          setNavigated(false);
           setSearching(false);
         });
     }, AUTOCOMPLETE_DEBOUNCE_MS);
   };
 
-  // The typed text first, then the suggestions without a duplicate of it.
-  const options =
-    suggestions.length > 0 && value.trim() !== ""
-      ? [value, ...suggestions.filter((name) => name !== value)]
-      : suggestions;
+  /** Headless UI's pick in this event is its default, not the user's. */
+  const ignoreThisPick = () => {
+    ignorePick.current = true;
+    // Headless UI picks synchronously, in the same keydown, or not at all.
+    queueMicrotask(() => {
+      ignorePick.current = false;
+    });
+  };
+
+  // A real pointer move, as Headless UI's own check (useTrackedPointer):
+  // an option rendered under a resting pointer is not a move.
+  const pointerEntered = (event: ReactMouseEvent) => {
+    pointerAt.current = [event.screenX, event.screenY];
+  };
+  const pointerMoved = (event: ReactMouseEvent) => {
+    const [x, y] = pointerAt.current;
+    if (x === event.screenX && y === event.screenY) return;
+    pointerAt.current = [event.screenX, event.screenY];
+    if (!navigatedRef.current) setNavigated(true);
+  };
 
   return (
     <Combobox
@@ -151,65 +230,109 @@ export function CardCombobox({
       // Opens the list on focus; the search below fills it.
       immediate={suggestOnFocus}
       onChange={(picked: string | null) => {
-        if (picked === null) return;
+        if (picked === null || ignorePick.current) return;
         cancel();
         setSuggestions([]);
+        setNavigated(false);
         onChange(picked);
         onCommit?.(picked);
       }}
     >
-      {({ open, activeOption }: { open: boolean; activeOption: unknown }) => (
-        <>
-          <span className="mm-combobox-field">
-            <ComboboxInput
-              id={id}
-              className={inputClassName}
-              name={name}
-              placeholder={placeholder}
-              aria-label={ariaLabel}
-              autoComplete="off"
-              autoFocus={autoFocus}
-              maxLength={CARD_PARAM_MAX_CHARS}
-              aria-invalid={invalid || undefined}
-              aria-errormessage={invalid ? errorMessageId : undefined}
-              // Server-rendered HTML carries the prefilled card before hydration.
-              defaultValue={value}
-              displayValue={(card: string | null) => card ?? ""}
-              onChange={(event) => {
-                onChange(event.target.value);
-                search(event.target.value);
-              }}
-              onFocus={() => {
-                if (suggestOnFocus && suggestions.length === 0) search(value);
-              }}
-              onBlur={(event) => onCommit?.(event.currentTarget.value)}
-              onKeyDown={(event) => {
-                // Runs before Headless UI's handler, which then closes the list
-                // and cancels the browser's own submit, so the form submits once.
-                if (event.key !== "Enter" || event.nativeEvent.isComposing)
-                  return;
-                if (!open) return; // closed: the browser submits the form
-                if (activeOption !== null && activeOption !== value) return;
-                event.currentTarget.form?.requestSubmit();
-              }}
-            />
-            {searching && <LoadingIndicator />}
-          </span>
-          {options.length > 0 && (
-            <ComboboxOptions className={optionsClassName}>
-              {options.map((name, index) => (
-                <ComboboxOption
-                  key={index === 0 && name === value ? ":typed" : name}
-                  value={name}
-                  className="mm-combobox-option"
-                >
-                  {name}
-                </ComboboxOption>
-              ))}
-            </ComboboxOptions>
-          )}
-        </>
-      )}
+      {({ open, activeOption }: { open: boolean; activeOption: unknown }) => {
+        const showActive = open && navigated;
+        return (
+          <>
+            <span className="mm-combobox-field">
+              <ComboboxInput
+                as={FreeTextInput}
+                showActive={showActive}
+                id={id}
+                className={inputClassName}
+                name={name}
+                placeholder={placeholder}
+                aria-label={ariaLabel}
+                autoComplete="off"
+                autoFocus={autoFocus}
+                maxLength={CARD_PARAM_MAX_CHARS}
+                aria-invalid={invalid || undefined}
+                aria-errormessage={invalid ? errorMessageId : undefined}
+                // Server-rendered HTML carries the prefilled card before hydration.
+                defaultValue={value}
+                displayValue={(card: string | null) => card ?? ""}
+                onChange={(event) => {
+                  setNavigated(false);
+                  onChange(event.target.value);
+                  search(event.target.value);
+                }}
+                onFocus={() => {
+                  setNavigated(false);
+                  if (suggestOnFocus && suggestions.length === 0) search(value);
+                }}
+                onBlur={(event) => {
+                  setNavigated(false);
+                  onCommit?.(event.currentTarget.value);
+                }}
+                onKeyDown={(event) => {
+                  // Runs before Headless UI's handler (theirs first in its
+                  // mergeProps), which skips itself when this one prevents
+                  // the event's default.
+                  if (event.nativeEvent.isComposing) return;
+                  const listed = open && suggestions.length > 0;
+                  if (NAVIGATION_KEYS.has(event.key)) {
+                    // Closed, ArrowDown or ArrowUp only opens the list.
+                    if (!listed) return setNavigated(false);
+                    if (!navigatedRef.current && event.key === "ArrowDown") {
+                      // Reveal the option Headless UI holds active; its own
+                      // ArrowDown would move past it.
+                      event.preventDefault();
+                    }
+                    setNavigated(true);
+                    return;
+                  }
+                  const moved = navigatedRef.current;
+                  if (event.key === "Tab") {
+                    if (open && !moved) ignoreThisPick();
+                    return;
+                  }
+                  if (event.key === "Escape") return setNavigated(false);
+                  if (event.key !== "Enter") return;
+                  if (!open) return; // closed: the browser submits the form
+                  // A suggestion the user moved to: Headless UI fills it in.
+                  if (moved && activeOption !== null && activeOption !== value)
+                    return;
+                  // Otherwise the typed text: Headless UI then closes the
+                  // list and cancels the browser's own submit, so the form
+                  // submits once.
+                  ignoreThisPick();
+                  event.currentTarget.form?.requestSubmit();
+                }}
+              />
+              {searching && <LoadingIndicator />}
+            </span>
+            {suggestions.length > 0 && (
+              <ComboboxOptions className={optionsClassName} hold>
+                {suggestions.map((name) => (
+                  <ComboboxOption
+                    key={name}
+                    value={name}
+                    className={
+                      showActive && name === activeOption
+                        ? "mm-combobox-option mm-combobox-option--active"
+                        : "mm-combobox-option"
+                    }
+                    onPointerEnter={pointerEntered}
+                    onMouseEnter={pointerEntered}
+                    onPointerMove={pointerMoved}
+                    onMouseMove={pointerMoved}
+                  >
+                    {name}
+                  </ComboboxOption>
+                ))}
+              </ComboboxOptions>
+            )}
+          </>
+        );
+      }}
     </Combobox>
   );
 }

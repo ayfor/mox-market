@@ -331,8 +331,8 @@ describe("autocomplete and the optional Set picker (UI patch 2026-10-30)", () =>
       "mm-combobox-options",
       "mm-combobox-options--above",
     );
+    // The suggestions only: the typed text is not an option (PO9B-kBupXLo).
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "esper",
       "Esper Sentinel",
       "Esper Charm",
     ]);
@@ -340,6 +340,33 @@ describe("autocomplete and the optional Set picker (UI patch 2026-10-30)", () =>
       "/api/cards/autocomplete?q=esper",
     );
     expect(cardInput()).toHaveClass("landing-form-input");
+  });
+
+  // Josh's toolbar comment PO9B-kBupXLo: the typed text is no option, and it
+  // still submits as typed (ADV-2).
+  test("with suggestions listed, Enter pushes the typed card, not the first suggestion", async () => {
+    render(<LandingForm />);
+    fireEvent.change(priceInput(), { target: { value: "5" } });
+    fireEvent.change(cardInput(), { target: { value: "sssc" } });
+    await screen.findByRole("listbox");
+    await act(async () => {
+      fireEvent.keyDown(cardInput(), { key: "Enter" });
+    });
+    expect(cardInput()).toHaveValue("sssc");
+    expect(router.push).toHaveBeenCalledExactlyOnceWith("/sssc?price=5");
+  });
+
+  test("ArrowDown then Enter fills the first suggestion without pushing", async () => {
+    render(<LandingForm />);
+    fireEvent.change(priceInput(), { target: { value: "5" } });
+    fireEvent.change(cardInput(), { target: { value: "esper" } });
+    await screen.findByRole("listbox");
+    fireEvent.keyDown(cardInput(), { key: "ArrowDown" });
+    await act(async () => {
+      fireEvent.keyDown(cardInput(), { key: "Enter" });
+    });
+    expect(cardInput()).toHaveValue("Esper Sentinel");
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   test("the Set picker starts aria-disabled (still focusable) at Any set with a visible label", () => {

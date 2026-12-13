@@ -33,6 +33,13 @@ function declared(
 describe("card-combobox.css (T6)", () => {
   const CSS = read("src/components/card-combobox.css");
 
+  test("only the option the user moved to is highlighted, never Headless UI's default (PO9B-kBupXLo)", () => {
+    expect(declared(CSS, ".mm-combobox-option--active").background).toBe(
+      "var(--glass-fill-strong)",
+    );
+    expect(CSS).not.toMatch(/\.mm-combobox-option\[data-(focus|active)\]/);
+  });
+
   test("the base list sits absolutely under its field, above the form", () => {
     const base = declared(CSS, ".mm-combobox-options");
     expect(base.position).toBe("absolute");

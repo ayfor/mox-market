@@ -296,13 +296,12 @@ describe("an ambiguous miss offers suggestions on focus (ADV-7)", () => {
     fireEvent.focus(cardInput());
     const options = await screen.findAllByRole("option");
     expect(options.map((o) => o.textContent)).toEqual([
-      "jace",
       "Jace Beleren",
       "Jace, the Mind Sculptor",
     ]);
     expect(autocompleteCalls()).toEqual(["/api/cards/autocomplete?q=jace"]);
-    fireEvent.mouseDown(options[2]);
-    fireEvent.click(options[2]);
+    fireEvent.mouseDown(options[1]);
+    fireEvent.click(options[1]);
     expect(cardInput()).toHaveValue("Jace, the Mind Sculptor");
     send();
     expect(router.push).toHaveBeenCalledExactlyOnceWith(
