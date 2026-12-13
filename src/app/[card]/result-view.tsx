@@ -37,6 +37,7 @@ import { FINISH_LABELS, UI_COPY } from "@/lib/recommendation/ui-copy";
 import { getCardImageUri } from "@/lib/scryfall";
 import { logRecommendation } from "./actions";
 import { LookupMiss } from "./lookup-miss";
+import { PriceGraph } from "./price-graph";
 import { StaleBannerReport } from "./result-slot";
 import { RetryButton } from "./retry-button";
 
@@ -232,6 +233,8 @@ function OkView({ evaluation }: { evaluation: OkEvaluation }) {
             )}
             <DataFooter evaluation={evaluation} />
           </section>
+          {/* S2.8d4: under the decision panel, as its own glass panel. */}
+          <PriceGraph evaluation={evaluation} />
         </div>
       </div>
       {/* Below 768 px only (S2.5 AC-10); outside the panel, whose backdrop

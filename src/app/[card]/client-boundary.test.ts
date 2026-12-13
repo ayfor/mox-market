@@ -140,6 +140,17 @@ const ENGINE_LOGIC = [
   "copy",
 ].map((m) => `src/lib/recommendation/${m}.ts`);
 
+/**
+ * S2.8 AC-10 (critique S28-SPEC-3): the price graph is server-rendered with
+ * no client JavaScript, so no client module may reach its component, its
+ * model or its copy.
+ */
+const PRICE_GRAPH_SERVER = [
+  "src/app/[card]/price-graph.tsx",
+  "src/lib/evaluation/price-graph.ts",
+  "src/lib/copy/price-graph.ts",
+];
+
 /** Every way a client module's static import closure crosses the boundary. */
 function boundaryViolations(files: string[], fs: SourceFs): string[] {
   const violations: string[] = [];
@@ -155,6 +166,9 @@ function boundaryViolations(files: string[], fs: SourceFs): string[] {
       const chain = [...via, file].join(" → ");
       if (ENGINE_LOGIC.includes(file)) {
         violations.push(`${chain}: engine logic in a client bundle`);
+      }
+      if (PRICE_GRAPH_SERVER.includes(file)) {
+        violations.push(`${chain}: the price graph in a client bundle`);
       }
       const text = fs.read(file);
       if (text === undefined || !isCode(file)) continue;
@@ -191,6 +205,25 @@ describe("client modules never reach the engine or a server-only module (T24)", 
       "src/components/planted.tsx → src/components/hop.ts → src/lib/recommendation/engine.ts: engine logic in a client bundle",
     );
     expect(found.some((v) => v.endsWith("imports server-only"))).toBe(true);
+  });
+
+  test("self-test: a client module reaching the price graph is flagged (S2.8 AC-10, critique S28-SPEC-3)", () => {
+    const planted = {
+      "src/app/[card]/planted-graph.tsx":
+        '"use client";\nimport { PriceGraph } from "./price-graph";\nexport const P = PriceGraph;',
+      "src/components/planted-model.tsx":
+        '"use client";\nimport { buildPriceGraph } from "@/lib/evaluation/price-graph";\nexport const M = buildPriceGraph;',
+    };
+    const found = boundaryViolations(Object.keys(planted), memoryFs(planted));
+    expect(found).toContain(
+      "src/app/[card]/planted-graph.tsx → src/app/[card]/price-graph.tsx: the price graph in a client bundle",
+    );
+    expect(found).toContain(
+      "src/components/planted-model.tsx → src/lib/evaluation/price-graph.ts: the price graph in a client bundle",
+    );
+    for (const file of PRICE_GRAPH_SERVER) {
+      expect(diskFs.read(file), file).toBeDefined();
+    }
   });
 
   test("self-test: type-only imports and server modules are not followed", () => {

@@ -89,6 +89,8 @@ export const FEATURES = [
       /src\/app\/landing-form/,
       /src\/lib\/copy\/entry-points/,
       /src\/types\/scryfall/,
+      // S2.8: the price graph's copy module.
+      /src\/lib\/copy\/price-graph/,
     ],
   ],
   [
