@@ -14,6 +14,13 @@
 // the dock slot takes the price dock's place. With `dock` the skeleton
 // carries data-dock, which shows the dock slot and keeps the entry form
 // hidden below 768 px, as the ok panel it stands in for does (S2.5d10).
+//
+// S2.7 (AC-3, S2.7d6): each selector slot holds the LoadingIndicator,
+// centred, where the Printing and Finish controls were. The skeleton's
+// status and aria-busy announce the pending state; the indicators are
+// aria-hidden. With `indicatorElapsedMs` they resume a wait the pending
+// skeleton already showed (critique S27-RACE-1).
+import { LoadingIndicator } from "@/components/loading-indicator";
 import { LOADING_LABEL } from "@/lib/copy/result-labels";
 import { UI_COPY } from "@/lib/recommendation/ui-copy";
 
@@ -26,6 +33,7 @@ export function PanelSkeleton({
   staleBanner = false,
   dock = false,
   chipRowHeight = DEFAULT_CHIP_ROW_HEIGHT,
+  indicatorElapsedMs = 0,
 }: {
   /** Reserve the stale banner above the grid, as the ok panel shows it. */
   readonly staleBanner?: boolean;
@@ -33,6 +41,8 @@ export function PanelSkeleton({
   readonly dock?: boolean;
   /** The mobile chip line's height in px; 0 reserves none (S2.5d12). */
   readonly chipRowHeight?: number;
+  /** How long the wait the selector slots show has run, in ms (S27-RACE-1). */
+  readonly indicatorElapsedMs?: number;
 }) {
   return (
     <div
@@ -78,11 +88,15 @@ export function PanelSkeleton({
             <span
               className="mm-skeleton-block mm-skeleton-selector"
               data-skeleton-part="selector"
-            />
+            >
+              <LoadingIndicator elapsedMs={indicatorElapsedMs} />
+            </span>
             <span
               className="mm-skeleton-block mm-skeleton-selector"
               data-skeleton-part="selector"
-            />
+            >
+              <LoadingIndicator elapsedMs={indicatorElapsedMs} />
+            </span>
           </div>
           <div className="mm-rec-panel">
             <div className="mm-rec-head">

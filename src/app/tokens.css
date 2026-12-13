@@ -55,6 +55,9 @@
   --fg-placeholder-on-light: rgba(12, 12, 12, 0.6);
   /* The hairline on a white field: the old literal, as a token (S2.6 Deviation 6). */
   --stroke-on-light:   rgba(12, 12, 12, 0.05);
+  /* The light-ground match for --glass-stroke-strong: the loading
+     indicator's track on a white field (S2.7, critique A11Y-1). */
+  --stroke-strong-on-light: rgba(12, 12, 12, 0.2);
   /* The landing wordmark panel's tint over its agate art (S2.6d6). */
   --panel-art-tint:    rgba(12, 12, 12, 0.59);
 
@@ -85,6 +88,11 @@
   /* --- Elevation --- */
   --shadow-panel: 0 8px 32px -4px rgba(0, 0, 0, 0.4);
   --shadow-tile:  0 4px 16px -4px rgba(0, 0, 0, 0.35);
+
+  /* --- Loading indicator (S2.7d3) ---
+     Transparent for the delay, so an answer inside it never paints one. */
+  --loading-indicator-delay: 300ms;
+  --loading-indicator-size: 16px;
 
   /* --- Typography ---
      Use the locally-loaded Inter Variable (Next/font), with a system fallback

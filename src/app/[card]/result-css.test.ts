@@ -561,3 +561,98 @@ describe("whole class strings only (T15; S2.4 ADV.1)", () => {
     ).toEqual(["x.tsx:3", "x.tsx:4", "x.tsx:5", "x.tsx:6", "x.tsx:7"]);
   });
 });
+
+// --- S2.7 T10 (AC-3, AC-7; S2.7d9): the selector slots hold the indicator ----
+describe("the skeleton's selector slots (S2.7 T10)", () => {
+  const MOBILE = "@media (max-width: 767px)";
+  /** Declarations of `selector` under exactly `atRules`, last wins. */
+  const under = (selector: string, atRules: string[] = []) =>
+    extractRules(RESULT_CSS)
+      .filter(
+        (r) =>
+          r.atRules.join("|") === atRules.join("|") &&
+          r.selector.split(",").some((s) => s.trim() === selector),
+      )
+      .flatMap((r) => r.declarations)
+      .reduce<Record<string, string>>(
+        (all, d) => ({ ...all, [d.property]: d.value }),
+        {},
+      );
+
+  test("the selector slots centre their indicator and stop pulsing", () => {
+    const slot = under(".mm-skeleton-selector");
+    expect(slot.display).toBe("grid");
+    expect(slot["place-items"]).toBe("center");
+    expect(slot.animation).toBe("none");
+    expect(slot.width).toBe("100%");
+    expect(slot.height).toBe("100%");
+    // The rule comes after .mm-skeleton-block, so its animation: none wins.
+    const order = extractRules(RESULT_CSS)
+      .filter((r) => r.atRules.length === 0)
+      .map((r) => r.selector);
+    expect(order.indexOf(".mm-skeleton-selector")).toBeGreaterThan(
+      order.indexOf(".mm-skeleton-block"),
+    );
+  });
+
+  test("MOBILE keeps the chip pill and toggle slot sizes", () => {
+    const first = under(
+      ".mm-selector-row > .mm-skeleton-selector:first-child",
+      [MOBILE],
+    );
+    expect(first.width).toBe("112px");
+    expect(first["border-radius"]).toBe("999px");
+    expect(
+      under(".mm-selector-row > .mm-skeleton-selector:last-child", [MOBILE])
+        .width,
+    ).toBe("152px");
+  });
+
+  // S2.6 R-1 stays open: the grid's columns and the art's sizing are exactly
+  // origin/main's (e46ad55) rule text.
+  test("no rule changes the result grid's columns or the card art's sizing", () => {
+    const rules = extractRules(RESULT_CSS)
+      .filter((r) => /mm-result-grid|mm-card-art/.test(r.selector))
+      .map((r) => [
+        r.atRules.join("|"),
+        r.selector.replace(/\s+/g, " ").trim(),
+        r.declarations.map((d) => `${d.property}: ${d.value}`),
+      ]);
+    expect(rules).toEqual([
+      [
+        "",
+        ".mm-result-grid",
+        [
+          "display: grid",
+          "grid-template-columns: 244px minmax(0, 1fr)",
+          "gap: 32px",
+          "align-items: start",
+        ],
+      ],
+      ["", ".mm-card-art", ["width: 244px", "aspect-ratio: 488 / 680"]],
+      [
+        "",
+        ".mm-card-image, .mm-card-art.mm-skeleton-block",
+        ["border-radius: 4.75% / 3.5%"],
+      ],
+      [
+        MOBILE,
+        ".mm-result-grid",
+        ["grid-template-columns: minmax(0, 1fr)", "gap: 16px"],
+      ],
+      [MOBILE, ".mm-card-art", ["width: 220px", "justify-self: center"]],
+      [
+        MOBILE,
+        '.mm-result[data-status="ok"] .mm-result-grid :is(a, button, input, [tabindex])',
+        [
+          "scroll-margin-bottom: calc(85px + max(12px, env(safe-area-inset-bottom)))",
+        ],
+      ],
+      [
+        "@media (max-width: 767px) and (max-height: 500px)",
+        '.mm-result[data-status="ok"] .mm-result-grid :is(a, button, input, [tabindex])',
+        ["scroll-margin-bottom: 0"],
+      ],
+    ]);
+  });
+});

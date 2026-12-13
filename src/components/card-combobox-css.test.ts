@@ -129,3 +129,57 @@ describe("the entry form row (UI-2)", () => {
     expect(declared(CSS, ".mm-field--set", WRAP).flex).toBe("1 1 100%");
   });
 });
+
+// --- S2.7 T11 (AC-1, AC-7; S2.7d7): the field wrapper and its indicator -----
+describe("the field wrapper (S2.7 T11)", () => {
+  const CSS = read("src/components/card-combobox.css");
+  const MOBILE = ["@media (max-width: 767px)"];
+
+  test(".mm-combobox-field is a relative block", () => {
+    const field = declared(CSS, ".mm-combobox-field");
+    expect(field.position).toBe("relative");
+    expect(field.display).toBe("block");
+  });
+
+  test("its indicator is absolute, centred without a transform, 12 px from the end", () => {
+    const indicator = declared(
+      CSS,
+      ".mm-combobox-field > .mm-loading-indicator",
+    );
+    expect(indicator.position).toBe("absolute");
+    expect(indicator["inset-block"]).toBe("0");
+    expect(indicator["margin-block"]).toBe("auto");
+    expect(indicator["inset-inline-end"]).toBe("12px");
+    expect(indicator.transform).toBeUndefined();
+  });
+
+  test.each([
+    ".mm-combobox-field > .mm-input",
+    ".mm-combobox-field > .landing-form-input",
+  ])("%s reserves the indicator's room at its end", (selector) => {
+    expect(declared(CSS, selector)["padding-inline-end"]).toBe(
+      "calc(var(--loading-indicator-size) + 20px)",
+    );
+  });
+
+  test("the arc: the light placeholder on the white fields, the secondary on MOBILE's glass .mm-input", () => {
+    expect(
+      declared(CSS, ".mm-combobox-field > .mm-loading-indicator")[
+        "border-top-color"
+      ],
+    ).toBe("var(--fg-placeholder-on-light)");
+    expect(
+      declared(
+        CSS,
+        ".mm-combobox-field > .mm-input ~ .mm-loading-indicator",
+        MOBILE,
+      )["border-top-color"],
+    ).toBe("var(--fg-secondary)");
+    // The landing field stays white at every width: no MOBILE override for it.
+    expect(
+      extractRules(CSS).filter((r) =>
+        /landing-form-input\s*~\s*\.mm-loading-indicator/.test(r.selector),
+      ),
+    ).toEqual([]);
+  });
+});

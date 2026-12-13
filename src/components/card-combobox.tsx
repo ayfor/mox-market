@@ -21,6 +21,13 @@
 // accessible name in place of a visible label. onCommit tells either form that the field settled on a name, when
 // a suggestion is picked or the field loses focus, so the Set picker can
 // look that name's printings up.
+//
+// S2.7 (AC-1, AC-6, S2.7d7): while a search request is in flight the field
+// shows the LoadingIndicator at its end, revealed after 300 ms by CSS. It
+// is set when the fetch starts and cleared in cancel() (a newer keystroke,
+// text under 2 characters, a pick, unmount) and when the newest request
+// settles, whatever the answer. It is aria-hidden and the input takes no
+// aria-busy (review UI-3); the announcement waits on Josh (Deviation 1).
 import {
   AUTOCOMPLETE_DEBOUNCE_MS,
   AUTOCOMPLETE_MIN_CHARS,
@@ -34,6 +41,7 @@ import {
 } from "@headlessui/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import "./card-combobox.css";
+import { LoadingIndicator } from "./loading-indicator";
 
 export interface CardComboboxProps {
   readonly id: string;
@@ -81,6 +89,8 @@ export function CardCombobox({
   onCommit,
 }: CardComboboxProps) {
   const [suggestions, setSuggestions] = useState<string[]>([]);
+  /** A search request is in flight (S2.7). */
+  const [searching, setSearching] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef<AbortController | null>(null);
   /** Bumped on every keystroke, so only the newest request may answer. */
@@ -92,6 +102,7 @@ export function CardCombobox({
     timer.current = null;
     inFlight.current?.abort();
     inFlight.current = null;
+    setSearching(false);
   }, []);
 
   useEffect(() => () => cancel(), [cancel]);
@@ -108,13 +119,22 @@ export function CardCombobox({
       timer.current = null;
       const controller = new AbortController();
       inFlight.current = controller;
-      fetch(`/api/cards/autocomplete?q=${encodeURIComponent(query)}`, {
-        signal: controller.signal,
-      })
+      setSearching(true);
+      // Built inside the chain, so a fetch that throws still settles the
+      // search and clears the indicator (AC-6).
+      Promise.resolve()
+        .then(() =>
+          fetch(`/api/cards/autocomplete?q=${encodeURIComponent(query)}`, {
+            signal: controller.signal,
+          }),
+        )
         .then(async (res) => (res.ok ? suggestionsOf(await res.json()) : []))
         .catch(() => [])
         .then((names) => {
-          if (mine === generation.current) setSuggestions(names);
+          if (mine !== generation.current) return;
+          inFlight.current = null;
+          setSuggestions(names);
+          setSearching(false);
         });
     }, AUTOCOMPLETE_DEBOUNCE_MS);
   };
@@ -140,38 +160,41 @@ export function CardCombobox({
     >
       {({ open, activeOption }: { open: boolean; activeOption: unknown }) => (
         <>
-          <ComboboxInput
-            id={id}
-            className={inputClassName}
-            name={name}
-            placeholder={placeholder}
-            aria-label={ariaLabel}
-            autoComplete="off"
-            autoFocus={autoFocus}
-            maxLength={CARD_PARAM_MAX_CHARS}
-            aria-invalid={invalid || undefined}
-            aria-errormessage={invalid ? errorMessageId : undefined}
-            // Server-rendered HTML carries the prefilled card before hydration.
-            defaultValue={value}
-            displayValue={(card: string | null) => card ?? ""}
-            onChange={(event) => {
-              onChange(event.target.value);
-              search(event.target.value);
-            }}
-            onFocus={() => {
-              if (suggestOnFocus && suggestions.length === 0) search(value);
-            }}
-            onBlur={(event) => onCommit?.(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              // Runs before Headless UI's handler, which then closes the list
-              // and cancels the browser's own submit, so the form submits once.
-              if (event.key !== "Enter" || event.nativeEvent.isComposing)
-                return;
-              if (!open) return; // closed: the browser submits the form
-              if (activeOption !== null && activeOption !== value) return;
-              event.currentTarget.form?.requestSubmit();
-            }}
-          />
+          <span className="mm-combobox-field">
+            <ComboboxInput
+              id={id}
+              className={inputClassName}
+              name={name}
+              placeholder={placeholder}
+              aria-label={ariaLabel}
+              autoComplete="off"
+              autoFocus={autoFocus}
+              maxLength={CARD_PARAM_MAX_CHARS}
+              aria-invalid={invalid || undefined}
+              aria-errormessage={invalid ? errorMessageId : undefined}
+              // Server-rendered HTML carries the prefilled card before hydration.
+              defaultValue={value}
+              displayValue={(card: string | null) => card ?? ""}
+              onChange={(event) => {
+                onChange(event.target.value);
+                search(event.target.value);
+              }}
+              onFocus={() => {
+                if (suggestOnFocus && suggestions.length === 0) search(value);
+              }}
+              onBlur={(event) => onCommit?.(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                // Runs before Headless UI's handler, which then closes the list
+                // and cancels the browser's own submit, so the form submits once.
+                if (event.key !== "Enter" || event.nativeEvent.isComposing)
+                  return;
+                if (!open) return; // closed: the browser submits the form
+                if (activeOption !== null && activeOption !== value) return;
+                event.currentTarget.form?.requestSubmit();
+              }}
+            />
+            {searching && <LoadingIndicator />}
+          </span>
           {options.length > 0 && (
             <ComboboxOptions className={optionsClassName}>
               {options.map((name, index) => (

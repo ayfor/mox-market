@@ -409,3 +409,121 @@ describe("the Set picker", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+// --- S2.7 T8 (AC-2, AC-6): the Set picker's loading indicator ---------------
+describe("loading indicator (S2.7)", () => {
+  const indicators = () =>
+    setButton().querySelectorAll("[data-loading-indicator]");
+
+  test("while loading the button holds one indicator before the chevron; its name and semantics are unchanged", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+    render(<Harness />);
+    expect(indicators()).toHaveLength(0);
+    settle("Esper Sentinel");
+    expect(setButton()).toHaveTextContent(SET_PICKER_LABELS.loading);
+    // Critique S27-SPEC-1: the indicator's 300 ms reveal counts from the
+    // fetch, not from the debounce, so it mounts only once the request is out.
+    expect(indicators()).toHaveLength(0);
+    await tick();
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(indicators()).toHaveLength(1);
+    const indicator = indicators()[0];
+    expect(indicator).toHaveAttribute("aria-hidden", "true");
+    expect(indicator.nextElementSibling).toHaveClass("mm-selector-chevron");
+    expect(indicator.previousElementSibling).toHaveClass("mm-selector-value");
+    expect(setButton()).toHaveAttribute("aria-disabled", "true");
+    expect(setButton()).not.toHaveAttribute("aria-busy");
+    // Named "Set Loading sets" as before: aria-labelledby is the label, then
+    // the button itself, whose only text is the value (the indicator is
+    // aria-hidden and empty).
+    const label = screen.getByText(SET_PICKER_LABELS.label);
+    expect(setButton().getAttribute("aria-labelledby")?.split(" ")).toEqual([
+      label.id,
+      setButton().id,
+    ]);
+    expect(setButton().textContent).toBe(SET_PICKER_LABELS.loading);
+  });
+
+  test("no indicator during the debounce: it mounts with the fetch, at 150 ms, not at the pick (critique S27-SPEC-1)", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+    render(<Harness />);
+    settle("Esper Sentinel");
+    await tick(PRINTINGS_LOOKUP_DEBOUNCE_MS - 1);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(setButton()).toHaveTextContent(SET_PICKER_LABELS.loading);
+    expect(indicators()).toHaveLength(0);
+    await tick(1);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(indicators()).toHaveLength(1);
+  });
+
+  test.each([
+    {
+      name: "two choices",
+      answer: () => Promise.resolve(json({ data: [MH2, SLD] })),
+      text: SET_PICKER_LABELS.any,
+    },
+    {
+      name: "a 404",
+      answer: () => Promise.resolve(json({ error: "not_found" }, 404)),
+      text: SET_PICKER_LABELS.any,
+    },
+    {
+      name: "a 400",
+      answer: () => Promise.resolve(json({ error: "invalid_name" }, 400)),
+      text: SET_PICKER_LABELS.any,
+    },
+    {
+      name: "a 502",
+      answer: () => Promise.resolve(json({ error: "upstream" }, 502)),
+      text: SET_PICKER_LABELS.unavailable,
+    },
+    {
+      name: "a rejected fetch",
+      answer: () => Promise.reject(new TypeError("fetch failed")),
+      text: SET_PICKER_LABELS.unavailable,
+    },
+  ])("$name clears it, reading $text", async ({ answer, text }) => {
+    vi.useFakeTimers();
+    let release: () => void = () => {};
+    fetchMock.mockImplementation(
+      () =>
+        new Promise<Response>((resolve, reject) => {
+          release = () => void answer().then(resolve, reject);
+        }),
+    );
+    render(<Harness />);
+    settle("Esper Sentinel");
+    await tick();
+    expect(indicators()).toHaveLength(1);
+    await act(async () => {
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(indicators()).toHaveLength(0);
+    expect(setButton()).toHaveTextContent(text);
+  });
+
+  test("a newer name keeps one indicator, never two; unmounting while loading leaves none", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+    const { unmount } = render(<Harness />);
+    settle("Esper Sentinel");
+    await tick();
+    expect(indicators()).toHaveLength(1);
+    // The newer name aborts the first fetch: its indicator goes with it, and
+    // the next mounts with the next fetch.
+    settle("Esper Charm");
+    expect(indicators()).toHaveLength(0);
+    await tick();
+    expect(document.querySelectorAll("[data-loading-indicator]")).toHaveLength(
+      1,
+    );
+    unmount();
+    expect(document.querySelectorAll("[data-loading-indicator]")).toHaveLength(
+      0,
+    );
+  });
+});
