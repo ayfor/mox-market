@@ -10,16 +10,13 @@ import { describe, expect, test } from "vitest";
 import {
   extractRules,
   FOOTER_SELECTOR,
+  LITERAL_COLOUR,
   selectorsOf,
 } from "../../../tests/helpers/site-footer-css";
 
 const ROOT = path.resolve(__dirname, "..", "..", "..");
 const read = (rel: string) => readFileSync(path.join(ROOT, rel), "utf8");
 const RESULT_CSS = read("src/app/[card]/result.css");
-
-/** A colour written as a literal: hex, rgb()/hsl() and friends, or a named colour. */
-const LITERAL_COLOUR =
-  /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(|\b(?:white|black|red|green|blue|gray|grey|transparent|currentcolor)\b/i;
 
 function declarationsOf(css: string, selector: string) {
   const rules = extractRules(css).filter(
@@ -213,11 +210,18 @@ describe("the decision panel's density", () => {
     ).toBeGreaterThanOrEqual(0.8);
   });
 
-  test(".mm-rec-panel layers the strong glass tint over --panel-base and keeps blur, stroke, radius and shadow", () => {
+  // S2.6 T7 (S2.6d2, S2.6d3): the panel's literal layer stack moved into the
+  // --glass-surface token, so the panel takes the token and the token holds
+  // the old stack.
+  test(".mm-rec-panel takes --glass-surface, which layers the strong glass tint over --panel-base, and keeps blur, stroke, radius and shadow", () => {
     const panel = declarationsOf(RESULT_CSS, ".mm-rec-panel").reduce<
       Record<string, string>
     >((all, d) => ({ ...all, [d.property]: d.value }), {});
-    expect(panel.background).toBe(
+    expect(panel.background).toBe("var(--glass-surface)");
+    const root = extractRules(TOKENS_CSS)
+      .filter((r) => r.selector === ":root")
+      .flatMap((r) => r.declarations);
+    expect(root.find((d) => d.property === "--glass-surface")?.value).toBe(
       "linear-gradient(var(--glass-fill-strong), var(--glass-fill-strong)), var(--panel-base)",
     );
     expect(panel["backdrop-filter"]).toBe("blur(var(--glass-blur))");
@@ -227,13 +231,44 @@ describe("the decision panel's density", () => {
     expect(`background: ${panel.background}`).not.toMatch(LITERAL_COLOUR);
   });
 
-  test("no other glass surface takes --panel-base", () => {
+  // S2.6 T7 (Deviation 4): UI patch #23 held --panel-base to the decision
+  // panel alone; S2.6 AC-1 extends the dense treatment on purpose, to the
+  // named dense surfaces only. The mobile skeleton's dock slot is not among
+  // them (S2.7 owns skeleton styling).
+  test("only the dense surfaces take --glass-surface or --panel-base", () => {
+    const dense = (r: { declarations: { value: string }[] }) =>
+      r.declarations.some((d) =>
+        /--(glass-surface|panel-base)\b/.test(d.value),
+      );
     const users = extractRules(RESULT_CSS)
-      .filter((r) =>
-        r.declarations.some((d) => d.value.includes("--panel-base")),
-      )
+      .filter((r) => r.atRules.length === 0 && dense(r))
       .map((r) => r.selector);
-    expect(users).toEqual([".mm-rec-panel"]);
+    expect(users).toEqual([
+      ".mm-rec-panel",
+      ".mm-stale-banner",
+      ".mm-result-message",
+    ]);
+    // S2.6 critique S26-SPEC-1: under any at-rule (MOBILE, short landscape,
+    // reduced motion or a future one), no rule takes either, as UI patch
+    // #23's guard checked every depth.
+    const nested = extractRules(RESULT_CSS)
+      .filter((r) => r.atRules.length > 0 && dense(r))
+      .map((r) => `${r.atRules.join(" ")} ${r.selector}`);
+    expect(nested).toEqual([]);
+  });
+
+  test("self-test: the at-any-depth guard catches the short-landscape dock", () => {
+    const css = `@media (max-width: 767px) and (max-height: 500px) {
+      .mm-skeleton[data-dock] .mm-skeleton-dock { background: var(--panel-base); }
+    }`;
+    const hits = extractRules(css).filter(
+      (r) =>
+        r.atRules.length > 0 &&
+        r.declarations.some((d) =>
+          /--(glass-surface|panel-base)\b/.test(d.value),
+        ),
+    );
+    expect(hits).toHaveLength(1);
   });
 });
 
@@ -524,5 +559,100 @@ describe("whole class strings only (T15; S2.4 ADV.1)", () => {
     expect(
       builtClassNames("x.tsx", sample).map((f) => f.split(" ")[0]),
     ).toEqual(["x.tsx:3", "x.tsx:4", "x.tsx:5", "x.tsx:6", "x.tsx:7"]);
+  });
+});
+
+// --- S2.7 T10 (AC-3, AC-7; S2.7d9): the selector slots hold the indicator ----
+describe("the skeleton's selector slots (S2.7 T10)", () => {
+  const MOBILE = "@media (max-width: 767px)";
+  /** Declarations of `selector` under exactly `atRules`, last wins. */
+  const under = (selector: string, atRules: string[] = []) =>
+    extractRules(RESULT_CSS)
+      .filter(
+        (r) =>
+          r.atRules.join("|") === atRules.join("|") &&
+          r.selector.split(",").some((s) => s.trim() === selector),
+      )
+      .flatMap((r) => r.declarations)
+      .reduce<Record<string, string>>(
+        (all, d) => ({ ...all, [d.property]: d.value }),
+        {},
+      );
+
+  test("the selector slots centre their indicator and stop pulsing", () => {
+    const slot = under(".mm-skeleton-selector");
+    expect(slot.display).toBe("grid");
+    expect(slot["place-items"]).toBe("center");
+    expect(slot.animation).toBe("none");
+    expect(slot.width).toBe("100%");
+    expect(slot.height).toBe("100%");
+    // The rule comes after .mm-skeleton-block, so its animation: none wins.
+    const order = extractRules(RESULT_CSS)
+      .filter((r) => r.atRules.length === 0)
+      .map((r) => r.selector);
+    expect(order.indexOf(".mm-skeleton-selector")).toBeGreaterThan(
+      order.indexOf(".mm-skeleton-block"),
+    );
+  });
+
+  test("MOBILE keeps the chip pill and toggle slot sizes", () => {
+    const first = under(
+      ".mm-selector-row > .mm-skeleton-selector:first-child",
+      [MOBILE],
+    );
+    expect(first.width).toBe("112px");
+    expect(first["border-radius"]).toBe("999px");
+    expect(
+      under(".mm-selector-row > .mm-skeleton-selector:last-child", [MOBILE])
+        .width,
+    ).toBe("152px");
+  });
+
+  // S2.6 R-1 stays open: the grid's columns and the art's sizing are exactly
+  // origin/main's (e46ad55) rule text.
+  test("no rule changes the result grid's columns or the card art's sizing", () => {
+    const rules = extractRules(RESULT_CSS)
+      .filter((r) => /mm-result-grid|mm-card-art/.test(r.selector))
+      .map((r) => [
+        r.atRules.join("|"),
+        r.selector.replace(/\s+/g, " ").trim(),
+        r.declarations.map((d) => `${d.property}: ${d.value}`),
+      ]);
+    expect(rules).toEqual([
+      [
+        "",
+        ".mm-result-grid",
+        [
+          "display: grid",
+          "grid-template-columns: 244px minmax(0, 1fr)",
+          "gap: 32px",
+          "align-items: start",
+        ],
+      ],
+      ["", ".mm-card-art", ["width: 244px", "aspect-ratio: 488 / 680"]],
+      [
+        "",
+        ".mm-card-image, .mm-card-art.mm-skeleton-block",
+        ["border-radius: 4.75% / 3.5%"],
+      ],
+      [
+        MOBILE,
+        ".mm-result-grid",
+        ["grid-template-columns: minmax(0, 1fr)", "gap: 16px"],
+      ],
+      [MOBILE, ".mm-card-art", ["width: 220px", "justify-self: center"]],
+      [
+        MOBILE,
+        '.mm-result[data-status="ok"] .mm-result-grid :is(a, button, input, [tabindex])',
+        [
+          "scroll-margin-bottom: calc(85px + max(12px, env(safe-area-inset-bottom)))",
+        ],
+      ],
+      [
+        "@media (max-width: 767px) and (max-height: 500px)",
+        '.mm-result[data-status="ok"] .mm-result-grid :is(a, button, input, [tabindex])',
+        ["scroll-margin-bottom: 0"],
+      ],
+    ]);
   });
 });

@@ -1,6 +1,7 @@
 // T26 (AC-18, C1.30) and T28 (AC-20): the combobox debounces, needs 2
 // trimmed characters, aborts superseded requests, and on a failed route
-// shows nothing and keeps the typed text.
+// shows nothing and keeps the typed text. S2.7 T5 to T7: the searching
+// indicator lives exactly as long as the newest request.
 import { AUTOCOMPLETE_DEBOUNCE_MS } from "@/lib/evaluation/consts";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
@@ -386,5 +387,200 @@ describe("the landing form's options (UI patch 2026-10-30)", () => {
     type("Esper Sentinel");
     fireEvent.blur(input());
     expect(onCommit).toHaveBeenLastCalledWith("Esper Sentinel");
+  });
+});
+
+// --- S2.7 T5 to T7 (AC-1, AC-6): the searching indicator --------------------
+describe("searching indicator (S2.7)", () => {
+  const indicators = () =>
+    document.querySelectorAll("[data-loading-indicator]");
+  /** A fetch that never settles, recording its signal. */
+  const hanging = () => {
+    const signals: AbortSignal[] = [];
+    const answers: Array<(r: Response) => void> = [];
+    fetchMock.mockImplementation((_url, init) => {
+      signals.push(init!.signal!);
+      return new Promise<Response>((resolve) => answers.push(resolve));
+    });
+    return { signals, answers };
+  };
+  const debounce = (ms = AUTOCOMPLETE_DEBOUNCE_MS) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+
+  test("T5: shown inside the field while the request is in flight; focus, value and semantics unchanged; cleared by the answer", async () => {
+    const { answers } = hanging();
+    render(<Harness />);
+    input().focus();
+    type("Esper");
+    expect(indicators()).toHaveLength(0);
+    await debounce(AUTOCOMPLETE_DEBOUNCE_MS - 1);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(indicators()).toHaveLength(0);
+    await debounce(1);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(String(fetchMock.mock.calls[0][0])).toBe(
+      "/api/cards/autocomplete?q=Esper",
+    );
+    expect(indicators()).toHaveLength(1);
+    const field = input().parentElement!;
+    expect(field).toHaveClass("mm-combobox-field");
+    expect(field.querySelector("[data-loading-indicator]")).toBe(
+      indicators()[0],
+    );
+    expect(indicators()[0].previousElementSibling).toBe(input());
+    expect(indicators()[0]).toHaveAttribute("aria-hidden", "true");
+    expect(document.activeElement).toBe(input());
+    expect(input()).toHaveValue("Esper");
+    expect(input()).not.toHaveAttribute("aria-busy");
+    // The suggestion list stays outside the wrapper, keeping its anchor.
+    await act(async () => {
+      answers[0](ok(["Esper Sentinel", "Esper Charm"]));
+    });
+    expect(indicators()).toHaveLength(0);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Esper",
+      "Esper Sentinel",
+      "Esper Charm",
+    ]);
+    expect(field.contains(screen.getByRole("listbox"))).toBe(false);
+  });
+
+  test.each([
+    ["a 502", () => Promise.resolve(failed(502))],
+    ["a rejected fetch", () => Promise.reject(new TypeError("network"))],
+    ["a malformed body", () => Promise.resolve(ok([1 as unknown as string]))],
+    [
+      "a fetch that throws synchronously",
+      () => {
+        throw new TypeError("bad URL");
+      },
+    ],
+  ])(
+    "T6: %s clears it once the request settles, showing no options",
+    async (_name, answer) => {
+      fetchMock.mockImplementation(answer);
+      render(<Harness />);
+      type("Esper");
+      await debounce();
+      await flush();
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(indicators()).toHaveLength(0);
+      expect(screen.queryAllByRole("option")).toHaveLength(0);
+    },
+  );
+
+  test("T6: a newer keystroke aborts and clears it at once; the next fetch brings a new one after the debounce", async () => {
+    const { signals } = hanging();
+    render(<Harness />);
+    type("Es");
+    await debounce();
+    expect(indicators()).toHaveLength(1);
+    type("Esp");
+    expect(signals[0].aborted).toBe(true);
+    expect(indicators()).toHaveLength(0);
+    await debounce(AUTOCOMPLETE_DEBOUNCE_MS - 1);
+    expect(indicators()).toHaveLength(0);
+    await debounce(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(indicators()).toHaveLength(1);
+  });
+
+  test("T6: text under 2 characters clears it", async () => {
+    const { signals } = hanging();
+    render(<Harness />);
+    type("Esper");
+    await debounce();
+    expect(indicators()).toHaveLength(1);
+    type("E");
+    expect(signals[0].aborted).toBe(true);
+    expect(indicators()).toHaveLength(0);
+    await debounce(1000);
+    expect(indicators()).toHaveLength(0);
+  });
+
+  test("T6: picking an option clears it", async () => {
+    fetchMock
+      .mockResolvedValueOnce(ok(["Esper Sentinel"]))
+      .mockImplementationOnce(() => new Promise<Response>(() => {}));
+    render(<Harness />);
+    type("Esper");
+    await debounce();
+    await flush();
+    // A newer search is in flight when the pick lands.
+    type("Esper S");
+    await debounce();
+    expect(indicators()).toHaveLength(1);
+    const option = screen.getAllByRole("option")[1];
+    expect(option).toHaveTextContent("Esper Sentinel");
+    fireEvent.mouseDown(option);
+    fireEvent.click(option);
+    await flush();
+    expect(indicators()).toHaveLength(0);
+  });
+
+  test("T6: unmounting aborts it with no React warning", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { signals } = hanging();
+    const { unmount } = render(<Harness />);
+    type("Esper");
+    await debounce();
+    expect(indicators()).toHaveLength(1);
+    unmount();
+    expect(signals[0].aborted).toBe(true);
+    expect(indicators()).toHaveLength(0);
+    await flush();
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+  });
+
+  test("T6: a stale answer for an aborted search, arriving after the newer one settled, never re-adds it", async () => {
+    const { answers } = hanging();
+    render(<Harness />);
+    type("Es");
+    await debounce();
+    type("Esp");
+    await debounce();
+    await act(async () => {
+      answers[1](ok(["Esper Sentinel"]));
+    });
+    expect(indicators()).toHaveLength(0);
+    await act(async () => {
+      answers[0](ok(["Escape"]));
+    });
+    expect(indicators()).toHaveLength(0);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Esp",
+      "Esper Sentinel",
+    ]);
+  });
+
+  test("T7: with suggestOnFocus, focusing the field searches and shows it after the debounce; the answer clears it", async () => {
+    const { answers } = hanging();
+    function Focusing() {
+      const [value, setValue] = useState("jace");
+      return (
+        <CardCombobox
+          id="card"
+          ariaLabel="Card"
+          value={value}
+          onChange={setValue}
+          suggestOnFocus
+        />
+      );
+    }
+    render(<Focusing />);
+    fireEvent.focus(input());
+    expect(indicators()).toHaveLength(0);
+    await debounce();
+    expect(String(fetchMock.mock.calls[0][0])).toBe(
+      "/api/cards/autocomplete?q=jace",
+    );
+    expect(indicators()).toHaveLength(1);
+    await act(async () => {
+      answers[0](ok(["Jace, the Mind Sculptor"]));
+    });
+    expect(indicators()).toHaveLength(0);
   });
 });

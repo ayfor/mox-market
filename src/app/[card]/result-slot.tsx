@@ -18,6 +18,12 @@
 // content changes or it resizes, so the panels need no report of their own. Before any
 // panel has settled it assumes an ok panel with one chip line, since a
 // result link usually lands ok.
+//
+// S2.7 (critique S27-RACE-1): on a switch the pending skeleton hands over to
+// SlotSkeleton when the route shell commits, while the panel still streams.
+// The slot records when the pending wait began, until a panel settles, and
+// SlotSkeleton's selector-slot indicators resume from it instead of
+// restarting their 300 ms reveal. A first load or a Back has no such wait.
 import { useResultNavigation } from "@/components/result-navigation";
 import {
   createContext,
@@ -51,12 +57,15 @@ interface SlotBanner {
   readonly report: (shown: boolean) => void;
   /** The last settled panel's shape (S2.5d12). */
   readonly settled: SettledShape;
+  /** performance.now() when the pending wait the slot showed began; null when none is unsettled. */
+  readonly pendingSince: () => number | null;
 }
 
 const SlotBannerContext = createContext<SlotBanner>({
   shown: false,
   report: () => {},
   settled: FIRST_LOAD,
+  pendingSince: () => null,
 });
 
 /** The settled panel inside `slot`, or null while only a skeleton (or nothing) shows. */
@@ -78,16 +87,30 @@ export function ResultSlot({ children }: { children: ReactNode }) {
   const { isPending } = useResultNavigation();
   const [bannerShown, setBannerShown] = useState(false);
   const [settled, setSettled] = useState<SettledShape>(FIRST_LOAD);
+  const waitStart = useRef<number | null>(null);
   const slot = useRef<HTMLDivElement>(null);
+  const pendingSince = useCallback(() => waitStart.current, []);
   const banner = useMemo<SlotBanner>(
-    () => ({ shown: bannerShown, report: setBannerShown, settled }),
-    [bannerShown, settled],
+    () => ({
+      shown: bannerShown,
+      report: setBannerShown,
+      settled,
+      pendingSince,
+    }),
+    [bannerShown, settled, pendingSince],
   );
+
+  // Before paint, in the commit that mounts the pending skeleton, so the
+  // time matches its indicators' animation start.
+  useLayoutEffect(() => {
+    if (isPending) waitStart.current = performance.now();
+  }, [isPending]);
 
   const read = useCallback(() => {
     if (slot.current === null) return;
     const shape = settledShape(slot.current);
     if (shape === null) return;
+    waitStart.current = null;
     setSettled((last) =>
       last.ok === shape.ok && last.chipRowHeight === shape.chipRowHeight
         ? last
@@ -137,12 +160,18 @@ export function ResultSlot({ children }: { children: ReactNode }) {
 
 /** The keyed Suspense's fallback: the skeleton, with the banner, dock and chip line the last panel showed. */
 export function SlotSkeleton() {
-  const { shown, settled } = useContext(SlotBannerContext);
+  const { shown, settled, pendingSince } = useContext(SlotBannerContext);
+  // Fixed at mount, when its indicators' animations start (S27-RACE-1).
+  const [elapsedMs] = useState(() => {
+    const since = pendingSince();
+    return since === null ? 0 : Math.max(0, performance.now() - since);
+  });
   return (
     <PanelSkeleton
       staleBanner={shown}
       dock={settled.ok}
       chipRowHeight={settled.chipRowHeight}
+      indicatorElapsedMs={elapsedMs}
     />
   );
 }

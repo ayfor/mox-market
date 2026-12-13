@@ -7,11 +7,12 @@
 
 .mm-form-panel {
   position: relative;
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  /* S2.6 AC-1: the dense glass surface, so the grain stays out of the form. */
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-stroke);
   border-radius: var(--mox-radius-xl);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
   box-shadow: var(--shadow-tile);
   padding: 28px 32px;
 }
@@ -60,7 +61,7 @@
   padding: 0 14px;
   border-radius: var(--mox-radius-md);
   background: var(--mox-white);
-  border: 1px solid rgba(12, 12, 12, 0.05);
+  border: 1px solid var(--stroke-on-light);
   color: var(--mox-onyx);
   font: 400 15px/1 var(--font-sans);
   outline: none;
@@ -68,8 +69,9 @@
     box-shadow 120ms ease,
     border-color 120ms ease;
 }
+/* S2.6 AC-2: Grey Olive is 3.54:1 on the white field; Onyx at 60% is 5.16:1. */
 .mm-input::placeholder {
-  color: var(--mox-grey-olive);
+  color: var(--fg-placeholder-on-light);
 }
 .mm-input:focus {
   border-color: rgba(158, 0, 49, 0.5);
@@ -189,11 +191,23 @@
     font-size: 11px;
     letter-spacing: var(--track-label);
   }
+  /* S2.6d8: the dark field takes the dense glass surface and the blur. */
   .mm-input {
-    background: var(--glass-fill-strong);
+    background: var(--glass-surface);
     border-color: var(--glass-stroke);
     color: var(--fg-primary);
     font-size: 16px;
+    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+  }
+  .mm-input::placeholder {
+    color: var(--mox-grey-olive);
+  }
+  /* S2.6 critique A11Y-2: the half-ruby border is about 1.3:1 on the dark
+     field; the Sapphire ring the selector buttons use is at least 3:1. */
+  .mm-input:focus {
+    outline: 2px solid var(--mox-sapphire-bright);
+    outline-offset: 2px;
   }
   .mm-evaluate-btn {
     width: 100%;

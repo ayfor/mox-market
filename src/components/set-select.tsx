@@ -20,6 +20,11 @@
 // sets" (PS-2). Results are keyed by the trimmed name they answer, so the
 // picker only ever shows the printings of the name now in the field, and
 // the forms key the chosen printing by trimmed card text the same way.
+//
+// S2.7 (AC-2, S2.7d8): while the lookup's fetch is in flight the button also
+// holds the LoadingIndicator before its chevron, revealed 300 ms after the
+// fetch starts by CSS; during the debounce it reads "Loading sets" alone.
+// It is aria-hidden: the button's name ("Set Loading sets") announces it.
 import { SET_PICKER_LABELS } from "@/lib/copy/result-labels";
 import { PRINTINGS_LOOKUP_DEBOUNCE_MS } from "@/lib/evaluation/consts";
 import { parseCardParam } from "@/lib/evaluation/result-params";
@@ -32,6 +37,7 @@ import {
   ListboxOptions,
 } from "@headlessui/react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { LoadingIndicator } from "./loading-indicator";
 import { SelectChevron } from "./select-chevron";
 import "./selection-controls.css";
 import "./set-select.css";
@@ -47,7 +53,12 @@ export interface PrintingChoice {
 
 /** The printings lookup for one trimmed name. */
 export type PrintingsLookup =
-  | { readonly name: string; readonly status: "loading" }
+  | {
+      readonly name: string;
+      readonly status: "loading";
+      /** The fetch is out: the debounce has run (critique S27-SPEC-1). */
+      readonly fetching?: true;
+    }
   | {
       readonly name: string;
       readonly status: "ready";
@@ -138,6 +149,7 @@ export function useCardPrintings() {
         timer.current = null;
         const controller = new AbortController();
         inFlight.current = controller;
+        show({ name, status: "loading", fetching: true });
         // Built inside the chain, so any throw ends in the error state.
         Promise.resolve()
           .then(() =>
@@ -200,6 +212,9 @@ export function SetSelect({
   const printings = shown?.status === "ready" ? shown.printings : [];
   const unavailable = printings.length === 0;
   const loading = shown?.status === "loading";
+  // The indicator's reveal counts from the fetch, not the debounce, so an
+  // answer inside 300 ms of its request never paints it (S27-SPEC-1).
+  const fetching = shown?.status === "loading" && shown.fetching === true;
   const anyLabel = loading
     ? SET_PICKER_LABELS.loading
     : shown?.status === "error"
@@ -234,6 +249,7 @@ export function SetSelect({
               <span className="mm-selector-value">
                 {selected?.label ?? anyLabel}
               </span>
+              {fetching && <LoadingIndicator />}
               <SelectChevron />
             </ListboxButton>
             <ListboxOptions modal={false} className={optionsClassName}>
