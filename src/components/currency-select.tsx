@@ -24,7 +24,7 @@ import {
 } from "@/lib/currency/consts";
 import {
   currencyHref,
-  switchedPrice,
+  switchTarget,
   typedPriceOf,
   type SwitchOrigin,
 } from "@/lib/currency/href";
@@ -91,9 +91,13 @@ function useChoose(rate: UsableRate | null) {
     // typed currency restores the typed price (critique L1).
     const rateE4 = rate?.rateE4 ?? null;
     const from = typedPriceOf(searchParams);
-    const price = switchedPrice(searchParams, next, rateE4, lastSwitch);
+    const target = switchTarget(searchParams, next, rateE4, lastSwitch);
     const href = currencyHref(searchParams, next, rateE4, lastSwitch);
-    lastSwitch = { from, to: { price, cur: next } };
+    // A URL without `cur` is a USD price (S2.9d9).
+    lastSwitch = {
+      from,
+      to: { price: target.price, cur: target.cur ?? "usd" },
+    };
     navigation.navigate(href, { keepScroll: true });
   };
 }

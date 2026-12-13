@@ -323,6 +323,22 @@ describe("a switch on a result page (S2.9 critique)", () => {
   });
 });
 
+describe("a USD price over the CAD field cap (Codex, PR #38)", () => {
+  test("US$100,000 → CAD navigates without cur and stores the preference", async () => {
+    url.search = "price=100000&cur=usd";
+    renderSelect({ currency: "usd", resultSwitch: true });
+    await act(async () => {
+      fireEvent.click(toggle("CAD"));
+    });
+    expect(cookies).toEqual([
+      "mm_currency=cad; Path=/; Max-Age=31536000; SameSite=Lax",
+    ]);
+    expect(router.push).toHaveBeenCalledExactlyOnceWith("?price=100000", {
+      scroll: false,
+    });
+  });
+});
+
 describe("a streamed rate (critique S29-SCHEMA-1)", () => {
   test("renders at once with CAD unavailable while the read is pending, then enables CAD", async () => {
     let resolve!: (rate: typeof RATE | null) => void;

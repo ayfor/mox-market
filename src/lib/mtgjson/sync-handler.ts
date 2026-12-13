@@ -33,11 +33,13 @@ import os from "node:os";
 import path from "node:path";
 import { hostsOf } from "../../../prisma/migrate-guard";
 import { checkCronSecret, type CronSecretProblem } from "../cron-auth";
+import { RATE_STEP_TIMEOUT_MS } from "../currency/consts";
 import {
   syncReferenceRate,
   type RateSyncResult,
   type SyncReferenceRateDeps,
 } from "../currency/rate-sync";
+import { HistoryTimeoutError, withTimeout } from "../evaluation/with-timeout";
 import { prismaDb } from "./prisma-db";
 import { createHttpSource, type MtgjsonSource } from "./source";
 import { errorText, sanitizeErrorMessage, type Db } from "./store";
@@ -138,9 +140,14 @@ export interface SyncHandlerDeps {
   readonly syncRate?: (deps: SyncReferenceRateDeps) => Promise<RateSyncResult>;
   /** The rate step's fetch (default: the global fetch). */
   readonly fetch?: typeof fetch;
+  /** The whole rate step's budget (default RATE_STEP_TIMEOUT_MS). */
+  readonly rateTimeoutMs?: number;
 }
 
-/** The rate step's outcome when it threw (a bug: it resolves on every outcome). */
+/**
+ * The rate step's outcome when it threw (a bug: it resolves on every
+ * outcome) or overran its budget (a stalled write).
+ */
 const RATE_STEP_FAILED: RateSyncResult = Object.freeze({
   status: "provider_failed",
   latestDate: null,
@@ -302,20 +309,28 @@ export function createSyncHandler(
     }
 
     // Started before the sync and awaited after it (S2.9d7): concurrent, and
-    // a throw is caught here, so it never rejects the handler.
-    const ratePromise: Promise<RateSyncResult> = Promise.resolve()
-      .then(() =>
+    // a throw is caught here, so it never rejects the handler. Bounded as a
+    // whole (Codex review of PR #38): a stalled upsert has no timeout of its
+    // own, so without the bound it could hold the response past the sync's
+    // deadline.
+    const rateTimeoutMs = deps.rateTimeoutMs ?? RATE_STEP_TIMEOUT_MS;
+    const ratePromise: Promise<RateSyncResult> = withTimeout(
+      () =>
         syncRate({
           db,
           fetch: deps.fetch,
           log: { info: log.info, warn: log.warn },
           redact,
         }),
-      )
-      .catch((error: unknown) => {
-        log.warn(`[sync-mtgjson] reference_rate step threw: ${clean(error)}`);
-        return RATE_STEP_FAILED;
-      });
+      rateTimeoutMs,
+    ).catch((error: unknown) => {
+      log.warn(
+        error instanceof HistoryTimeoutError
+          ? `[sync-mtgjson] reference_rate step exceeded ${rateTimeoutMs} ms; the stored rate is unchanged`
+          : `[sync-mtgjson] reference_rate step threw: ${clean(error)}`,
+      );
+      return RATE_STEP_FAILED;
+    });
 
     let dir: string;
     try {

@@ -10,8 +10,10 @@ import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, test, vi, type Mock } from "vitest";
+import { RATE_STEP_TIMEOUT_MS } from "../currency/consts";
 import { fixtureFiles, STANDARD_IDENTIFIERS } from "./__fixtures__/build";
 import { FakeDb, type FakeDbOptions } from "./__fixtures__/fake-db";
+import { SYNC_DEADLINE_MS } from "./consts";
 import { createFixtureSource, type MtgjsonSource } from "./source";
 import type { SyncDeps, SyncResult } from "./sync";
 import {
@@ -771,6 +773,40 @@ describe("reference rate (S2.9)", () => {
       true,
     );
     for (const line of linesOf(log)) expect(line).not.toContain(SECRET);
+  });
+
+  test("a stalled rate write is bounded (Codex, PR #38): the response does not wait for it", async () => {
+    vi.useFakeTimers();
+    try {
+      const { handler, log } = handlerWith(undefined, {
+        runSync: async () => syncResult("ok"),
+        // An upsert that never settles: a held lock or a dead connection.
+        syncRate: () => new Promise<never>(() => {}),
+        rateTimeoutMs: 30_000,
+      });
+      let settled = false;
+      const pending = handler(authorized()).then((res) => {
+        settled = true;
+        return res;
+      });
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      const res = await pending;
+      expect(res.status).toBe(200);
+      expect((await res.json()).referenceRate).toEqual(PROVIDER_FAILED);
+      const warned = log.warn.mock.calls.map((c) => String(c[0]));
+      expect(warned).toContain(
+        "[sync-mtgjson] reference_rate step exceeded 30000 ms; the stored rate is unchanged",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("the default rate budget is 30 s, well inside the 270 s deadline", () => {
+    expect(RATE_STEP_TIMEOUT_MS).toBe(30_000);
+    expect(RATE_STEP_TIMEOUT_MS).toBeLessThan(SYNC_DEADLINE_MS);
   });
 
   test("a throwing runSync still awaits the rate: 500 with referenceRate", async () => {

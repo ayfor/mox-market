@@ -1,9 +1,17 @@
 // The currency switch on a result page (S2.9d11): a query-only href to the
 // same card, printing and finish, with `cur` set to the new currency and the
 // typed amount converted once with the stored rate, half up. With no rate,
-// or a price that does not parse, the number is kept as typed. Pure and
+// or a price that does not parse, the number is kept as typed. A converted
+// amount outside the asking-price range (US$100,000 is CA$143,710 at 1.4371,
+// over the $100,000 field cap) is not written: the typed USD price stays and
+// `cur` is left out, so the page shows that USD price in the preference the
+// switch has just stored (AC-5's path; Codex review of PR #38). Pure and
 // client-safe.
 import { parsePriceCents } from "@/lib/evaluation/result-params";
+import {
+  MAX_ASKING_PRICE_CENTS,
+  MIN_ASKING_PRICE_CENTS,
+} from "@/lib/recommendation/limits";
 import { centsToAmount } from "./amount";
 import { CURRENCY_PARAM, isCurrency, type Currency } from "./consts";
 import { cadToUsdCents, usdToCadCents } from "./convert";
@@ -53,16 +61,27 @@ export function typedPriceOf(search: CurrencySearchParams): TypedPrice {
 }
 
 /**
- * The price a switch to `to` writes: the typed price restored when this is
- * the way back from `origin`; else converted once when the currencies differ
- * and a rate is given; else as typed.
+ * What a switch to `to` writes: the price, and the `cur` to write, or null to
+ * leave `cur` out of the URL (a USD price whose display follows the stored
+ * preference).
  */
-export function switchedPrice(
+export interface SwitchTarget {
+  readonly price: string;
+  readonly cur: Currency | null;
+}
+
+/**
+ * The URL a switch to `to` writes: the typed price restored when this is the
+ * way back from `origin`; else converted once when the currencies differ and
+ * a rate is given; else as typed. A conversion out of the asking-price range
+ * keeps the typed price, and for a USD price leaves `cur` out.
+ */
+export function switchTarget(
   search: CurrencySearchParams,
   to: Currency,
   rateE4: number | null,
   origin: SwitchOrigin | null = null,
-): string {
+): SwitchTarget {
   const { price: typed, cur: from } = typedPriceOf(search);
   if (
     origin !== null &&
@@ -70,21 +89,37 @@ export function switchedPrice(
     origin.to.price === typed &&
     origin.from.cur === to
   ) {
-    return origin.from.price;
+    return { price: origin.from.price, cur: to };
   }
   if (from !== to && rateE4 !== null) {
     const cents = parsePriceCents(typed);
     if (cents !== null) {
-      return centsToAmount(convertAmount(cents, from, to, rateE4));
+      const converted = convertAmount(cents, from, to, rateE4);
+      if (
+        converted >= MIN_ASKING_PRICE_CENTS &&
+        converted <= MAX_ASKING_PRICE_CENTS
+      ) {
+        return { price: centsToAmount(converted), cur: to };
+      }
+      return { price: typed, cur: from === "usd" ? null : from };
     }
   }
-  return typed;
+  return { price: typed, cur: to };
+}
+
+/** The price a switch to `to` writes (switchTarget's price). */
+export function switchedPrice(
+  search: CurrencySearchParams,
+  to: Currency,
+  rateE4: number | null,
+  origin: SwitchOrigin | null = null,
+): string {
+  return switchTarget(search, to, rateE4, origin).price;
 }
 
 /**
- * `?price=…&cur=…[&finish=…][&printing=…]`: the URL's typed price in `to`
- * (switchedPrice). Other parameters are dropped, as a selector switch drops
- * them.
+ * `?price=…[&cur=…][&finish=…][&printing=…]`: switchTarget's price and
+ * currency. Other parameters are dropped, as a selector switch drops them.
  */
 export function currencyHref(
   search: CurrencySearchParams,
@@ -92,8 +127,9 @@ export function currencyHref(
   rateE4: number | null,
   origin: SwitchOrigin | null = null,
 ): string {
-  const price = switchedPrice(search, to, rateE4, origin);
-  let href = `?price=${encodeURIComponent(price)}&${CURRENCY_PARAM}=${to}`;
+  const target = switchTarget(search, to, rateE4, origin);
+  let href = `?price=${encodeURIComponent(target.price)}`;
+  if (target.cur !== null) href += `&${CURRENCY_PARAM}=${target.cur}`;
   for (const key of ["finish", "printing"]) {
     const value = search.get(key);
     if (value !== null) href += `&${key}=${encodeURIComponent(value)}`;

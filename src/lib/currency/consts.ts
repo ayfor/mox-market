@@ -38,6 +38,14 @@ export const RATE_URL = `https://www.bankofcanada.ca/valet/observations/${RATE_S
 /** The rate fetch's own budget inside the cron (S2.9d7). */
 export const RATE_FETCH_TIMEOUT_MS = 8_000;
 
+/**
+ * The whole rate step's budget inside the cron, fetch and upsert together
+ * (Codex review of PR #38). The step starts with the MTGJson sync, so a
+ * stalled rate write releases the response long before the sync's 270 s
+ * deadline (S0.3d15) and Vercel's 300 s limit.
+ */
+export const RATE_STEP_TIMEOUT_MS = 30_000;
+
 /** rate_e4 is the rate times this: four decimals, as the Bank publishes it. */
 export const RATE_SCALE = 10_000;
 

@@ -4,12 +4,16 @@
 // it keeps the number. T6: the switch invariant against the server's own
 // conversion, so a switch never changes the engine's input.
 import { describe, expect, test } from "vitest";
-import { parsePriceCents } from "../evaluation/result-params";
+import {
+  parsePriceCents,
+  parseResultParams,
+} from "../evaluation/result-params";
 import { cadToUsdCents, usdToCadCents } from "./convert";
 import {
   currencyHref,
   priceCurrencyOf,
   switchedPrice,
+  switchTarget,
   typedPriceOf,
 } from "./href";
 
@@ -185,5 +189,57 @@ describe("a rate stored between render and switch (critique L2, documented)", ()
     expect(href).toBe("?price=99.99&cur=cad");
     expect(engineCents("99.99", "cad", 14000)).toBe(7142);
     expect(engineCents("99.99", "cad", RATE)).toBe(6958);
+  });
+});
+
+// Codex review of PR #38: a USD price whose CAD amount is over the $100,000
+// field cap must not navigate to a URL the page rejects.
+describe("a conversion outside the asking-price range (Codex, PR #38)", () => {
+  test("US$100,000 → CAD at 1.4371 (CA$143,710) keeps the USD price and leaves cur out", () => {
+    const search = q(`price=100000&cur=usd&finish=foil&printing=${ID}`);
+    expect(switchTarget(search, "cad", RATE)).toEqual({
+      price: "100000",
+      cur: null,
+    });
+    const href = currencyHref(search, "cad", RATE);
+    expect(href).toBe(`?price=100000&finish=foil&printing=${ID}`);
+    // The page accepts it: a USD price shown in the just-stored preference.
+    const parsed = parseResultParams(
+      "Esper%20Sentinel",
+      Object.fromEntries(new URLSearchParams(href)),
+      "cad",
+    );
+    expect(parsed).toMatchObject({
+      kind: "ok",
+      askingPriceCents: 10_000_000,
+      priceCurrency: "usd",
+      curFromUrl: false,
+      displayCurrency: "cad",
+    });
+  });
+
+  test("the boundary: US$69,584.00 converts (CA$99,999.17), US$69,585.00 does not (CA$100,000.60)", () => {
+    expect(currencyHref(q("price=69584&cur=usd"), "cad", RATE)).toBe(
+      "?price=99999.17&cur=cad",
+    );
+    expect(currencyHref(q("price=69585&cur=usd"), "cad", RATE)).toBe(
+      "?price=69585",
+    );
+  });
+
+  test("switching back to USD from that page restores the typed price with cur=usd", () => {
+    expect(currencyHref(q("price=100000"), "usd", RATE)).toBe(
+      "?price=100000&cur=usd",
+    );
+  });
+
+  test("every converted href the switch writes parses as a valid price (USD 1 to 100,000 dollars, stepped)", () => {
+    for (let dollars = 1; dollars <= 100_000; dollars += 997) {
+      for (const amount of [`${dollars}`, "100000", "0.01"]) {
+        const href = currencyHref(q(`price=${amount}&cur=usd`), "cad", RATE);
+        const price = new URLSearchParams(href).get("price")!;
+        expect(parsePriceCents(price)).not.toBeNull();
+      }
+    }
   });
 });
