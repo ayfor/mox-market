@@ -53,7 +53,9 @@
   color: var(--fg-primary);
   cursor: pointer;
 }
-.mm-combobox-option[data-focus] {
+/* The option the user moved to (PO9B-kBupXLo). Not [data-focus]: Headless
+   UI sets that on its default first option too, which Enter does not pick. */
+.mm-combobox-option--active {
   background: var(--glass-fill-strong);
 }
 .mm-combobox-options--above {
