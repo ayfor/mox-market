@@ -1,0 +1,39 @@
+/* ─────────────────────────────────────────────────────────
+   Mox Market V2 — the price fields' currency sign (Vercel comment
+   PgoXfkalOERL; currency-prefix.tsx). The wrapper takes the input's place
+   in its row and the input fills it; the sign sits over the input's start,
+   in the field's placeholder colour, and the input's start padding grows
+   by the sign and a space, so typed digits and the placeholder start where
+   "$ Price" always put them. A field sets:
+     --currency-inset   the input's own start padding;
+     --currency-colour  its placeholder colour;
+     --currency-font    its font.
+   ───────────────────────────────────────────────────────── */
+.mm-currency-field {
+  /* The advance of "$ " in Inter, as a fraction of the font size: where
+     the placeholder "$ Price" put its "P", measured in Chrome, 12.9 px at
+     14 px and 14.5 px at 16 px (optical sizing narrows it as the size
+     grows), so 0.915em lands within 0.15 px of both. */
+  --currency-advance: 0.915em;
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.mm-currency-field > input {
+  display: block;
+  width: 100%;
+  padding-inline-start: calc(var(--currency-inset) + var(--currency-advance));
+}
+.mm-currency-prefix {
+  position: absolute;
+  inset-block: 0;
+  /* Past the input's 1 px border, at its padding's edge. */
+  inset-inline-start: calc(1px + var(--currency-inset));
+  display: flex;
+  align-items: center;
+  font: var(--currency-font);
+  color: var(--currency-colour);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
