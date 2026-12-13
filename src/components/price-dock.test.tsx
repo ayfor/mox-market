@@ -71,6 +71,16 @@ describe("the price dock (S2.5 T11, AC-10)", () => {
     expect(submitButton()).toHaveAttribute("type", "submit");
   });
 
+  test('a "$" after the field, aria-hidden, outside its value; the label still names it (Josh, 2026-12-13)', () => {
+    renderDock();
+    const sign = input().parentElement!.querySelector(".mm-currency-prefix")!;
+    expect(input().parentElement).toHaveClass("mm-price-dock-currency");
+    expect(sign).toHaveTextContent(/^\$$/);
+    expect(sign).toHaveAttribute("aria-hidden", "true");
+    expect(input()).toHaveValue("74.99");
+    expect(input()).toHaveAccessibleName(FORM_LABELS.price);
+  });
+
   test("prefilled normalised from ?price=%2474.99", () => {
     url.search = "price=%2474.99";
     renderDock();

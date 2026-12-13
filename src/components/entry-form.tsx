@@ -17,7 +17,9 @@
 // at the URL's printing (review UI-4), so a price-only resubmit keeps the
 // shown printing, and a selector switch moves it to the new URL printing;
 // with no printing in the URL it reads "Any set". The prefilled card's sets
-// are looked up once on mount when it is a valid name (UI-3).
+// are looked up once on mount when it is a valid name (UI-3). The price
+// field keeps a "$" before its text (CurrencyPrefix; Josh, 2026-12-13),
+// outside its value, so the validator sees the same text as before.
 import { FORM_LABELS } from "@/lib/copy/result-labels";
 import {
   checkEntry,
@@ -35,6 +37,7 @@ import {
   type SVGProps,
 } from "react";
 import { CardCombobox } from "./card-combobox";
+import { CurrencyPrefix } from "./currency-prefix";
 import "./entry-form.css";
 import { useResultField } from "./result-field";
 import { useResultNavigation } from "./result-navigation";
@@ -252,20 +255,22 @@ export function EntryForm({
           <label className="mm-field-label" htmlFor={priceId}>
             {FORM_LABELS.price}
           </label>
-          <input
-            id={priceId}
-            className="mm-input"
-            type="text"
-            inputMode="decimal"
-            autoComplete="off"
-            value={price}
-            aria-invalid={error}
-            aria-describedby={error ? errorId : undefined}
-            onChange={(event) => {
-              setPrice(event.target.value);
-              setError(false);
-            }}
-          />
+          <CurrencyPrefix className="mm-price-field">
+            <input
+              id={priceId}
+              className="mm-input"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={price}
+              aria-invalid={error}
+              aria-describedby={error ? errorId : undefined}
+              onChange={(event) => {
+                setPrice(event.target.value);
+                setError(false);
+              }}
+            />
+          </CurrencyPrefix>
         </div>
         <div className="mm-field mm-field--btn">
           <button

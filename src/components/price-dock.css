@@ -55,6 +55,13 @@
     font: 400 16px/1 var(--font-sans);
     outline: none;
   }
+  /* The field's "$" (CurrencyPrefix, Josh 2026-12-13), in the label's
+     colour, at the input's padding and font. */
+  .mm-price-dock-currency {
+    --currency-inset: 16px;
+    --currency-colour: var(--fg-secondary);
+    --currency-font: 400 16px/1 var(--font-sans);
+  }
   .mm-price-dock-input:focus {
     border-color: var(--mox-ruby);
     box-shadow: 0 0 0 3px var(--bg-ruby-soft);

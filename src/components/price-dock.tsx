@@ -13,6 +13,8 @@
 // (consumerMarkerKey), since it is a submit, and returns focus to its
 // Evaluate button, not the field, so a phone keyboard does not reopen.
 // The panel remounts per query, so the field always starts at the URL price.
+// The field keeps a "$" before its text (CurrencyPrefix; Josh, 2026-12-13),
+// outside its value, so the href is built from the same text as before.
 import { FORM_LABELS } from "@/lib/copy/result-labels";
 import { markSubmit } from "@/lib/entry-submit";
 import {
@@ -23,6 +25,7 @@ import { UI_COPY, type ShownFinish } from "@/lib/recommendation/ui-copy";
 import { selectionHref } from "@/lib/selection-href";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { CurrencyPrefix } from "./currency-prefix";
 import "./price-dock.css";
 import { useResultNavigation } from "./result-navigation";
 
@@ -73,20 +76,22 @@ export function PriceDock({ printing, finish }: PriceDockProps) {
         <label className="mm-price-dock-label" htmlFor={inputId}>
           {FORM_LABELS.price}
         </label>
-        <input
-          id={inputId}
-          className="mm-price-dock-input"
-          type="text"
-          inputMode="decimal"
-          autoComplete="off"
-          value={price}
-          aria-invalid={error || undefined}
-          aria-describedby={error ? errorId : undefined}
-          onChange={(event) => {
-            setPrice(event.target.value);
-            setError(false);
-          }}
-        />
+        <CurrencyPrefix className="mm-price-dock-currency">
+          <input
+            id={inputId}
+            className="mm-price-dock-input"
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            value={price}
+            aria-invalid={error || undefined}
+            aria-describedby={error ? errorId : undefined}
+            onChange={(event) => {
+              setPrice(event.target.value);
+              setError(false);
+            }}
+          />
+        </CurrencyPrefix>
       </div>
       <button
         ref={button}
