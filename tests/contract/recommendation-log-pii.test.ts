@@ -16,6 +16,8 @@ const LOG_FILES = [
     .filter((f) => /\.tsx?$/.test(f) && !isTest(f))
     .map((f) => `src/lib/recommendation-log/${f}`),
   "src/app/[card]/actions.ts",
+  // S5.2 T13: the session module takes the cookie store as a parameter.
+  "src/lib/session/anonymous-session.ts",
 ];
 
 /** What would read a person: imports and names, comments stripped. */
@@ -41,6 +43,11 @@ describe("the log path reads no PII (T3, AC-4)", () => {
         "src/lib/recommendation-log/row.ts",
         "src/lib/recommendation-log/log-recommendation.ts",
         "src/app/[card]/actions.ts",
+        // S5.2 T13.
+        "src/lib/recommendation-log/disagree.ts",
+        "src/lib/recommendation-log/disagree-bucket.ts",
+        "src/lib/recommendation-log/sanitize-reason.ts",
+        "src/lib/session/anonymous-session.ts",
       ]),
     );
   });
@@ -76,5 +83,66 @@ describe("the log path reads no PII (T3, AC-4)", () => {
     expect(piiReads("// cookies() only in a comment\nconst x = 1;")).toEqual(
       [],
     );
+  });
+});
+
+// S5.2 T13 (no PII; S5.2d6, Deviation 6): the disagree route is the one
+// cookie reader. It reads the session cookie through request.cookies and
+// only the headers its CSRF, content-type and size checks need.
+describe("the disagree route reads only the session cookie and its check headers (T13)", () => {
+  const ROUTE = "src/app/api/recommendation-log/disagree/route.ts";
+  const strip = (source: string) =>
+    source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+  const code = strip(readFileSync(path.join(ROOT, ROUTE), "utf8"));
+
+  test("it reads cookies only via request.cookies.get, headers only by these names, and no IP, user agent or forwarded-for", () => {
+    expect(code).not.toMatch(/from\s+["']next\/headers["']/);
+    expect(code).not.toMatch(/\bcookies\s*\(/);
+    expect(code).not.toMatch(/\bheaders\s*\(/);
+    expect(code.match(/request\.cookies\.get\(/g)).toHaveLength(1);
+    const read = [...code.matchAll(/headers\.get\(\s*"([^"]+)"/g)].map(
+      (m) => m[1],
+    );
+    expect(new Set(read)).toEqual(
+      new Set([
+        "sec-fetch-site",
+        "origin",
+        "x-forwarded-host",
+        "host",
+        "content-type",
+        "content-length",
+      ]),
+    );
+    expect(code).not.toMatch(/x-forwarded-for|x-real-ip/i);
+    expect(code).not.toMatch(/\.ip\b/);
+    expect(code).not.toMatch(/user-agent|userAgent/i);
+  });
+
+  test("no source under src/ calls cookies(), and the only cookie name is mm_session", () => {
+    const files = (function walk(dir: string): string[] {
+      return readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap(
+        (e) => {
+          const rel = `${dir}/${e.name}`;
+          if (e.isDirectory()) return e.name === "generated" ? [] : walk(rel);
+          return /\.tsx?$/.test(e.name) && !isTest(e.name) ? [rel] : [];
+        },
+      );
+    })("src");
+    const callers = files.filter((f) =>
+      /\bcookies\s*\(/.test(strip(readFileSync(path.join(ROOT, f), "utf8"))),
+    );
+    expect(callers).toEqual([]);
+    const session = strip(
+      readFileSync(
+        path.join(ROOT, "src/lib/session/anonymous-session.ts"),
+        "utf8",
+      ),
+    );
+    expect(session).toMatch(/SESSION_COOKIE = "mm_session"/);
+    const named = [...session.matchAll(/\.(?:get|set)\(\s*([^,)]+)/g)].map(
+      (m) => m[1].trim(),
+    );
+    expect(named.length).toBeGreaterThan(0);
+    expect(new Set(named)).toEqual(new Set(["SESSION_COOKIE"]));
   });
 });

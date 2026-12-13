@@ -4,6 +4,7 @@
 // insufficient_data one included, carries the printing and finish selectors
 // (S2.3, AC-10); their option labels are built here, on the server.
 import { CategoryChips } from "@/components/category-chips";
+import { DisagreeControl } from "@/components/disagree-control";
 import { PriceDock } from "@/components/price-dock";
 import {
   LogTriggerHandoff,
@@ -200,6 +201,7 @@ function OkView({ evaluation }: { evaluation: OkEvaluation }) {
               </div>
             )}
             <p className="mm-rec-reason">{reasonText}</p>
+            <DisagreeControl />
             <p className="mm-rec-disclaimer">{RECOMMENDATION_DISCLAIMER}</p>
             {signals.fallbackNotice && (
               <p className="mm-rec-notice" role="note">
