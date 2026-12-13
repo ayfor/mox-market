@@ -1,8 +1,9 @@
 // S2.6 T8 (AC-4, AC-6). The landing's desktop grid is centred and whole from
-// 768 px (RL-6). The card art stays top-aligned, so a skeleton giving way to
-// a panel moves nothing (F2 §UI; critique LC-1), and the landing keeps
-// S2.5's 768 px stack (critique LC-2). The pixel checks are T11 and T12 in
-// the plan's Results; these pin the CSS that produces them.
+// 768 px (RL-6). Below 1024 px the card art stays top-aligned, so a skeleton
+// giving way to a panel moves nothing (F2 §UI; critique LC-1); from 1024 px
+// S2.10 centres it against a reserved column height (T3, T4). The landing
+// keeps S2.5's 768 px stack (critique LC-2). The pixel checks are T11 and
+// T12 in the S2.6 plan's Results; these pin the CSS that produces them.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
@@ -16,6 +17,7 @@ const read = (rel: string) => readFileSync(path.join(ROOT, rel), "utf8");
 const RESULT_CSS = read("src/app/[card]/result.css");
 const LANDING_CSS = read("src/app/landing.css");
 const MOBILE = "@media (max-width: 767px)";
+const DESKTOP = "@media (min-width: 1024px)";
 
 /** Every declaration of `selector` under exactly `atRules`, in source order. */
 function declarations(css: string, selector: string, atRules: string[] = []) {
@@ -37,12 +39,12 @@ const last = (
     .filter((d) => d.property === property)
     .at(-1)?.value;
 
-describe("art placement (T8, AC-4, critique LC-1)", () => {
-  // The skeleton's art block carries .mm-card-art too, and its column is a
-  // different height from every landed panel's. Any alignment that depends
-  // on the column's height (center, end, baseline) moves the art when the
-  // panel lands, at every width and under every at-rule.
-  test("no rule at any at-rule depth aligns the art by the column's height", () => {
+describe("art placement (T8, AC-4, critique LC-1; S2.10 T3)", () => {
+  // S2.10 (S2.10d4) closes S2.6 R-1 with option (b): from 1024 px the art
+  // is centred against a result column of reserved height, so the skeleton
+  // and the landed panel share one column height and the art holds still.
+  // Below 1024 px nothing aligns it by the column's height.
+  test("the art is centred only from 1024 px", () => {
     const aligned = extractRules(RESULT_CSS)
       .filter((r) => /\.mm-card-art\b/.test(r.selector))
       .flatMap((r) =>
@@ -56,7 +58,7 @@ describe("art placement (T8, AC-4, critique LC-1)", () => {
             `${r.atRules.join(" ")} ${r.selector} { ${d.property}: ${d.value} }`.trim(),
           ),
       );
-    expect(aligned).toEqual([]);
+    expect(aligned).toEqual([`${DESKTOP} .mm-card-art { align-self: center }`]);
   });
 
   test("the grid keeps its two columns and start alignment, so the result column does not move", () => {
@@ -74,6 +76,31 @@ describe("art placement (T8, AC-4, critique LC-1)", () => {
     expect(
       last(RESULT_CSS, ".mm-result-grid", "grid-template-columns", [MOBILE]),
     ).toBe("minmax(0, 1fr)");
+  });
+});
+
+// S2.10 T4 (AC-6): the reserve makes heights match by adding space, never by
+// hiding content. overflow-wrap is allowed: it wraps, it does not hide.
+describe("nothing is hidden to fit the reserve (S2.10 T4)", () => {
+  test("no column, panel, heading, data or chip rule clips, clamps or caps height", () => {
+    const hiding = extractRules(RESULT_CSS)
+      .filter((r) =>
+        /mm-result-main|mm-rec-|mm-card-heading|mm-card-name|mm-card-set|mm-data-|mm-category-chips/.test(
+          r.selector,
+        ),
+      )
+      .flatMap((r) =>
+        r.declarations
+          .filter((d) =>
+            /^(max-height|overflow|overflow-x|overflow-y|line-clamp|-webkit-line-clamp|text-overflow)$/.test(
+              d.property,
+            ),
+          )
+          .map((d) =>
+            `${r.atRules.join(" ")} ${r.selector} { ${d.property}: ${d.value} }`.trim(),
+          ),
+      );
+    expect(hiding).toEqual([]);
   });
 });
 

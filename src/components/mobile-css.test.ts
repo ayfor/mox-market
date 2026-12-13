@@ -65,11 +65,13 @@ const landing = (selector: string) =>
   declared(CSS.landing, selector, [LANDING_STACK]);
 
 describe("one breakpoint (T1, AC-1)", () => {
-  test("every width query in the eleven stylesheets is (max-width: 767px), but the 960 px wrap and the short-landscape dock", () => {
+  // S2.10 (Risk 5): result.css gains the result route's one min-width query,
+  // the desktop art centring; nothing else may.
+  test("every width query in the eleven stylesheets is (max-width: 767px), but the 960 px wrap, the short-landscape dock and S2.10's desktop art centring", () => {
     const allowed: Record<string, string[]> = {
       [FILES.entry]: [WRAP_960],
       [FILES.landing]: [LANDING_STACK],
-      [FILES.result]: [SHORT_LANDSCAPE],
+      [FILES.result]: [SHORT_LANDSCAPE, "@media (min-width: 1024px)"],
       [FILES.dock]: [SHORT_LANDSCAPE],
     };
     for (const [key, file] of Object.entries(FILES)) {

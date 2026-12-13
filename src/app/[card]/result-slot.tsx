@@ -24,6 +24,12 @@
 // The slot records when the pending wait began, until a panel settles, and
 // SlotSkeleton's selector-slot indicators resume from it instead of
 // restarting their 300 ms reveal. A first load or a Back has no such wait.
+//
+// S2.10 (AC-3, S2.10d7): the slot also reads the settled ok panel's result
+// column height, and both skeletons carry it, so from 1024 px a column
+// taller than the reserve keeps its height while the next panel loads and
+// the centred art does not move. A non-ok panel, or no panel yet, gives 0
+// and the skeleton takes the reserve alone.
 import { useResultNavigation } from "@/components/result-navigation";
 import {
   createContext,
@@ -44,11 +50,14 @@ interface SettledShape {
   readonly ok: boolean;
   /** Its chip row's height in px, 0 with no chips. */
   readonly chipRowHeight: number;
+  /** Its .mm-result-main height in px, 0 for a non-ok panel or none (S2.10d7). */
+  readonly mainHeight: number;
 }
 
 const FIRST_LOAD: SettledShape = {
   ok: true,
   chipRowHeight: DEFAULT_CHIP_ROW_HEIGHT,
+  mainHeight: 0,
 };
 
 interface SlotBanner {
@@ -72,14 +81,18 @@ const SlotBannerContext = createContext<SlotBanner>({
 function settledShape(slot: HTMLElement): SettledShape | null {
   const panel = slot.querySelector<HTMLElement>(".mm-result:not(.mm-skeleton)");
   if (panel === null) return null;
-  if (panel.dataset.status !== "ok") return { ok: false, chipRowHeight: 0 };
+  if (panel.dataset.status !== "ok") {
+    return { ok: false, chipRowHeight: 0, mainHeight: 0 };
+  }
   const chips = panel.querySelector(".mm-category-chips");
   const height = chips?.getBoundingClientRect().height ?? 0;
+  const main = panel.querySelector(".mm-result-main");
   // jsdom lays nothing out: a chip row there counts as one line.
   return {
     ok: true,
     chipRowHeight:
       chips === null ? 0 : height > 0 ? height : DEFAULT_CHIP_ROW_HEIGHT,
+    mainHeight: main?.getBoundingClientRect().height ?? 0,
   };
 }
 
@@ -112,7 +125,9 @@ export function ResultSlot({ children }: { children: ReactNode }) {
     if (shape === null) return;
     waitStart.current = null;
     setSettled((last) =>
-      last.ok === shape.ok && last.chipRowHeight === shape.chipRowHeight
+      last.ok === shape.ok &&
+      last.chipRowHeight === shape.chipRowHeight &&
+      last.mainHeight === shape.mainHeight
         ? last
         : shape,
     );
@@ -149,6 +164,7 @@ export function ResultSlot({ children }: { children: ReactNode }) {
             staleBanner={bannerShown}
             dock={settled.ok}
             chipRowHeight={settled.chipRowHeight}
+            mainHeight={settled.mainHeight}
           />
         ) : (
           children
@@ -158,7 +174,7 @@ export function ResultSlot({ children }: { children: ReactNode }) {
   );
 }
 
-/** The keyed Suspense's fallback: the skeleton, with the banner, dock and chip line the last panel showed. */
+/** The keyed Suspense's fallback: the skeleton, with the banner, dock, chip line and column height the last panel showed. */
 export function SlotSkeleton() {
   const { shown, settled, pendingSince } = useContext(SlotBannerContext);
   // Fixed at mount, when its indicators' animations start (S27-RACE-1).
@@ -171,6 +187,7 @@ export function SlotSkeleton() {
       staleBanner={shown}
       dock={settled.ok}
       chipRowHeight={settled.chipRowHeight}
+      mainHeight={settled.mainHeight}
       indicatorElapsedMs={elapsedMs}
     />
   );
