@@ -123,7 +123,7 @@ describe("the graph (S2.8 T3)", () => {
       expect(
         screen.getByRole("heading", { name: PRICE_GRAPH_COPY.heading }),
       ).toBeInTheDocument();
-      const askLabel = container.querySelector(".mm-price-graph-label--ask")!;
+      const askLabel = container.querySelector(".mm-price-graph-legend")!;
       expect(askLabel.textContent).toBe(
         `${FORM_LABELS.price} ${formatCentsOriginal(asking)}`,
       );
@@ -145,7 +145,7 @@ describe("the graph (S2.8 T3)", () => {
       expect(dates).toEqual(["Sep 10", "Oct 10"]);
       // Every label is hidden from assistive tech; the svg's name carries the facts.
       for (const label of container.querySelectorAll(
-        ".mm-price-graph-label, .mm-price-graph-date",
+        ".mm-price-graph-label, .mm-price-graph-legend, .mm-price-graph-date",
       )) {
         expect(
           label.closest('[aria-hidden="true"]'),
@@ -184,19 +184,73 @@ describe("the graph (S2.8 T3)", () => {
     expect(total).toBe(16);
   });
 
+  // Critique S28-SPEC-1: exact attributes, so a flipped, mirrored or
+  // slanted drawing fails. Worked by hand from S2.8d7's domain.
+  test("RISING, 5400: the series runs from (0, 916.67) to (966.67, 83.33); the asking line is level at 686.78", () => {
+    const { container } = render(
+      <PriceGraph evaluation={okWith(RISING, 5400)} />,
+    );
+    // Domain [4855, 6595], span 1740: y = (6595 - cents) / 1740 x 1000.
+    const d = container
+      .querySelector("path.mm-price-graph-series")!
+      .getAttribute("d")!;
+    expect(d.startsWith("M 0 916.67 L 33.33 887.93 ")).toBe(true);
+    expect(d.endsWith(" L 966.67 83.33")).toBe(true);
+    const ask = container.querySelector("line.mm-price-graph-ask")!;
+    expect(["x1", "x2", "y1", "y2"].map((a) => ask.getAttribute(a))).toEqual([
+      "0",
+      "1000",
+      "686.78",
+      "686.78",
+    ]);
+    const rules = [
+      ...container.querySelectorAll("line.mm-price-graph-rule"),
+    ].map((r) => [r.getAttribute("y1"), r.getAttribute("y2")]);
+    expect(rules).toEqual([
+      ["83.33", "83.33"],
+      ["916.67", "916.67"],
+    ]);
+  });
+
+  test("GAPPY, 5200: the lone Oct 1 row is a dot at (700, 222.22); the asking line is level at 361.11", () => {
+    const { container } = render(
+      <PriceGraph evaluation={okWith(GAPPY, 5200)} />,
+    );
+    // Domain [4970, 5330], span 360.
+    expect(
+      container.querySelector("path.mm-price-graph-dot")!.getAttribute("d"),
+    ).toBe("M 700 222.22 h 0");
+    const series = [
+      ...container.querySelectorAll("path.mm-price-graph-series"),
+    ].map((p) => p.getAttribute("d"));
+    expect(series[0]).toBe(
+      "M 0 916.67 L 33.33 777.78 L 66.67 638.89 L 100 500 L 133.33 361.11",
+    );
+    expect(series[2]).toBe(
+      "M 833.33 638.89 L 866.67 500 L 900 361.11 L 933.33 222.22 L 966.67 83.33",
+    );
+    const ask = container.querySelector("line.mm-price-graph-ask")!;
+    expect(["x1", "x2", "y1", "y2"].map((a) => ask.getAttribute(a))).toEqual([
+      "0",
+      "1000",
+      "361.11",
+      "361.11",
+    ]);
+  });
+
   test("the y labels: low and high for RISING, one for FLAT", () => {
     const rising = render(<PriceGraph evaluation={okWith(RISING, 5400)} />);
     expect(
-      [
-        ...rising.container.querySelectorAll(".mm-price-graph-label--price"),
-      ].map((el) => el.textContent),
+      [...rising.container.querySelectorAll(".mm-price-graph-label")].map(
+        (el) => el.textContent,
+      ),
     ).toEqual(["$64.50", "$50.00"]);
     rising.unmount();
     const flatGraph = render(<PriceGraph evaluation={okWith(FLAT, 5917)} />);
     expect(
-      [
-        ...flatGraph.container.querySelectorAll(".mm-price-graph-label--price"),
-      ].map((el) => el.textContent),
+      [...flatGraph.container.querySelectorAll(".mm-price-graph-label")].map(
+        (el) => el.textContent,
+      ),
     ).toEqual(["$59.17"]);
     expect(
       flatGraph.container.querySelectorAll("line.mm-price-graph-rule"),
@@ -217,16 +271,45 @@ describe("the graph (S2.8 T3)", () => {
     }
   });
 
-  test("the asking label drops below its line when the line is near the top", () => {
-    const high = render(<PriceGraph evaluation={okWith(RISING, 100000)} />);
-    expect(
-      high.container.querySelector(".mm-price-graph-label--ask"),
-    ).toHaveClass("mm-price-graph-label--below");
-    high.unmount();
-    const plain = render(<PriceGraph evaluation={okWith(RISING, 5400)} />);
-    expect(
-      plain.container.querySelector(".mm-price-graph-label--ask"),
-    ).not.toHaveClass("mm-price-graph-label--below");
+  // Critique A11Y-LAYOUT-1: no label sits over the data. The asking price
+  // is a legend in the heading row, with a dashed swatch that is not the
+  // plotted line; the price labels sit in the gutter the plot is inset by.
+  test.each<[string, readonly PriceSnapshot[], number]>([
+    ["RISING, 5400", RISING, 5400],
+    ["RISING, 6300 (near the latest price)", RISING, 6300],
+    ["FALLING, 5100 (near the latest price)", FALLING, 5100],
+    ["RISING, 100000", RISING, 100000],
+  ])(
+    "%s: the asking label is a legend outside the plot; price labels sit in its gutter",
+    (_n, rows, asking) => {
+      const { container } = render(
+        <PriceGraph evaluation={okWith(rows, asking)} />,
+      );
+      const plot = container.querySelector(".mm-price-graph-plot")!;
+      const legend = container.querySelector(".mm-price-graph-legend")!;
+      expect(legend.closest(".mm-price-graph-head")).not.toBeNull();
+      expect(plot.contains(legend)).toBe(false);
+      expect(plot.textContent).not.toContain(FORM_LABELS.price);
+      const swatch = legend.querySelector("line.mm-price-graph-ask-swatch")!;
+      expect(swatch.getAttribute("stroke-dasharray")).toBe(ASK_DASH);
+      // The figure carries the gutter's width, as wide as the widest label.
+      const figure = container.querySelector<HTMLElement>(
+        ".mm-price-graph-figure",
+      )!;
+      const labels = [
+        ...container.querySelectorAll<HTMLElement>(".mm-price-graph-label"),
+      ].map((l) => l.textContent!.length);
+      expect(figure.style.getPropertyValue("--mm-graph-gutter")).toBe(
+        `${Math.max(...labels)}ch`,
+      );
+    },
+  );
+
+  test("no asking label in the empty state: there is no line to label", () => {
+    const { container } = render(
+      <PriceGraph evaluation={okWith(SINGLE, 5400)} />,
+    );
+    expect(container.querySelector(".mm-price-graph-legend")).toBeNull();
   });
 
   test("every price string comes through the one helper (S2.8d8)", () => {
@@ -240,7 +323,7 @@ describe("the graph (S2.8 T3)", () => {
       (container.textContent ?? "").match(/\$[\d,]+\.\d{2}/g) ?? [];
     const named =
       container
-        .querySelector("svg")!
+        .querySelector("svg[role=img]")!
         .getAttribute("aria-label")!
         .match(/\$[\d,]+\.\d{2}/g) ?? [];
     expect(prices.length + named.length).toBeGreaterThan(0);

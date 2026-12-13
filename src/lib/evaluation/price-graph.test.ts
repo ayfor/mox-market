@@ -220,6 +220,22 @@ describe("buildPriceGraph (S2.8 T1)", () => {
     },
   );
 
+  test.each(EXPECTED.map((e) => [e.name, e] as const))(
+    "%s: every vertex's y, lowY and highY are (domain max - cents) / span (critique S28-SPEC-1)",
+    (_name, e) => {
+      const m = graph(e.rows, e.asking);
+      const [lo, hi] = e.domain;
+      const yOf = (cents: number) => (hi - cents) / (hi - lo);
+      for (const v of [...m.segments.flat(), ...m.dots]) {
+        expect(v.y).toBeCloseTo(yOf(v.priceCents), 10);
+      }
+      expect(m.lowY).toBeCloseTo(yOf(e.low), 10);
+      expect(m.highY).toBeCloseTo(yOf(e.high), 10);
+      // 0 is the top: a higher price sits higher on the plot.
+      expect(m.highY).toBeLessThanOrEqual(m.lowY);
+    },
+  );
+
   test("RISING's first point is at x 0 and its last at x 29 / 30", () => {
     const m = graph(RISING, 5400);
     expect(m.segments[0][0].x).toBe(0);

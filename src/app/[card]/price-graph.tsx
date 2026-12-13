@@ -3,9 +3,12 @@
 // labelled line at the asking price over the data. No client JavaScript and
 // no read of its own: it draws the rows buildEvaluation already holds
 // (S2.8d1). Every string comes from a copy module; every colour comes from
-// result.css by class (S2.8d10). Labels are HTML over the plot, so the
-// stretched SVG never distorts text, and all of them are aria-hidden: the
-// SVG's accessible name states the facts (AC-5).
+// result.css by class (S2.8d10). Labels are HTML, so the stretched SVG never
+// distorts text, and all of them are aria-hidden: the SVG's accessible name
+// states the facts (AC-5). No label sits over the plot (critique
+// A11Y-LAYOUT-1, S2.8d16): the low and high prices take a gutter to its
+// left, and the asking price a legend in the heading row with a dashed
+// swatch, so no label hides a stored row.
 import { MONTH_LABELS, PRICE_GRAPH_COPY } from "@/lib/copy/price-graph";
 import { FORM_LABELS } from "@/lib/copy/result-labels";
 import type { Evaluation } from "@/lib/evaluation/build-evaluation";
@@ -23,14 +26,14 @@ type OkEvaluation = Extract<Evaluation, { status: "ok" }>;
 /** The SVG's user space; preserveAspectRatio="none" stretches it to the plot. */
 const VIEW = 1000;
 
-/** The asking label sits below its line when the line is this close to the top. */
-const ASK_LABEL_FLIP_Y = 0.15;
-
 /** Low and high labels closer than this (a label's height) show only the high one. */
 const PRICE_LABEL_MIN_GAP = 0.12;
 
 /** The dash of the asking line: distinct from the solid series without colour. */
 export const ASK_DASH = "6 4";
+
+/** The legend swatch's length in px: two and a half dashes. */
+const SWATCH = 24;
 
 /**
  * The one money formatting boundary (S2.8d8): cents become text only here.
@@ -61,6 +64,16 @@ function runPath(run: readonly PriceGraphPoint[]): string {
 const yStyle = (y: number) =>
   ({ "--mm-graph-y": y.toFixed(4) }) as CSSProperties;
 
+/**
+ * The price gutter's width, in ch of the labels' tabular figures: the
+ * plot starts after it, so no price label sits over a stored row
+ * (critique A11Y-LAYOUT-1). A size for CSS, never a colour.
+ */
+const gutterStyle = (...labels: string[]) =>
+  ({
+    "--mm-graph-gutter": `${Math.max(...labels.map((l) => l.length))}ch`,
+  }) as CSSProperties;
+
 export function PriceGraph({ evaluation }: { evaluation: OkEvaluation }) {
   const { priceHistory, askingPriceCents, historyUnavailable } = evaluation;
   const model = historyUnavailable
@@ -73,7 +86,30 @@ export function PriceGraph({ evaluation }: { evaluation: OkEvaluation }) {
 
   return (
     <section className="mm-price-graph">
-      <h2 className="mm-price-graph-heading">{PRICE_GRAPH_COPY.heading}</h2>
+      <div className="mm-price-graph-head">
+        <h2 className="mm-price-graph-heading">{PRICE_GRAPH_COPY.heading}</h2>
+        {model.kind === "graph" && (
+          <p className="mm-price-graph-legend" aria-hidden="true">
+            <svg
+              className="mm-price-graph-swatch"
+              width={SWATCH}
+              height={2}
+              viewBox={`0 0 ${SWATCH} 2`}
+              aria-hidden="true"
+            >
+              <line
+                className="mm-price-graph-ask-swatch"
+                x1={0}
+                x2={SWATCH}
+                y1={1}
+                y2={1}
+                strokeDasharray={ASK_DASH}
+              />
+            </svg>
+            {FORM_LABELS.price} {money(model.askingPriceCents)}
+          </p>
+        )}
+      </div>
       {model.kind === "empty" ? (
         <p className="mm-price-graph-empty">
           {historyUnavailable
@@ -105,10 +141,9 @@ function GraphFigure({
     asking,
   });
   const showLow = model.lowY - model.highY >= PRICE_LABEL_MIN_GAP;
-  const askBelow = model.askingY < ASK_LABEL_FLIP_Y;
 
   return (
-    <figure className="mm-price-graph-figure">
+    <figure className="mm-price-graph-figure" style={gutterStyle(high, low)}>
       <div className="mm-price-graph-plot">
         <svg
           className="mm-price-graph-svg"
@@ -159,7 +194,7 @@ function GraphFigure({
           />
         </svg>
         <span
-          className="mm-price-graph-label mm-price-graph-label--price"
+          className="mm-price-graph-label"
           style={yStyle(model.highY)}
           aria-hidden="true"
         >
@@ -167,24 +202,13 @@ function GraphFigure({
         </span>
         {showLow && (
           <span
-            className="mm-price-graph-label mm-price-graph-label--price"
+            className="mm-price-graph-label"
             style={yStyle(model.lowY)}
             aria-hidden="true"
           >
             {low}
           </span>
         )}
-        <span
-          className={
-            askBelow
-              ? "mm-price-graph-label mm-price-graph-label--ask mm-price-graph-label--below"
-              : "mm-price-graph-label mm-price-graph-label--ask"
-          }
-          style={yStyle(model.askingY)}
-          aria-hidden="true"
-        >
-          {FORM_LABELS.price} {asking}
-        </span>
       </div>
       <div className="mm-price-graph-axis" aria-hidden="true">
         <span className="mm-price-graph-date">

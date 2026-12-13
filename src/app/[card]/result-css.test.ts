@@ -899,9 +899,34 @@ describe("price graph (S2.8)", () => {
     const ask = asMap(exactly(".mm-price-graph-ask"));
     expect(ask.stroke).toBe("var(--mox-sapphire-bright)");
     expect(ask["stroke-dasharray"]).toMatch(/^\d+ \d+$/);
-    expect(asMap(exactly(".mm-price-graph-label--ask")).color).toBe(
+    expect(asMap(exactly(".mm-price-graph-legend")).color).toBe(
       "var(--mox-sapphire-bright)",
     );
+    const swatch = asMap(exactly(".mm-price-graph-ask-swatch"));
+    expect(swatch.stroke).toBe(ask.stroke);
+    expect(swatch["stroke-dasharray"]).toBe(ask["stroke-dasharray"]);
+  });
+
+  // Critique A11Y-LAYOUT-1: labels sit beside the data, never over it. The
+  // plot and the date axis are inset by the gutter; a price label is placed
+  // to the left of the plot's box, and no label has a chip to hide rows.
+  test("price labels sit in a gutter left of the plot, with no background (critique A11Y-LAYOUT-1)", () => {
+    const plot = asMap(exactly(".mm-price-graph-plot"));
+    expect(plot.margin).toBe("8px 0 0 calc(var(--mm-graph-gutter, 8ch) + 8px)");
+    expect(asMap(exactly(".mm-price-graph-axis"))["margin-left"]).toBe(
+      "calc(var(--mm-graph-gutter, 8ch) + 8px)",
+    );
+    const label = asMap(exactly(".mm-price-graph-label"));
+    expect(label.position).toBe("absolute");
+    expect(label.right).toBe("calc(100% + 8px)");
+    expect(label.left).toBeUndefined();
+    for (const rule of graphRules().filter((r) =>
+      /label|legend/.test(r.selector),
+    )) {
+      for (const { property } of rule.declarations) {
+        expect(property, rule.selector).not.toMatch(/^background/);
+      }
+    }
   });
 
   test("every colour in a graph rule is a token, never Emerald, Ruby or a verdict colour", () => {

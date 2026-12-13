@@ -1215,9 +1215,9 @@ describe("price graph (S2.8)", () => {
         name: "Price history, Sep 10 to Oct 9: low $50.00, high $64.50, latest $64.50. Your price $54.00.",
       }),
     ).toBeInTheDocument();
-    expect(
-      container.querySelector(".mm-price-graph-label--ask"),
-    ).toHaveTextContent("Your price $54.00");
+    expect(container.querySelector(".mm-price-graph-legend")).toHaveTextContent(
+      "Your price $54.00",
+    );
   });
 
   test("a failed read: the graph panel says the history is unavailable", () => {
@@ -1273,8 +1273,8 @@ describe("price graph (S2.8)", () => {
     );
     expect(yOf()).not.toBe(before);
     expect(yOf()).toBeLessThan(before);
-    expect(
-      container.querySelector(".mm-price-graph-label--ask"),
-    ).toHaveTextContent("Your price $60.00");
+    expect(container.querySelector(".mm-price-graph-legend")).toHaveTextContent(
+      "Your price $60.00",
+    );
   });
 });

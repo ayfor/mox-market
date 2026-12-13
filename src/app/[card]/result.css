@@ -369,6 +369,16 @@
   -webkit-backdrop-filter: blur(var(--glass-blur));
   box-shadow: var(--shadow-panel);
 }
+/* The heading row: the heading, and the asking price's legend at the
+   right, a dashed swatch and "Your price $x" (S2.8d16), so no label sits
+   over the plot (critique A11Y-LAYOUT-1). */
+.mm-price-graph-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
 .mm-price-graph-heading {
   margin: 0;
   font: var(--ts-label);
@@ -376,12 +386,30 @@
   text-transform: uppercase;
   color: var(--fg-secondary);
 }
+.mm-price-graph-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font: var(--ts-caption);
+  font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--mox-sapphire-bright);
+}
+.mm-price-graph-swatch {
+  display: block;
+  flex: none;
+}
 .mm-price-graph-empty {
   margin: auto 0;
   font: var(--ts-body);
   color: var(--fg-secondary);
   text-align: center;
 }
+/* The plot is inset by the price gutter (--mm-graph-gutter, set from the
+   widest price label), and the date axis by the same, so the labels sit
+   beside the data, never over it (critique A11Y-LAYOUT-1). */
 .mm-price-graph-figure {
   display: flex;
   flex: 1 1 auto;
@@ -389,12 +417,14 @@
   gap: 6px;
   min-height: 0;
   margin: 0;
+  font: var(--ts-caption);
+  font-variant-numeric: tabular-nums;
 }
 .mm-price-graph-plot {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
-  margin-top: 14px;
+  margin: 8px 0 0 calc(var(--mm-graph-gutter, 8ch) + 8px);
 }
 .mm-price-graph-svg {
   position: absolute;
@@ -429,36 +459,28 @@
   stroke-dasharray: 6 4;
   vector-effect: non-scaling-stroke;
 }
-/* Labels sit just above their line, positioned by --mm-graph-y (a
-   fraction of the plot's height, never a colour), on an Onyx chip so a
-   line passing behind never crosses the text. */
+/* The legend's sample of the asking line: the same stroke and dash. */
+.mm-price-graph-ask-swatch {
+  stroke: var(--mox-sapphire-bright);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+}
+/* Price labels in the gutter, right-aligned against the plot's left edge
+   and centred on their line's height by --mm-graph-y (a fraction of the
+   plot's height, never a colour). No background: nothing is drawn behind
+   them. */
 .mm-price-graph-label {
   position: absolute;
   top: calc(var(--mm-graph-y, 0) * 100%);
-  padding: 0 4px;
-  border-radius: var(--mox-radius-sm);
-  background: var(--bg-base);
-  font: var(--ts-caption);
-  font-variant-numeric: tabular-nums;
+  right: calc(100% + 8px);
   white-space: nowrap;
   color: var(--fg-secondary);
-  transform: translateY(calc(-100% - 2px));
-}
-.mm-price-graph-label--price {
-  left: 0;
-}
-.mm-price-graph-label--ask {
-  right: 0;
-  font-weight: var(--fw-bold);
-  color: var(--mox-sapphire-bright);
-}
-.mm-price-graph-label--below {
-  transform: translateY(2px);
+  transform: translateY(-50%);
 }
 .mm-price-graph-axis {
   display: flex;
   justify-content: space-between;
-  font: var(--ts-caption);
+  margin-left: calc(var(--mm-graph-gutter, 8ch) + 8px);
   color: var(--fg-secondary);
 }
 
