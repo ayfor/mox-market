@@ -37,7 +37,7 @@ import {
   type SVGProps,
 } from "react";
 import { CardCombobox } from "./card-combobox";
-import { CurrencyPrefix } from "./currency-prefix";
+import { CurrencyPrefix, withoutTypedSign } from "./currency-prefix";
 import "./entry-form.css";
 import { useResultField } from "./result-field";
 import { useResultNavigation } from "./result-navigation";
@@ -266,7 +266,7 @@ export function EntryForm({
               aria-invalid={error}
               aria-describedby={error ? errorId : undefined}
               onChange={(event) => {
-                setPrice(event.target.value);
+                setPrice(withoutTypedSign(event.target.value));
                 setError(false);
               }}
             />

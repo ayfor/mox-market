@@ -154,6 +154,16 @@ describe('the price field keeps a "$" (Josh, 2026-12-13)', () => {
     expect(priceInput()).toHaveAccessibleName("Your price");
   });
 
+  test('a typed "$" is dropped from the field: "$74.99" shows "74.99" and pushes price=74.99', () => {
+    render(<EntryForm />);
+    fill("Esper Sentinel", "$74.99");
+    expect(priceInput()).toHaveValue("74.99");
+    send();
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(
+      "/Esper%20Sentinel?price=74.99",
+    );
+  });
+
   test('typing keeps the sign out of the value: "74.99" pushes price=74.99', () => {
     render(<EntryForm />);
     fill("Esper Sentinel", "74.99");

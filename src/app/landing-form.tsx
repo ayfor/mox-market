@@ -20,7 +20,7 @@
 // PgoXfkalOERL): CurrencyPrefix draws it outside the input's value, and
 // the placeholder is the rest of "$ Price".
 import { CardCombobox } from "@/components/card-combobox";
-import { CurrencyPrefix } from "@/components/currency-prefix";
+import { CurrencyPrefix, withoutTypedSign } from "@/components/currency-prefix";
 import { useResultNavigation } from "@/components/result-navigation";
 import {
   ANY_SET,
@@ -119,7 +119,7 @@ export function LandingForm() {
       />
       <CurrencyPrefix className="landing-form-price">
         <input
-          className="landing-form-input price"
+          className="landing-form-input"
           type="text"
           name="price"
           placeholder={LANDING_COPY.pricePlaceholder}
@@ -130,7 +130,7 @@ export function LandingForm() {
           aria-invalid={priceError || undefined}
           aria-describedby={priceError ? priceErrorId : undefined}
           onChange={(event) => {
-            setPrice(event.target.value);
+            setPrice(withoutTypedSign(event.target.value));
             setPriceError(false);
           }}
         />

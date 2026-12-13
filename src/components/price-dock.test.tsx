@@ -81,6 +81,12 @@ describe("the price dock (S2.5 T11, AC-10)", () => {
     expect(input()).toHaveAccessibleName(FORM_LABELS.price);
   });
 
+  test('a typed "$" is dropped from the field, not doubled', () => {
+    renderDock();
+    fireEvent.change(input(), { target: { value: "$80" } });
+    expect(input()).toHaveValue("80");
+  });
+
   test("prefilled normalised from ?price=%2474.99", () => {
     url.search = "price=%2474.99";
     renderDock();

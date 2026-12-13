@@ -5,7 +5,7 @@ import { FORM_LABELS } from "@/lib/copy/result-labels";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, test } from "vitest";
-import { CurrencyPrefix } from "./currency-prefix";
+import { CurrencyPrefix, withoutTypedSign } from "./currency-prefix";
 
 function Field() {
   const [price, setPrice] = useState("");
@@ -49,5 +49,16 @@ describe("CurrencyPrefix (PgoXfkalOERL)", () => {
   test("the field's accessible name is its own label, without the sign", () => {
     render(<Field />);
     expect(field()).toHaveAccessibleName("Your price");
+  });
+
+  test.each([
+    ["$5", "5"],
+    [" $ 74.99", "74.99"],
+    ["$1,234.50", "1,234.50"],
+    ["74.99", "74.99"],
+    ["5$", "5$"],
+    ["", ""],
+  ])("withoutTypedSign(%j) is %j: only a leading sign goes", (typed, shown) => {
+    expect(withoutTypedSign(typed)).toBe(shown);
   });
 });

@@ -25,7 +25,7 @@ import { UI_COPY, type ShownFinish } from "@/lib/recommendation/ui-copy";
 import { selectionHref } from "@/lib/selection-href";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { CurrencyPrefix } from "./currency-prefix";
+import { CurrencyPrefix, withoutTypedSign } from "./currency-prefix";
 import "./price-dock.css";
 import { useResultNavigation } from "./result-navigation";
 
@@ -87,7 +87,7 @@ export function PriceDock({ printing, finish }: PriceDockProps) {
             aria-invalid={error || undefined}
             aria-describedby={error ? errorId : undefined}
             onChange={(event) => {
-              setPrice(event.target.value);
+              setPrice(withoutTypedSign(event.target.value));
               setError(false);
             }}
           />

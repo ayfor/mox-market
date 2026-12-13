@@ -10,6 +10,16 @@ import { FORM_LABELS } from "@/lib/copy/result-labels";
 import type { ReactNode } from "react";
 import "./currency-prefix.css";
 
+/**
+ * The field's text without a leading "$" the user typed or pasted, which
+ * the prefix already shows ("$5" would read "$ $5"). The price parser strips
+ * every "$" and space anyway (normalisePrice), so this changes what the
+ * field shows, never the price it submits.
+ */
+export function withoutTypedSign(text: string): string {
+  return text.replace(/^\s*\$\s*/, "");
+}
+
 export interface CurrencyPrefixProps {
   /** The wrapper's extra class, which the field's stylesheet places. */
   readonly className?: string;
