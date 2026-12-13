@@ -29,6 +29,7 @@ const barrier = vi.hoisted(() => {
     module: () => ({
       prisma: refusingClient(),
       historyPrisma: refusingClient(),
+      logPrisma: refusingClient(),
     }),
   };
 });

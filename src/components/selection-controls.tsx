@@ -6,7 +6,8 @@
 // the new selection (a finish switch keeps the shown printing), and
 // selectionHref keeps the URL's price and the path segment as they are. A
 // switch writes no submit marker: S2.4's marker means a form submit. S5.1
-// adds the switch's logRecommendation call to commitSelection (C2-B.4).
+// (C2-B.4, S5.1d10): commitSelection, after navigating, parks the switch's
+// one recommendation log for the page it pushed; that page's logger sends it.
 // When the selectors mount on the page a switch pushed, focus returns to the
 // control that changed.
 import type { ShownFinish } from "@/lib/recommendation/ui-copy";
@@ -91,7 +92,10 @@ export function SelectionControls({
       options,
     );
     if (next === null) return;
-    navigation.navigate(selectionHref(searchParams, next), { focus: control });
+    const nextHref = selectionHref(searchParams, next);
+    navigation.navigate(nextHref, { focus: control });
+    // A switch is query-only, so the page it pushed keeps this pathname.
+    navigation.logSwitch(window.location.pathname + nextHref);
   };
 
   return (

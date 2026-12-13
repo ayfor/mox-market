@@ -1,6 +1,8 @@
 // T22 (AC-12, AC-15) and T23 (AC-14, AC-15): the README's database flow,
 // Getting started order, and the V1 text it must no longer carry. S0.1 T14
 // (S0.1d14): Josh's production steps, with 0001_price_history after the merge.
+// S5.1 T16 (S5.1d13): three migrations, and Josh's 0002 steps before the S5.1
+// merge; S0.1's pre-check is rehearsed against an S0.1-era copy.
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -127,6 +129,28 @@ describe("README production steps (S0.1 T14)", () => {
       .find((l) => l.startsWith('test "$(ls -1 prisma/migrations'));
     const run = (cwd: string) =>
       execFileSync("sh", ["-c", check!], { cwd, encoding: "utf8" }).trim();
+    /**
+     * A checkout of the S0.1 merge (S5.1 T16): this repo's migrations minus
+     * every directory after 0001, with `extra` planted.
+     */
+    const withS01Checkout = (fn: (dir: string) => void, extra?: string) => {
+      const dir = mkdtempSync(path.join(tmpdir(), "mox-readme-"));
+      try {
+        for (const name of ["0000_baseline", "0001_price_history"]) {
+          cpSync(
+            path.join(ROOT, "prisma", "migrations", name),
+            path.join(dir, "prisma", "migrations", name),
+            { recursive: true },
+          );
+        }
+        if (extra !== undefined) {
+          mkdirSync(path.join(dir, "prisma", "migrations", extra));
+        }
+        fn(dir);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
 
     test("sits after resolve and before deploy, from the S0.1 merge commit", () => {
       expect(check).toBeDefined();
@@ -143,23 +167,20 @@ describe("README production steps (S0.1 T14)", () => {
       );
     });
 
-    test("passes on this checkout", () => {
-      expect(run(ROOT)).toBe("migrations: OK");
+    test("passes on a checkout of the S0.1 merge (its two migrations)", () => {
+      withS01Checkout((dir) => expect(run(dir)).toBe("migrations: OK"));
     });
 
-    test("stops when a later migration (a planted 0002) is present", () => {
-      const dir = mkdtempSync(path.join(tmpdir(), "mox-readme-"));
-      try {
-        cpSync(
-          path.join(ROOT, "prisma", "migrations"),
-          path.join(dir, "prisma", "migrations"),
-          { recursive: true },
-        );
-        mkdirSync(path.join(dir, "prisma", "migrations", "0002_drop_v1"));
-        expect(run(dir)).toBe("STOP: this checkout has other migrations");
-      } finally {
-        rmSync(dir, { recursive: true, force: true });
-      }
+    test("stops on this checkout, which holds S5.1's 0002 too", () => {
+      expect(run(ROOT)).toBe("STOP: this checkout has other migrations");
+    });
+
+    test("stops when a later migration (a planted 0003) is present", () => {
+      withS01Checkout(
+        (dir) =>
+          expect(run(dir)).toBe("STOP: this checkout has other migrations"),
+        "0003_drop_v1",
+      );
     });
 
     test("keeps the dump rule for every later migration and the failure path", () => {
@@ -183,6 +204,92 @@ describe("README production steps (S0.1 T14)", () => {
     expect(production).toContain("TlsConnectionError");
     expect(section(readme, "Environment", 3)).toContain(
       "`POSTGRES_SSL_ROOT_CERT`",
+    );
+  });
+});
+
+// S5.1 T16 (AC-1 rollout; S5.1d13): three migrations, and Josh's 0002 steps,
+// (c0) pre-check, (c) deploy, (d) status and diff, before the S5.1 merge.
+describe("README 0002 production steps (S5.1 T16)", () => {
+  const database = section(readme, "Database and migrations", 2);
+  const production = section(
+    readme,
+    "Production: `0002_recommendation_log` (Josh only, before the S5.1 merge)",
+    3,
+  );
+  const commands = production
+    .split("\n")
+    .filter((l) => /^\S.*npx prisma /.test(l));
+  const check = production
+    .split("\n")
+    .find((l) => l.startsWith('test "$(ls -1 prisma/migrations'));
+  const run = (cwd: string) =>
+    execFileSync("sh", ["-c", check!], { cwd, encoding: "utf8" }).trim();
+
+  test("the Database and migrations paragraph lists three migrations and says 0002 creates F5's table", () => {
+    expect(database).toMatch(
+      /`0000_baseline` \(S1\.1\), `0001_price_history` \(S0\.1\), `0002_recommendation_log` \(S5\.1\): three migrations/,
+    );
+    expect(database).toMatch(/`0002` creates F5's `recommendation_log` table/);
+  });
+
+  test("lists (c0) status, (c) deploy, (d) status then diff, in order, each with the inline flag", () => {
+    expect(commands).toHaveLength(4);
+    expect(commands[0]).toMatch(/migrate status$/);
+    expect(commands[1]).toMatch(/migrate deploy$/);
+    expect(commands[2]).toMatch(/migrate status$/);
+    expect(commands[3]).toMatch(
+      /migrate diff --from-config-datasource --to-schema prisma\/schema\.prisma$/,
+    );
+    for (const line of commands) {
+      expect(line).toMatch(
+        /^POSTGRES_URL_NON_POOLING="\$PROD_DB_URL" ALLOW_PROD_MIGRATE=1 npx prisma /,
+      );
+    }
+    expect(production).toMatch(/^read -rs 'PROD_DB_URL\?/m);
+    expect(production).toMatch(/^unset PROD_DB_URL$/m);
+    const at = (text: string) => production.indexOf(text);
+    expect(at("(c0)")).toBeLessThan(at(check!));
+    expect(at(check!)).toBeLessThan(at(commands[0]));
+    expect(at("(c) Apply")).toBeLessThan(at(commands[1]));
+    // The two status lines are identical: the second follows (d)'s comment.
+    expect(production.indexOf(commands[2], at("(d) Confirm"))).toBeGreaterThan(
+      at("(d) Confirm"),
+    );
+  });
+
+  test("(c0) names only 0002_recommendation_log pending, and its check names the three migrations", () => {
+    expect(production).toMatch(
+      /status naming 0002_recommendation_log as the only migration not yet applied/,
+    );
+    expect(check).toContain(
+      '"0000_baseline 0001_price_history 0002_recommendation_log "',
+    );
+  });
+
+  test("the (c0) check passes on this checkout and stops on a planted 0003", () => {
+    expect(run(ROOT)).toBe("migrations: OK");
+    const dir = mkdtempSync(path.join(tmpdir(), "mox-readme-"));
+    try {
+      cpSync(
+        path.join(ROOT, "prisma", "migrations"),
+        path.join(dir, "prisma", "migrations"),
+        { recursive: true },
+      );
+      mkdirSync(path.join(dir, "prisma", "migrations", "0003_share_links"));
+      expect(run(dir)).toBe("STOP: this checkout has other migrations");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("says 0002 is additive, needs no pg_dump, and is applied before the S5.1 PR merges", () => {
+    expect(production).toMatch(/`0002` is additive/);
+    expect(production).toMatch(/so `0002` needs no `pg_dump`/);
+    expect(production).toMatch(/applied before the S5\.1 PR merges/);
+    expect(production).toMatch(/one transaction/);
+    expect(production).toMatch(
+      /`migrate resolve --rolled-back 0002_recommendation_log`/,
     );
   });
 });

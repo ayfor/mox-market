@@ -17,5 +17,5 @@ export async function ResultPanel({
   deps?: EvaluationDeps;
 }) {
   const evaluation = await buildEvaluation(query, deps);
-  return <ResultView evaluation={evaluation} />;
+  return <ResultView evaluation={evaluation} query={query} />;
 }

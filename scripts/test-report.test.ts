@@ -107,6 +107,24 @@ const S03_TEST_FILES = [
   "scripts/sync-evidence.test.ts",
 ] as const;
 
+/** S5.1 T17: every test file S5.1 adds, all F5's. */
+const S51_TEST_FILES = [
+  "prisma/recommendation-log-migration.test.ts",
+  "prisma/recommendation-log-migration.int.test.ts",
+  "src/lib/recommendation-log/row.test.ts",
+  "src/lib/recommendation-log/write.test.ts",
+  "src/lib/recommendation-log/write.int.test.ts",
+  "src/lib/recommendation-log/breaker.int.test.ts",
+  "src/lib/recommendation-log/log-recommendation.test.ts",
+  "src/lib/recommendation-log/log-recommendation.int.test.ts",
+  "src/lib/recommendation-log/types.test-d.ts",
+  "src/lib/ops/limits.test.ts",
+  "src/components/recommendation-logger.test.tsx",
+  "src/app/[card]/render-writes-nothing.int.test.ts",
+  "tests/contract/recommendation-log-pii.test.ts",
+  "tests/contract/log-write-entry-points.test.ts",
+] as const;
+
 describe("featureOf", () => {
   test.each([
     ["src/lib/price-history/reader.test.ts", "F0 · Price History"],
@@ -135,6 +153,8 @@ describe("featureOf", () => {
     ["src/lib/recommendation-log/write.test.ts", "F5 · Recommendation Log"],
     ["src/lib/ops/digest.test.ts", "F5 · Recommendation Log"],
     ["src/app/[card]/disagree.test.tsx", "F5 · Recommendation Log"],
+    // S5.1 T17: this story's new test files map to F5.
+    ...S51_TEST_FILES.map((file) => [file, "F5 · Recommendation Log"] as const),
     ["src/app/[card]/page.test.tsx", "F2 · Live Evaluation"],
     ["src/app/evaluate/form.test.tsx", "F2 · Live Evaluation"],
     ["src/app/api/cards/route.test.ts", "F2 · Live Evaluation"],
@@ -341,6 +361,19 @@ describe("featureOf", () => {
     expect(report).not.toMatch(/\|\s*Unmapped\s*\|/);
     for (const file of S03_TEST_FILES) {
       expect(report, file).toContain(`| \`${file}\` | F0 · Price History |`);
+    }
+  });
+
+  test("the committed docs/test-report.md lists S5.1's test files under F5 and has no Unmapped row (S5.1 T17)", () => {
+    const report = readFileSync(
+      path.join(__dirname, "..", "docs", "test-report.md"),
+      "utf8",
+    );
+    expect(report).not.toMatch(/\|\s*Unmapped\s*\|/);
+    for (const file of S51_TEST_FILES) {
+      expect(report, file).toContain(
+        `| \`${file}\` | F5 · Recommendation Log |`,
+      );
     }
   });
 

@@ -1,7 +1,8 @@
 // T9 (AC-5): docs/architecture/erd.md reflects prisma/schema.prisma. Keeps the
 // ERD living: a migration that adds a model, column or relation fails this
 // until the ERD is updated in the same branch. S0.1 T11 (AC-9; S0.1d19): five
-// tables, the enum table, enum-typed attributes, and the V1 labels.
+// tables, the enum table, enum-typed attributes, and the V1 labels. S5.1
+// T15: six tables, F5's recommendation_log with its owner row.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
@@ -154,13 +155,14 @@ const enums = parseEnums(schema);
 const block = mermaidBlock(erd);
 
 describe("schema parser", () => {
-  test("reads the two V1 models and S0.1's three, with their database names", () => {
+  test("reads the two V1 models, S0.1's three and S5.1's one, with their database names", () => {
     expect(models.map((m) => m.table)).toEqual([
       "tracked_cards",
       "price_snapshots",
       "price_history",
       "mtgjson_identifiers",
       "price_sync_runs",
+      "recommendation_log",
     ]);
     expect(models.find((m) => m.table === "price_history")).toMatchObject({
       columns: ["scryfall_id", "finish", "date", "price_cents", "synced_at"],
@@ -206,12 +208,11 @@ describe("schema parser", () => {
   });
 
   test("a new model or column would be noticed", () => {
-    const extended = `${schema}\nmodel RecommendationLog {\n  id String @id @map("log_id")\n  @@map("recommendation_log")\n}\n`;
-    const added = parseSchema(extended).find(
-      (m) => m.table === "recommendation_log",
-    );
-    expect(added?.columns).toEqual(["log_id"]);
-    expect(entityAttributes(block, "recommendation_log")).toBeUndefined();
+    // S5.1 T15: recommendation_log is real now, so the synthetic is F7's.
+    const extended = `${schema}\nmodel ShareLink {\n  id String @id @map("link_id")\n  @@map("share_links")\n}\n`;
+    const added = parseSchema(extended).find((m) => m.table === "share_links");
+    expect(added?.columns).toEqual(["link_id"]);
+    expect(entityAttributes(block, "share_links")).toBeUndefined();
   });
 
   test("a new enum value would be noticed", () => {
@@ -291,6 +292,38 @@ describe("docs/architecture/erd.md", () => {
       expect(ownerOf(erd, table)).toBe("F0 (S0.1, `0001_price_history`)");
     },
   );
+
+  // S5.1 T15: F5's table, every column by database name and type, its owner
+  // row, and no relationship line.
+  test("recommendation_log has F5's 17 columns with their types, its owner row and no relationship", () => {
+    expect(entityLines(block, "recommendation_log")).toEqual([
+      ["text", "id"],
+      ["timestamp", "created_at"],
+      ["text", "card_id"],
+      ["text", "set_code"],
+      ["text", "finish"],
+      ["text", "applied_finish"],
+      ["int", "asking_price_cents"],
+      ["int", "market_price_cents"],
+      ["text", "kind"],
+      ["text", "confidence"],
+      ["text", "params_version"],
+      ["jsonb", "category"],
+      ["text", "raw_kind"],
+      ["text", "adjusted_kind"],
+      ["boolean", "disagreed"],
+      ["timestamp", "disagreed_at"],
+      ["varchar", "disagree_reason"],
+    ]);
+    expect(ownerOf(erd, "recommendation_log")).toBe(
+      "F5 (S5.1, `0002_recommendation_log`)",
+    );
+    expect(
+      relationshipLines(block).filter(
+        ({ a, b }) => a === "recommendation_log" || b === "recommendation_log",
+      ),
+    ).toEqual([]);
+  });
 
   test("has no entity the schema lacks", () => {
     const entities = [...block.matchAll(/^\s*(\w+)\s*\{/gm)]

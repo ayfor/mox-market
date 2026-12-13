@@ -5,7 +5,10 @@
 // that changed when the selectors remount on the switch's page. Any other
 // navigation or a refresh clears that request; a switch that lands on the
 // error panel focuses Retry, and selectors on another page take no focus
-// (ADV-2). A switch resets the form's unsubmitted edits (ADV-6).
+// (ADV-2). A switch resets the form's unsubmitted edits (ADV-6). S5.1 T11
+// (AC-9; S5.1d10): a switch navigates first, then parks exactly one log for
+// the page it pushed, which that page's logger sends once; a no-op commit
+// does neither, and no marker is written.
 import { PanelSkeleton } from "@/app/[card]/panel-skeleton";
 import { ResultSlot } from "@/app/[card]/result-slot";
 import { RetryButton } from "@/app/[card]/retry-button";
@@ -18,9 +21,10 @@ import {
 import { LOADING_LABEL } from "@/lib/copy/result-labels";
 import { UI_COPY, type ShownFinish } from "@/lib/recommendation/ui-copy";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { EntryForm } from "./entry-form";
+import { RecommendationLogger } from "./recommendation-logger";
 import {
   ResultNavigationProvider,
   useResultNavigation,
@@ -521,6 +525,141 @@ describe("the form's Set picker follows the URL's printing (UI patch review UI-4
     expect(router.push).toHaveBeenCalledExactlyOnceWith(
       "/Esper%20Sentinel?price=70",
     );
+  });
+});
+
+describe("the switch's one recommendation log (S5.1 T11, AC-9)", () => {
+  const PATH = "/Esper%20Sentinel";
+
+  /** The provider holding either the selectors or the next page's logger. */
+  function SwitchPage({
+    controls,
+    next,
+  }: {
+    controls?: SelectionControlsProps;
+    next?: ReactNode;
+  }) {
+    return (
+      <ResultNavigationProvider>
+        {controls ? <SelectionControls {...controls} /> : next}
+      </ResultNavigationProvider>
+    );
+  }
+
+  /** A probe that reports whether a log is parked for `href`. */
+  function ParkedProbe({ href, seen }: { href: string; seen: boolean[] }) {
+    const { takeSwitchLog } = useResultNavigation();
+    return (
+      <button type="button" onClick={() => seen.push(takeSwitchLog(href))}>
+        probe parked
+      </button>
+    );
+  }
+
+  test("choosing Foil navigates first, then parks one log; the next page's logger sends it once", async () => {
+    window.history.replaceState(null, "", `${PATH}?price=74.99`);
+    const order: string[] = [];
+    router.push.mockImplementation(() => order.push("navigate"));
+    const action = vi.fn(async () => {
+      order.push("action");
+      return { rowId: "r".repeat(24) };
+    });
+    const { rerender } = render(
+      <SwitchPage controls={shown(MH2_12_ID, "normal")} />,
+    );
+    await choose(finishButton(), "Foil");
+    const nextHref = `?price=74.99&finish=foil&printing=${MH2_12_ID}`;
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(nextHref, KEEP_SCROLL);
+    // Nothing is sent while the switch's own navigation is pending.
+    expect(action).not.toHaveBeenCalled();
+
+    window.history.replaceState(null, "", `${PATH}${nextHref}`);
+    const request = {
+      card: "Esper Sentinel",
+      askingPriceCents: 7499,
+      finish: "foil",
+      finishFromUrl: true,
+      printing: MH2_12_ID,
+    } as const;
+    await act(async () => {
+      rerender(
+        <SwitchPage
+          next={<RecommendationLogger request={request} action={action} />}
+        />,
+      );
+    });
+    expect(action).toHaveBeenCalledExactlyOnceWith(request);
+    expect(order).toEqual(["navigate", "action"]);
+  });
+
+  test("choosing sld #2123 parks one log for its page, taken once", async () => {
+    window.history.replaceState(null, "", `${PATH}?price=74.99`);
+    const seen: boolean[] = [];
+    const nextHref = `?price=74.99&finish=foil&printing=${SLD_2123_ID}`;
+    const { rerender } = render(
+      <SwitchPage controls={shown(MH2_12_ID, "normal")} />,
+    );
+    await choose(printingButton(), "Secret Lair Drop (SLD) · #2123");
+    rerender(
+      <SwitchPage
+        next={<ParkedProbe href={`${PATH}${nextHref}`} seen={seen} />}
+      />,
+    );
+    const probe = screen.getByRole("button", { name: "probe parked" });
+    fireEvent.click(probe);
+    fireEvent.click(probe);
+    expect(seen).toEqual([true, false]);
+  });
+
+  test("a finish toggle (S2.5's mobile presentation) navigates first, then parks one log for its page (Deviation 9)", async () => {
+    window.history.replaceState(null, "", `${PATH}?price=74.99`);
+    const order: string[] = [];
+    router.push.mockImplementation(() => order.push("navigate"));
+    const seen: boolean[] = [];
+    const nextHref = `?price=74.99&finish=foil&printing=${MH2_12_ID}`;
+    const { rerender } = render(
+      <SwitchPage controls={shown(MH2_12_ID, "normal")} />,
+    );
+    const toggles = screen.getByRole("group", { name: UI_COPY.finishLabel });
+    const foil = [...toggles.querySelectorAll("button")].find(
+      (b) => b.textContent === "Foil",
+    )!;
+    await act(async () => {
+      fireEvent.click(foil);
+    });
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(nextHref, KEEP_SCROLL);
+    expect(order).toEqual(["navigate"]);
+    rerender(
+      <SwitchPage
+        next={<ParkedProbe href={`${PATH}${nextHref}`} seen={seen} />}
+      />,
+    );
+    const probe = screen.getByRole("button", { name: "probe parked" });
+    fireEvent.click(probe);
+    fireEvent.click(probe);
+    expect(seen).toEqual([true, false]);
+  });
+
+  test("re-committing the shown value navigates nowhere and parks nothing; no marker is written", async () => {
+    window.history.replaceState(null, "", `${PATH}?price=74.99`);
+    const seen: boolean[] = [];
+    const { rerender } = render(
+      <SwitchPage controls={shown(MH2_12_ID, "normal")} />,
+    );
+    await choose(finishButton(), "Normal");
+    await choose(printingButton(), "Modern Horizons 2 (MH2) · #12");
+    expect(router.push).not.toHaveBeenCalled();
+    rerender(
+      <SwitchPage
+        next={<ParkedProbe href={`${PATH}?price=74.99`} seen={seen} />}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "probe parked" }));
+    expect(seen).toEqual([false]);
+    const keys = Array.from({ length: window.sessionStorage.length }, (_, i) =>
+      window.sessionStorage.key(i),
+    );
+    expect(keys.filter((k) => k?.startsWith("mm:submit:"))).toEqual([]);
   });
 });
 

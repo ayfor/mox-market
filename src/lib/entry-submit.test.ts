@@ -409,3 +409,26 @@ describe("consumerMarkerKey(window.location) matches submitMarkerKey(href) (T4, 
     expect(consumerMarkerKey(window.location)).toBe(submitMarkerKey(href));
   });
 });
+
+// S5.1 T12's key half (AC-10; S5.1d9): the key a submit writes is the key
+// the result page reads once the browser has navigated to that href.
+describe("the submit marker key round-trips through the URL (S5.1 T12)", () => {
+  const cards = [
+    "Esper Sentinel",
+    "Lim-Dûl's Vault",
+    "Fire // Ice",
+    "Circle of Protection: Red",
+    "Æther Vial",
+  ];
+  const cases = cards.flatMap((card) => [
+    [card, undefined],
+    [card, "f3537373-ef54-4578-9d05-6216420ee349"],
+  ]) as [string, string | undefined][];
+
+  test.each(cases)("%s (printing %s)", (card, printing) => {
+    const check = checkEntry(card, "74.99", printing);
+    if (check.status !== "ok") throw new Error(check.status);
+    const landed = new URL(check.href, "https://mox-market.vercel.app");
+    expect(submitMarkerKey(check.href)).toBe(consumerMarkerKey(landed));
+  });
+});
