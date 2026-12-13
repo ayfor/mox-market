@@ -1037,3 +1037,116 @@ describe("Result C on phones (S2.5 T7, T9, T12)", () => {
     expect(container.querySelectorAll(".mm-price-dock")).toHaveLength(1);
   });
 });
+
+// --- S2.11 T7 (AC-1, AC-2, AC-7; S2.11d2): the heading above the grid -------
+describe("the heading above the grid (S2.11)", () => {
+  /** `e` with CL-RESERVED's category on its tiers and served result. */
+  const reserved = (
+    e: Extract<Evaluation, { status: "ok" }>,
+  ): Extract<Evaluation, { status: "ok" }> => {
+    const tiers = withCategory(
+      e.tiers,
+      classifyFixtureNamed("CL-RESERVED").expected,
+    );
+    return { ...e, tiers, recommendation: servedRecommendation(tiers) };
+  };
+  const classesOf = (el: Element) =>
+    [...el.children].map((child) => child.className.split(" ")[0]);
+
+  test.each<[string, () => Extract<Evaluation, { status: "ok" }>]>([
+    ["buy", () => evaluation(KINDS.buy)],
+    ["fair", () => evaluation(KINDS.fair)],
+    ["wait", () => evaluation(KINDS.wait)],
+    ["insufficient_data", () => insufficient()],
+  ])(
+    "%s: the grid holds the art, the heading, then the column of selectors and panel",
+    (_kind, make) => {
+      const e = make();
+      const { container } = render(<ResultView evaluation={e} />);
+      const grid = container.querySelector(".mm-result-grid")!;
+      expect(classesOf(grid)).toEqual([
+        "mm-card-art",
+        "mm-card-heading",
+        "mm-result-main",
+      ]);
+      const main = grid.querySelector(".mm-result-main")!;
+      expect(main.querySelector(".mm-card-heading")).toBeNull();
+      expect(classesOf(main)).toEqual(["mm-selector-row", "mm-rec-panel"]);
+      expect(main.lastElementChild!.tagName).toBe("SECTION");
+      const h1s = container.querySelectorAll("h1");
+      expect(h1s).toHaveLength(1);
+      expect(h1s[0]).toHaveClass("mm-card-name");
+      expect(h1s[0]).toHaveTextContent(e.printing.name);
+      expect(h1s[0].parentElement).toHaveClass("mm-card-heading");
+    },
+  );
+
+  test("CL-RESERVED: the chips are the heading's last child, after the set line", () => {
+    const { container } = render(
+      <ResultView evaluation={reserved(evaluation(KINDS.buy))} />,
+    );
+    const heading = container.querySelector(
+      ".mm-result-grid > .mm-card-heading",
+    )!;
+    expect(classesOf(heading)).toEqual([
+      "mm-card-name",
+      "mm-card-set",
+      "mm-category-chips",
+    ]);
+  });
+
+  test("a printing with no image: the grid holds the heading, then the column", () => {
+    const { image_uris: _omitted, ...rest } = PRINTING;
+    void _omitted;
+    const printing = { ...rest } as ScryfallCard;
+    const { container } = render(
+      <ResultView evaluation={evaluation({ ...KINDS.buy, printing })} />,
+    );
+    expect(container.querySelector(".mm-card-art")).toBeNull();
+    expect(classesOf(container.querySelector(".mm-result-grid")!)).toEqual([
+      "mm-card-heading",
+      "mm-result-main",
+    ]);
+  });
+
+  test("tab order: the four chips, Printing, Finish, then the shock mark", () => {
+    const f = s32FixtureNamed("SHOCK45");
+    const e = reserved(
+      evaluation({
+        askingPriceCents: f.input.askingPriceCents,
+        currentPriceCents: f.market.currentPriceCents,
+        history: f.market.history,
+      }),
+    );
+    expect(e.recommendation.signals.shockAnnotation).not.toBeNull();
+    const { container } = render(<ResultView evaluation={e} />);
+    const grid = container.querySelector(".mm-result-grid")!;
+    const focusables = [
+      ...grid.querySelectorAll<HTMLElement>(
+        'a, button, input, [tabindex]:not([tabindex="-1"])',
+      ),
+    ];
+    const printing = printingSelect();
+    const where = focusables.map((el) =>
+      el.closest(".mm-category-chips")
+        ? "chip"
+        : el === printing || printing.contains(el)
+          ? "printing"
+          : el.closest(".mm-rec-shock")
+            ? "shock"
+            : el.closest(".mm-selector-row")
+              ? "finish"
+              : `other:${el.tagName}.${el.className}`,
+    );
+    const chips = where.filter((w) => w === "chip").length;
+    expect(chips).toBe(4);
+    expect(where.slice(0, 4)).toEqual(["chip", "chip", "chip", "chip"]);
+    expect(where[4]).toBe("printing");
+    expect(where.at(-1)).toBe("shock");
+    const finishes = where.slice(5, -1);
+    expect(finishes.length).toBeGreaterThan(0);
+    expect(finishes.every((w) => w === "finish")).toBe(true);
+    // The Finish select, and the phone's finish toggles beside it.
+    expect(focusables.slice(5, -1)).toContain(finishSelect());
+  });
+});

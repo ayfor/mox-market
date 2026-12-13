@@ -8,6 +8,7 @@ import path from "node:path";
 import ts from "typescript";
 import { describe, expect, test } from "vitest";
 import {
+  extractAtRules,
   extractRules,
   FOOTER_SELECTOR,
   LITERAL_COLOUR,
@@ -609,9 +610,10 @@ describe("the skeleton's selector slots (S2.7 T10)", () => {
   });
 
   // The grid's columns and the art's sizing are exactly origin/main's
-  // (e46ad55) rule text. S2.10 (S2.10d4) closes S2.6 R-1 with option (b):
-  // the list gains exactly its two DESKTOP rules, the reserve and the art's
-  // centring, and every other entry is unchanged.
+  // (e46ad55) rule text. S2.10 added two DESKTOP rules (the reserve and the
+  // art's centring); S2.11 (T3, S2.11d2 to S2.11d4) removes them, gives the
+  // grid its heading-above areas and 16 px row gap, and clears the areas
+  // under MOBILE. The art's sizing and corners are unchanged.
   test("no rule changes the result grid's columns or the card art's sizing", () => {
     const rules = extractRules(RESULT_CSS)
       .filter((r) => /mm-result-grid|mm-card-art/.test(r.selector))
@@ -627,10 +629,14 @@ describe("the skeleton's selector slots (S2.7 T10)", () => {
         [
           "display: grid",
           "grid-template-columns: 244px minmax(0, 1fr)",
-          "gap: 32px",
+          'grid-template-areas: "heading heading" "art main"',
+          "gap: 16px 32px",
           "align-items: start",
         ],
       ],
+      ["", ".mm-result-grid > .mm-card-art", ["grid-area: art"]],
+      ["", ".mm-result-grid > .mm-card-heading", ["grid-area: heading"]],
+      ["", ".mm-result-grid > .mm-result-main", ["grid-area: main"]],
       ["", ".mm-card-art", ["width: 244px", "aspect-ratio: 488 / 680"]],
       [
         "",
@@ -640,7 +646,16 @@ describe("the skeleton's selector slots (S2.7 T10)", () => {
       [
         MOBILE,
         ".mm-result-grid",
-        ["grid-template-columns: minmax(0, 1fr)", "gap: 16px"],
+        [
+          "grid-template-columns: minmax(0, 1fr)",
+          "grid-template-areas: none",
+          "gap: 16px",
+        ],
+      ],
+      [
+        MOBILE,
+        ".mm-result-grid > :is(.mm-card-art, .mm-card-heading, .mm-result-main)",
+        ["grid-area: auto"],
       ],
       [MOBILE, ".mm-card-art", ["width: 220px", "justify-self: center"]],
       [
@@ -655,102 +670,179 @@ describe("the skeleton's selector slots (S2.7 T10)", () => {
         '.mm-result[data-status="ok"] .mm-result-grid :is(a, button, input, [tabindex])',
         ["scroll-margin-bottom: 0"],
       ],
-      [
-        "@media (min-width: 1024px)",
-        ".mm-result-grid",
-        ["--mm-result-main-reserve: 612px"],
-      ],
-      ["@media (min-width: 1024px)", ".mm-card-art", ["align-self: center"]],
     ]);
   });
 });
 
-// --- S2.10 T1 (AC-1 to AC-4; S2.10d1 to S2.10d3): art centring ------------
-describe("art centring (S2.10)", () => {
-  const DESKTOP = "@media (min-width: 1024px)";
-  const MOBILE = "@media (max-width: 767px)";
-  /** A value with the space Prettier puts inside wrapped parentheses removed. */
-  const tidy = (value: string) =>
-    value.replace(/\(\s+/g, "(").replace(/\s+\)/g, ")");
-  const rulesUnder = (atRules: string[]) =>
-    extractRules(RESULT_CSS).filter(
-      (r) => r.atRules.join("|") === atRules.join("|"),
+// --- S2.11 T1 (AC-1, AC-2, AC-6; S2.11d2 to S2.11d4): heading above ------
+const MOBILE_QUERY = "@media (max-width: 767px)";
+/** A value with the space Prettier puts inside wrapped parentheses removed. */
+const tidy = (value: string) =>
+  value.replace(/\(\s+/g, "(").replace(/\s+\)/g, ")");
+/** Declarations of `selector` under exactly `atRules`, in source order. */
+const exactly = (selector: string, atRules: string[] = []) =>
+  extractRules(RESULT_CSS)
+    .filter(
+      (r) =>
+        r.atRules.join("|") === atRules.join("|") &&
+        r.selector.replace(/\s+/g, " ").trim() === selector,
+    )
+    .flatMap((r) =>
+      r.declarations.map((d) => `${d.property}: ${tidy(d.value)}`),
     );
 
-  test("DESKTOP holds exactly the reserve, the centred art, the column's min-heights and the panel's fill", () => {
-    const rules = rulesUnder([DESKTOP]).map((r) => [
-      r.selector.replace(/\s+/g, " ").trim(),
-      r.declarations.map((d) => `${d.property}: ${tidy(d.value)}`),
+describe("heading above the grid (S2.11)", () => {
+  test("the grid puts the heading above, the art in column one and the column in column two", () => {
+    expect(exactly(".mm-result-grid")).toEqual([
+      "display: grid",
+      "grid-template-columns: 244px minmax(0, 1fr)",
+      'grid-template-areas: "heading heading" "art main"',
+      "gap: 16px 32px",
+      "align-items: start",
     ]);
-    expect(rules).toEqual([
-      [".mm-result-grid", ["--mm-result-main-reserve: 612px"]],
-      [".mm-card-art", ["align-self: center"]],
-      [".mm-result-main", ["min-height: var(--mm-result-main-reserve)"]],
-      [
-        ".mm-skeleton .mm-result-main",
-        [
-          "min-height: max(var(--mm-result-main-reserve), var(--mm-skeleton-main-height, 0px))",
-        ],
-      ],
-      [".mm-result-main > .mm-rec-panel", ["flex: 1 0 auto"]],
-      [".mm-rec-panel > .mm-data-footer", ["margin-top: auto"]],
+    expect(exactly(".mm-result-grid > .mm-card-art")).toEqual([
+      "grid-area: art",
+    ]);
+    expect(exactly(".mm-result-grid > .mm-card-heading")).toEqual([
+      "grid-area: heading",
+    ]);
+    expect(exactly(".mm-result-grid > .mm-result-main")).toEqual([
+      "grid-area: main",
     ]);
   });
 
-  // Critique S210-LS-1 and S2.10-SPEC-1 (PR #33): the reserve must cover
-  // every panel the plan holds still. Natural .mm-result-main heights in px
-  // at 1024 x 768, the narrowest DESKTOP width, where every panel is
-  // tallest (harness, branch CSS with the column's min-height removed;
-  // plan, Critique). "R2" is a two-line Tier-2 reason (primary clause, trend
-  // clause, one caveat); "long" a two-line card name. The reserve is the
-  // tallest rounded up, so it adds no space beyond the tallest it covers.
-  test("the reserve covers every panel the plan holds still, at the narrowest desktop width", () => {
-    const covered: Record<string, number> = {
-      "buy, fair, wait": 549.94,
-      "one chip line": 580.33,
-      "two-line reason": 576.33,
-      "two-line name": 575.13,
-      "fallback notice": 604.13,
-      "one chip line and a two-line reason": 606.72,
-      "one chip line and a two-line name": 611.13,
-    };
-    const declared = rulesUnder([DESKTOP])
-      .flatMap((r) => r.declarations)
-      .find((d) => d.property === "--mm-result-main-reserve");
-    const reserve = Number.parseFloat(declared?.value ?? "0");
-    for (const [panel, height] of Object.entries(covered)) {
-      expect(reserve, panel).toBeGreaterThanOrEqual(height);
-    }
-    expect(reserve).toBe(Math.ceil(Math.max(...Object.values(covered))));
+  test("MOBILE clears the areas, so phones auto-place art, heading and column in DOM order", () => {
+    expect(exactly(".mm-result-grid", [MOBILE_QUERY])).toEqual([
+      "grid-template-columns: minmax(0, 1fr)",
+      "grid-template-areas: none",
+      "gap: 16px",
+    ]);
+    expect(
+      exactly(
+        ".mm-result-grid > :is(.mm-card-art, .mm-card-heading, .mm-result-main)",
+        [MOBILE_QUERY],
+      ),
+    ).toEqual(["grid-area: auto"]);
   });
+});
 
-  test("no rule at the top level or under MOBILE names the reserve or the remembered height, or sets the column's min-height", () => {
-    for (const atRules of [[], [MOBILE]]) {
-      const hits = rulesUnder(atRules).flatMap((r) =>
-        r.declarations
-          .filter(
-            (d) =>
-              /--mm-result-main-reserve|--mm-skeleton-main-height/.test(
-                `${d.property} ${d.value}`,
-              ) ||
-              (d.property === "min-height" &&
-                /\.mm-result-main\b/.test(r.selector)),
-          )
-          .map((d) => `${r.selector} { ${d.property}: ${d.value} }`),
-      );
-      expect(hits, atRules.join("") || "top level").toEqual([]);
-    }
-  });
-
-  test("the reserve and the remembered height appear under no other at-rule", () => {
-    const elsewhere = extractRules(RESULT_CSS)
-      .filter((r) => r.atRules.join("|") !== DESKTOP)
-      .flatMap((r) => r.declarations)
-      .filter((d) =>
-        /--mm-result-main-reserve|--mm-skeleton-main-height/.test(
-          `${d.property} ${d.value}`,
+// --- S2.11 T2 (AC-3; S2.11d1, S2.11d8): S2.10's reserve and centring -------
+// S2.10's describe "art centring (S2.10)" (its T1, T1b and the two scope
+// tests) is deleted with the DESKTOP block it pinned.
+describe("S2.10's reserve and centring are gone (S2.11)", () => {
+  const all = extractRules(RESULT_CSS);
+  const hits = (
+    keep: (selector: string, property: string, value: string) => boolean,
+  ) =>
+    all.flatMap((r) =>
+      r.declarations
+        .filter((d) => keep(r.selector, d.property, d.value))
+        .map((d) =>
+          `${r.atRules.join(" ")} ${r.selector} { ${d.property}: ${d.value} }`.trim(),
         ),
-      );
-    expect(elsewhere).toEqual([]);
+    );
+
+  test("no rule at any depth names the reserve or the remembered column height", () => {
+    expect(
+      hits((_s, p, v) =>
+        /--mm-result-main-reserve|--mm-skeleton-main-height/.test(`${p} ${v}`),
+      ),
+    ).toEqual([]);
+  });
+
+  test("result.css has no (min-width: 1024px) query", () => {
+    expect(
+      extractAtRules(RESULT_CSS).filter((a) => /min-width:\s*1024px/.test(a)),
+    ).toEqual([]);
+  });
+
+  test("the column, the panel and the data footer take their content's height", () => {
+    expect(
+      hits((sel, p) => /\.mm-result-main\b/.test(sel) && p === "min-height"),
+    ).toEqual([]);
+    expect(
+      hits(
+        (sel, p) =>
+          /\.mm-rec-panel\b/.test(sel) &&
+          /^(flex|flex-grow|min-height)$/.test(p),
+      ),
+    ).toEqual([]);
+    expect(
+      hits((sel, p) => /\.mm-data-footer\b/.test(sel) && p === "margin-top"),
+    ).toEqual([]);
+  });
+});
+
+// --- S2.11 T6 (AC-4, AC-6; S2.11d5): the skeleton's heading ---------------
+describe("the skeleton's heading matches the landed one (S2.11)", () => {
+  const TOKENS = read("src/app/tokens.css");
+  /** font-size x line-height of a `--ts-*` font shorthand in tokens.css. */
+  const lineBox = (token: string) => {
+    const match = new RegExp(
+      `${token}:\\s*\\d+\\s+(\\d+(?:\\.\\d+)?)px\\s*/\\s*(\\d+(?:\\.\\d+)?)\\b`,
+    ).exec(TOKENS);
+    expect(match, token).not.toBeNull();
+    return Math.round(Number(match![1]) * Number(match![2]) * 100) / 100;
+  };
+  const one = (selector: string, atRules: string[] = []) =>
+    Object.fromEntries(
+      exactly(selector, atRules).map((d) => {
+        const at = d.indexOf(": ");
+        return [d.slice(0, at), d.slice(at + 2)];
+      }),
+    );
+
+  test("the chip line shows from 768 px as a 240 px pill; the dock slot stays hidden", () => {
+    const chips = one(".mm-skeleton-chips");
+    expect(chips.display).toBe("block");
+    expect(chips.width).toBe("240px");
+    expect(chips["border-radius"]).toBe("999px");
+    expect(one(".mm-skeleton-dock").display).toBe("none");
+  });
+
+  test("the heading's bars take the landed line boxes, derived from the tokens", () => {
+    const title = one(".mm-card-heading > .mm-skeleton-title");
+    const line = one(".mm-card-heading > .mm-skeleton-line");
+    expect(lineBox("--ts-h2")).toBe(30.8);
+    expect(lineBox("--ts-body")).toBe(19.6);
+    expect(title.height).toBe(`${lineBox("--ts-h2")}px`);
+    expect(title["max-width"]).toBe("420px");
+    expect(line.height).toBe(`${lineBox("--ts-body")}px`);
+    expect(line["max-width"]).toBe("320px");
+  });
+
+  test("the skeleton's heading takes the remembered heading height", () => {
+    expect(exactly(".mm-skeleton .mm-card-heading")).toEqual([
+      "min-height: max(64px, var(--mm-skeleton-heading-height, 0px))",
+    ]);
+  });
+
+  test("MOBILE keeps the phone skeleton's bars, chip line and heading", () => {
+    const title = one(".mm-card-heading > .mm-skeleton-title", [MOBILE_QUERY]);
+    const line = one(".mm-card-heading > .mm-skeleton-line", [MOBILE_QUERY]);
+    expect(title.height).toBe("32px");
+    expect(title["max-width"]).toBe("none");
+    expect(line.height).toBe("20px");
+    expect(line.width).toBe("70%");
+    expect(line["max-width"]).toBe("none");
+    expect(exactly(".mm-skeleton .mm-card-heading", [MOBILE_QUERY])).toEqual([
+      "min-height: 0",
+    ]);
+    const chips = one(".mm-skeleton-chips", [MOBILE_QUERY]);
+    expect(chips.display).toBe("block");
+    expect(chips.width).toBe("50%");
+  });
+
+  // Critique S211-LS-1: after an error, invalid or miss panel the skeleton
+  // reserves the first load's one chip line from 768 px, so a Retry that
+  // lands on a card with chips keeps the art still. Phones reserve none
+  // after such a panel, as on origin/main (S2.5d12), so MOBILE hides it.
+  test("the wide-only chip line shows from 768 px and is hidden under MOBILE (critique S211-LS-1)", () => {
+    expect(exactly(".mm-skeleton-chips--wide-only")).toEqual([]);
+    expect(
+      exactly(".mm-skeleton-chips.mm-skeleton-chips--wide-only", [
+        MOBILE_QUERY,
+      ]),
+    ).toEqual(["display: none"]);
   });
 });
