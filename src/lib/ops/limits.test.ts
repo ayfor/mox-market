@@ -10,7 +10,10 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
 import {
+  DISAGREE_BREAKER_TRIP_MS,
   DISAGREE_BUCKET_MAX_KEYS,
+  DISAGREE_COOKIELESS_LIMIT,
+  DISAGREE_COOKIELESS_WINDOW_MS,
   DISAGREE_DAILY_CAP,
   DISAGREE_HOURLY_LIMIT,
   DISAGREE_WRITE_BUDGET_MS,
@@ -51,6 +54,13 @@ describe("src/lib/ops/limits.ts (T9)", () => {
     expect(LOG_DAILY_CAP).toBe(5_000);
   });
 
+  // PR #34 security review, findings 1 and 2.
+  test("the breaker trip is 60 s; the cookieless budget is 30 a minute", () => {
+    expect(DISAGREE_BREAKER_TRIP_MS).toBe(60_000);
+    expect(DISAGREE_COOKIELESS_LIMIT).toBe(30);
+    expect(DISAGREE_COOKIELESS_WINDOW_MS).toBe(60_000);
+  });
+
   test("no disagree limit is a RECOMMENDATION_PARAMS key, and PARAMS_VERSION stays d722f7b5", () => {
     const keys = Object.keys(RECOMMENDATION_PARAMS);
     for (const name of [
@@ -58,6 +68,9 @@ describe("src/lib/ops/limits.ts (T9)", () => {
       "DISAGREE_HOURLY_LIMIT",
       "DISAGREE_BUCKET_MAX_KEYS",
       "DISAGREE_WRITE_BUDGET_MS",
+      "DISAGREE_BREAKER_TRIP_MS",
+      "DISAGREE_COOKIELESS_LIMIT",
+      "DISAGREE_COOKIELESS_WINDOW_MS",
     ]) {
       expect(keys).not.toContain(name);
     }

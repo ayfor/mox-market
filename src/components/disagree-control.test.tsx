@@ -412,7 +412,7 @@ describe("no layout shift on success (T16)", () => {
 // session cookie) makes no router call, so nothing re-renders the page.
 describe("the shipped transport: one fetch, no route refresh (Deviation 6)", () => {
   test("a first disagree sends one POST to the route and never touches the router", async () => {
-    const fetchSpy = vi.fn(
+    const fetchSpy = vi.fn<(input: unknown) => Promise<Response>>(
       async () =>
         new Response(JSON.stringify({ status: "ok" }), {
           status: 200,

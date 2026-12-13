@@ -12,7 +12,10 @@ import "server-only";
 //                 from the session's miss budget; once that is spent, no
 //                 lookup and no warning (PR #34 review, S52-ABUSE-2)
 //   malformed     the request failed its shape check; no query, no log line
-//   capped        the breaker said no; nothing written (Deviation 2)
+//   capped        the breaker said no; nothing written (Deviation 2). The
+//                 token is kept, and the instance answers capped with no
+//                 query for DISAGREE_BREAKER_TRIP_MS (PR #34 security
+//                 review, finding 1)
 //   failed        the chain rejected; disagree_failed
 //   timeout       the budget passed first; disagree_timeout, and the same
 //                 pending chain goes to detach (after()) with a catch, never
@@ -20,10 +23,23 @@ import "server-only";
 // toDisagreeResult is the one serializer: { status } only, never the reason
 // (AC-5). No log line carries a row id, a reason or a session key. The
 // session key is only the bucket's map key; it never reaches a column.
-import { DISAGREE_DAILY_CAP, DISAGREE_WRITE_BUDGET_MS } from "@/lib/ops/limits";
+// A request that arrived without a valid mm_session cookie (freshSession)
+// first spends from the instance's cookieless budget; past it the answer is
+// rate_limited with no query and nothing stored (security review, finding 2).
+// Every limit here but DISAGREE_DAILY_CAP is per serverless instance and
+// resets on a cold start; only the daily cap, counted in the database, is
+// global.
+import {
+  DISAGREE_BREAKER_TRIP_MS,
+  DISAGREE_COOKIELESS_WINDOW_MS,
+  DISAGREE_DAILY_CAP,
+  DISAGREE_WRITE_BUDGET_MS,
+} from "@/lib/ops/limits";
 import { after } from "next/server";
 import { BREAKER_WINDOW_MS, type BreakerState } from "./breaker";
 import {
+  COOKIELESS_KEY,
+  instanceCookielessBudget,
   instanceDisagreeBucket,
   instanceDisagreeMissBucket,
   type DisagreeBucket,
@@ -102,11 +118,36 @@ export interface DisagreeDeps {
   readonly budgetMs?: number;
   readonly cap?: number;
   readonly detach?: Detach;
-  readonly breakerState?: BreakerState;
+  readonly breakerState?: DisagreeBreakerState;
+  /** True when the request carried no valid mm_session cookie (the route issued one). */
+  readonly freshSession?: boolean;
+  /** The instance's cookieless budget (security review, finding 2). */
+  readonly cookielessBudget?: DisagreeBucket;
+  readonly cookielessState?: CookielessState;
+  /** How long a tripped breaker skips every query (finding 1). */
+  readonly tripMs?: number;
+}
+
+/** The disagree breaker's per-instance state: one warning, and the trip. */
+export interface DisagreeBreakerState extends BreakerState {
+  /** Epoch ms until which every disagree answers capped with no query. */
+  trippedUntil: number;
 }
 
 /** This instance's disagree breaker state (one warning per instance). */
-export const instanceDisagreeBreakerState: BreakerState = { warned: false };
+export const instanceDisagreeBreakerState: DisagreeBreakerState = {
+  warned: false,
+  trippedUntil: 0,
+};
+
+/** When disagree_cookieless_limited was last logged (once per window at most). */
+export interface CookielessState {
+  warnedAt: number;
+}
+
+export const instanceCookielessState: CookielessState = {
+  warnedAt: Number.NEGATIVE_INFINITY,
+};
 
 /**
  * The one serializer (AC-5): ok, already, capped and timeout answer ok;
@@ -182,6 +223,10 @@ export async function runDisagree(
     cap = DISAGREE_DAILY_CAP,
     detach = after,
     breakerState = instanceDisagreeBreakerState,
+    freshSession = false,
+    cookielessBudget = instanceCookielessBudget,
+    cookielessState = instanceCookielessState,
+    tripMs = DISAGREE_BREAKER_TRIP_MS,
   }: DisagreeDeps,
 ): Promise<DisagreeOutcome> {
   let parsed: { rowId: string; reason: string | null };
@@ -193,9 +238,21 @@ export async function runDisagree(
     return { status: "malformed" };
   }
   const { rowId: id, reason } = parsed;
+  const startedAt = now();
+  const at = startedAt.getTime();
+  // No valid cookie: the instance's cookieless budget, before any query and
+  // before any per-session entry is stored (finding 2).
+  if (freshSession && !cookielessBudget.take(COOKIELESS_KEY)) {
+    if (at - cookielessState.warnedAt >= DISAGREE_COOKIELESS_WINDOW_MS) {
+      cookielessState.warnedAt = at;
+      log("disagree_cookieless_limited");
+    }
+    return { status: "rate_limited" };
+  }
+  // The daily cap was found reached a moment ago: no query at all (finding 1).
+  if (breakerState.trippedUntil > at) return { status: "capped" };
   // A session that has spent its misses gets no lookup (and no log line).
   if (missBucket.full(sessionKey)) return { status: "not_found" };
-  const startedAt = now();
 
   const chain: Promise<DisagreeOutcome> = (async () => {
     const db = await client();
@@ -204,7 +261,9 @@ export async function runDisagree(
       select: { disagreed: true },
     });
     if (row === null) {
-      missBucket.take(sessionKey);
+      // A cookieless key never comes back, so it is not stored (finding 2);
+      // the cookieless budget bounds those lookups instead.
+      if (!freshSession) missBucket.take(sessionKey);
       log("disagree_not_found");
       return { status: "not_found" };
     }
@@ -236,9 +295,16 @@ export async function runDisagree(
       bucket.refund(sessionKey);
       throw error;
     }
-    // Nothing was written: the token goes back (a concurrent repeat won, or
-    // the breaker said no).
-    if (outcome.status !== "ok") bucket.refund(sessionKey);
+    // A concurrent repeat won: nothing written, the token goes back. At the
+    // cap the token is kept and the instance trips (finding 1), so a looping
+    // client meets its hourly limit and, before that, no transaction.
+    if (outcome.status === "already") bucket.refund(sessionKey);
+    if (outcome.status === "capped") {
+      breakerState.trippedUntil = Math.max(
+        breakerState.trippedUntil,
+        at + tripMs,
+      );
+    }
     return outcome;
   })();
 

@@ -8,6 +8,8 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+type NextRequestInit = ConstructorParameters<typeof NextRequest>[1];
+
 const disagree = vi.hoisted(() => ({ disagreeWith: vi.fn() }));
 vi.mock("@/lib/recommendation-log/disagree", () => disagree);
 
@@ -44,7 +46,7 @@ function post({
     body,
     // Node's fetch needs this for a streamed body.
     ...(body instanceof ReadableStream ? { duplex: "half" } : {}),
-  } as RequestInit);
+  } as NextRequestInit);
 }
 
 beforeEach(() => {
@@ -59,6 +61,7 @@ describe("POST: the session key and the answer (T6)", () => {
     expect(await res.json()).toEqual({ status: "ok" });
     expect(disagree.disagreeWith).toHaveBeenCalledWith(REQUEST, {
       sessionKey: SESSION_A,
+      freshSession: false,
     });
     expect(res.headers.get("set-cookie")).toBeNull();
     expect(res.headers.get("cache-control")).toBe("no-store");
@@ -77,13 +80,16 @@ describe("POST: the session key and the answer (T6)", () => {
     expect(res.headers.getSetCookie()).toHaveLength(1);
     expect(disagree.disagreeWith.mock.calls[0][1]).toEqual({
       sessionKey: cookie!.value,
+      // No valid cookie came in: the cookieless budget applies (finding 2).
+      freshSession: true,
     });
     // The request handed on is the client's own: the key is not in it.
     expect(disagree.disagreeWith.mock.calls[0][0]).toEqual(REQUEST);
   });
 
-  test("a malformed cookie is reissued", async () => {
+  test("a malformed cookie is reissued, and the request counts as cookieless", async () => {
     const res = await route.POST(post({ cookie: "mm_session=abc" }));
+    expect(disagree.disagreeWith.mock.calls[0][1].freshSession).toBe(true);
     expect(res.cookies.get("mm_session")?.value).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
     );
@@ -191,13 +197,28 @@ describe("JSON only, and small", () => {
     expect(res.status).toBe(200);
   });
 
-  test("a body over the limit by Content-Length: 413", async () => {
-    const big = JSON.stringify({
-      rowId: REQUEST.rowId,
-      reason: "a".repeat(route.DISAGREE_BODY_MAX_BYTES),
+  // PR #34 security review, finding 3: the declared length is refused before
+  // the body stream is touched.
+  test("a declared Content-Length over the limit: 413, and the body stream is never read", async () => {
+    const pull = vi.fn((controller: ReadableStreamDefaultController) => {
+      controller.enqueue(new TextEncoder().encode("{}"));
+      controller.close();
     });
-    const res = await route.POST(post({ body: big }));
+    // highWaterMark 0: pull runs only when someone reads.
+    const stream = new ReadableStream<Uint8Array>(
+      { pull },
+      { highWaterMark: 0 },
+    );
+    const request = post({
+      body: stream,
+      headers: { "content-length": String(route.DISAGREE_BODY_MAX_BYTES + 1) },
+    });
+    expect(request.headers.get("content-length")).toBe(
+      String(route.DISAGREE_BODY_MAX_BYTES + 1),
+    );
+    const res = await route.POST(request);
     expect(res.status).toBe(413);
+    expect(pull).not.toHaveBeenCalled();
     expect(disagree.disagreeWith).not.toHaveBeenCalled();
   });
 
@@ -215,9 +236,24 @@ describe("JSON only, and small", () => {
     expect(disagree.disagreeWith).not.toHaveBeenCalled();
   });
 
-  test("a body at the limit is read", async () => {
-    const res = await route.POST(post());
-    expect(res.status).toBe(200);
+  /** A JSON request body of exactly `bytes` bytes. */
+  const sized = (bytes: number) => {
+    const shell = JSON.stringify({ rowId: REQUEST.rowId, reason: "" });
+    const body = JSON.stringify({
+      rowId: REQUEST.rowId,
+      reason: "a".repeat(bytes - shell.length),
+    });
+    expect(new TextEncoder().encode(body).byteLength).toBe(bytes);
+    return body;
+  };
+
+  test("a body of exactly DISAGREE_BODY_MAX_BYTES is read; one byte more is 413", async () => {
     expect(route.DISAGREE_BODY_MAX_BYTES).toBe(4096);
+    const at = await route.POST(post({ body: sized(4096) }));
+    expect(at.status).toBe(200);
+    expect(disagree.disagreeWith).toHaveBeenCalledTimes(1);
+    const over = await route.POST(post({ body: sized(4097) }));
+    expect(over.status).toBe(413);
+    expect(disagree.disagreeWith).toHaveBeenCalledTimes(1);
   });
 });

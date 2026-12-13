@@ -8,7 +8,15 @@
 // Past STRIP_PASSES, if a tag could still form, every `<` and `>` goes. A
 // `<` with no later `>` is text, never a tag to the end (S52-ABUSE-3).
 // Control characters are Unicode Cc (C0, DEL, C1), removed without a
-// replacement. The cap counts code points, as Postgres varchar(200) counts
+// replacement. So are the format characters that can make the stored column
+// read differently from what it holds (PR #34 security review, finding 5):
+// the bidi embeddings and overrides U+202A to U+202E, the bidi isolates
+// U+2066 to U+2069, the BOM U+FEFF, and the line and paragraph separators
+// U+2028 and U+2029. ZWJ (U+200D) and ZWNJ (U+200C) are kept: emoji
+// sequences and scripts such as Persian and the Indic scripts need them, and
+// they reorder nothing. The LRM and RLM marks (U+200E, U+200F) are kept too:
+// they affect only neutral characters next to them, and mixed Hebrew or
+// Arabic text uses them legitimately. The cap counts code points, as Postgres varchar(200) counts
 // characters, so an emoji is never split. The client's maxLength is a hint.
 
 /** Raw input is cut to this many UTF-16 units before any pattern runs. */
@@ -17,7 +25,8 @@ export const REASON_RAW_MAX = 10_000;
 /** The reason column's width: varchar(200) in 0002_recommendation_log. */
 export const REASON_MAX_CHARS = 200;
 
-const CONTROL = /[\u0000-\u001F\u007F-\u009F]/g;
+const CONTROL =
+  /[\u0000-\u001F\u007F-\u009F\u2028\u2029\u202A-\u202E\u2066-\u2069\uFEFF]/g;
 const SCRIPT_OR_STYLE = /<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
 const UNCLOSED_SCRIPT_OR_STYLE = /<(script|style)\b[\s\S]*$/i;
 const COMMENT = /<!--[\s\S]*?(?:-->|$)/g;

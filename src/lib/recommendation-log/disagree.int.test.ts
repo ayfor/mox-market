@@ -139,7 +139,7 @@ describe.skipIf(!server.reachable)(
         budgetMs: 10_000,
         detach: vi.fn(),
         log: vi.fn(),
-        breakerState: { warned: false },
+        breakerState: { warned: false, trippedUntil: 0 },
         ...extra,
       };
     }
@@ -356,7 +356,7 @@ describe.skipIf(!server.reachable)(
         await clear();
         await backdateDisagrees(2, 1);
         const { printed, sink } = lines();
-        const state = { warned: false };
+        const state = { warned: false, trippedUntil: 0 };
         const ids = [await insert(breakerClient), await insert(breakerClient)];
         for (const id of ids) {
           expect(

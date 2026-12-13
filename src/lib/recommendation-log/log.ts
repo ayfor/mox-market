@@ -17,13 +17,16 @@ export type LogEvent =
   | "disagree_breaker_tripped"
   | "disagree_failed"
   | "disagree_timeout"
-  | "disagree_detached_failed";
+  | "disagree_detached_failed"
+  // PR #34 security review, finding 2: at most once per cookieless window.
+  | "disagree_cookieless_limited";
 
 /** The events printed with console.warn; every other one is console.error. */
 const WARNINGS: ReadonlySet<LogEvent> = new Set<LogEvent>([
   "breaker_tripped",
   "disagree_not_found",
   "disagree_breaker_tripped",
+  "disagree_cookieless_limited",
 ]);
 
 /** A server-side log sink: an event, and the error when there is one. */

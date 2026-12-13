@@ -107,4 +107,36 @@ describe("sanitizeReason (T1, AC-2)", () => {
       expect(Array.from(out ?? "").length).toBeLessThanOrEqual(200);
     }
   });
+
+  // PR #34 security review, finding 5: format characters that make the
+  // column read differently from what it holds are removed; ZWJ, ZWNJ, LRM
+  // and RLM stay, so emoji sequences and scripts that need them are intact.
+  test.each([
+    ["a bidi override (U+202E)", "price \u202Eevil\u202C ok", "price evil ok"],
+    [
+      "every embedding and override U+202A to U+202E",
+      "a\u202Ab\u202Bc\u202Cd\u202De\u202Ef",
+      "abcdef",
+    ],
+    ["the isolates U+2066 to U+2069", "a\u2066b\u2067c\u2068d\u2069e", "abcde"],
+    ["a BOM (U+FEFF), inside the text too", "\uFEFFtoo\uFEFF high", "too high"],
+    ["line and paragraph separators", "a\u2028b\u2029c", "abc"],
+  ])("%s is removed", (_n, raw, expected) => {
+    expect(sanitizeReason(raw)).toBe(expected);
+  });
+
+  test.each([
+    ["a ZWJ emoji sequence", "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}"],
+    ["Persian with ZWNJ", "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645"],
+    ["Hindi with a conjunct", "\u0915\u094D\u200D\u0937"],
+    ["Hebrew with an RLM", "\u05E9\u05DC\u05D5\u05DD\u200F 5"],
+    ["Japanese", "\u9AD8\u3059\u304E\u308B"],
+  ])("%s is kept intact", (_n, raw) => {
+    expect(sanitizeReason(raw)).toBe(raw);
+  });
+
+  test("the 200 cap counts after the format characters go", () => {
+    const raw = "\u202E".repeat(50) + "a".repeat(200);
+    expect(sanitizeReason(raw)).toBe("a".repeat(200));
+  });
 });

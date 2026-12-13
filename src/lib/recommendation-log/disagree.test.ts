@@ -5,7 +5,12 @@
 // transaction; every result carries only `status`; the default detach is
 // after(); a detached failure is logged and never thrown; no log line
 // carries an id, a reason or a session key.
-import { DISAGREE_HOURLY_LIMIT } from "@/lib/ops/limits";
+import {
+  DISAGREE_BREAKER_TRIP_MS,
+  DISAGREE_COOKIELESS_LIMIT,
+  DISAGREE_COOKIELESS_WINDOW_MS,
+  DISAGREE_HOURLY_LIMIT,
+} from "@/lib/ops/limits";
 import { after } from "next/server";
 import { describe, expect, test, vi } from "vitest";
 import {
@@ -19,7 +24,7 @@ import {
   type DisagreeOutcome,
   type DisagreeTx,
 } from "./disagree";
-import { createDisagreeBucket } from "./disagree-bucket";
+import { COOKIELESS_KEY, createDisagreeBucket } from "./disagree-bucket";
 import { logLine, type LogEvent } from "./log";
 
 vi.mock("next/server", () => ({ after: vi.fn() }));
@@ -107,7 +112,14 @@ function deps(f: ReturnType<typeof fake>, extra: Record<string, unknown> = {}) {
       now: () => NOW,
       log: sink.log,
       detach: vi.fn(),
-      breakerState: { warned: false },
+      breakerState: { warned: false, trippedUntil: 0 },
+      cookielessBudget: createDisagreeBucket({
+        limit: DISAGREE_COOKIELESS_LIMIT,
+        windowMs: DISAGREE_COOKIELESS_WINDOW_MS,
+        maxKeys: 1,
+        now: () => NOW.getTime(),
+      }),
+      cookielessState: { warnedAt: Number.NEGATIVE_INFINITY },
       ...extra,
     },
   };
@@ -279,9 +291,10 @@ describe("the write (T3 d, T4 c)", () => {
 });
 
 describe("the daily breaker (T10 unit half)", () => {
-  test("counts disagreedAt since now − 24 h; at the cap, capped, refunded, warned once", async () => {
+  test("counts disagreedAt since now − 24 h; at the cap, capped, the token kept, warned once", async () => {
     const f = fake({ count: 2 });
-    const { sink, bucket, deps: d } = deps(f, { cap: 2 });
+    // tripMs 0: every call reaches the transaction, so the count is seen.
+    const { sink, bucket, deps: d } = deps(f, { cap: 2, tripMs: 0 });
     expect(await runDisagree({ rowId: ROW, reason: "" }, d)).toEqual({
       status: "capped",
     });
@@ -297,8 +310,66 @@ describe("the daily breaker (T10 unit half)", () => {
     expect(sink.printed).toEqual([
       "[recommendation-log] disagree_breaker_tripped",
     ]);
-    expect(bucket.spent(SESSION_A)).toBe(0);
+    // PR #34 security review, finding 1 (a): a capped outcome keeps its token.
+    expect(bucket.spent(SESSION_A)).toBe(2);
     expect(toDisagreeResult({ status: "capped" })).toEqual({ status: "ok" });
+  });
+
+  // Security review, finding 1 (a): without the trip, a client looping on one
+  // real row id meets its hourly limit; it used to get a transaction each time.
+  test("at the cap, a looping session is rate_limited after DISAGREE_HOURLY_LIMIT transactions", async () => {
+    const f = fake({ count: 2 });
+    const { deps: d } = deps(f, { cap: 2, tripMs: 0 });
+    const answers: string[] = [];
+    for (let i = 0; i < 50; i++) {
+      answers.push((await runDisagree({ rowId: ROW, reason: "" }, d)).status);
+    }
+    expect(f.calls.transactions).toBe(DISAGREE_HOURLY_LIMIT);
+    expect(answers.filter((a) => a === "capped")).toHaveLength(
+      DISAGREE_HOURLY_LIMIT,
+    );
+    expect(
+      answers.slice(DISAGREE_HOURLY_LIMIT).every((a) => a === "rate_limited"),
+    ).toBe(true);
+  });
+
+  // Security review, finding 1 (b): once tripped, the instance runs no query
+  // at all for DISAGREE_BREAKER_TRIP_MS, for any session; then it re-checks.
+  test("once tripped, every disagree answers capped with no query, no token, for DISAGREE_BREAKER_TRIP_MS", async () => {
+    let clock = NOW.getTime();
+    const f = fake({ count: 2 });
+    const breakerState = { warned: false, trippedUntil: 0 };
+    const { bucket, deps: d } = deps(f, {
+      cap: 2,
+      now: () => new Date(clock),
+      breakerState,
+    });
+    expect((await runDisagree({ rowId: ROW, reason: "" }, d)).status).toBe(
+      "capped",
+    );
+    expect(breakerState.trippedUntil).toBe(clock + DISAGREE_BREAKER_TRIP_MS);
+    const other = { ...d, sessionKey: "9f1c2a4e-7b3d-4c8e-a1f0-5d6e7f8a9b0c" };
+    for (let i = 0; i < 50; i++) {
+      expect(
+        await disagreeWith({ rowId: ROW, reason: "" }, i % 2 ? other : d),
+      ).toStrictEqual({ status: "ok" });
+    }
+    expect(f.calls.findUnique).toHaveLength(1);
+    expect(f.calls.transactions).toBe(1);
+    expect(bucket.spent(SESSION_A)).toBe(1);
+    expect(bucket.spent(other.sessionKey)).toBe(0);
+    // At the edge it still holds; one ms past it the transaction runs again.
+    clock += DISAGREE_BREAKER_TRIP_MS - 1;
+    await runDisagree({ rowId: ROW, reason: "" }, d);
+    expect(f.calls.transactions).toBe(1);
+    clock += 1;
+    await runDisagree({ rowId: ROW, reason: "" }, d);
+    expect(f.calls.transactions).toBe(2);
+    expect(breakerState.trippedUntil).toBe(clock + DISAGREE_BREAKER_TRIP_MS);
+  });
+
+  test("the trip time is 60 s and lives in src/lib/ops/limits.ts", () => {
+    expect(DISAGREE_BREAKER_TRIP_MS).toBe(60_000);
   });
 
   test("under the cap it allows", async () => {
@@ -496,5 +567,100 @@ describe("bounded and fail-soft (T11 d to f)", () => {
         expect(printed).not.toContain(secret);
       }
     }
+  });
+});
+
+// PR #34 security review, finding 2: a request without a valid mm_session
+// cookie spends from one per-instance budget before any query; past it the
+// answer is rate_limited, nothing is stored for its key, and the trip is
+// logged at most once per window.
+describe("the cookieless budget (security review, finding 2)", () => {
+  const OTHER = "00000000-0000-4000-8000-00000000000";
+
+  test("past DISAGREE_COOKIELESS_LIMIT a minute, cookieless requests are rate_limited with no query and no stored key", async () => {
+    let clock = NOW.getTime();
+    const f = fake({ row: null });
+    const budget = createDisagreeBucket({
+      limit: DISAGREE_COOKIELESS_LIMIT,
+      windowMs: DISAGREE_COOKIELESS_WINDOW_MS,
+      maxKeys: 1,
+      now: () => clock,
+    });
+    const missBucket = createDisagreeBucket({ now: () => clock });
+    const {
+      sink,
+      bucket,
+      deps: d,
+    } = deps(f, {
+      cookielessBudget: budget,
+      missBucket,
+      now: () => new Date(clock),
+    });
+    const answers: string[] = [];
+    for (let i = 0; i < 100; i++) {
+      const key = OTHER + String(i % 10);
+      answers.push(
+        (
+          await disagreeWith(
+            { rowId: ROW, reason: "" },
+            { ...d, sessionKey: key, freshSession: true },
+          )
+        ).status,
+      );
+    }
+    expect(
+      answers
+        .slice(0, DISAGREE_COOKIELESS_LIMIT)
+        .every((a) => a === "not_found"),
+    ).toBe(true);
+    expect(
+      answers
+        .slice(DISAGREE_COOKIELESS_LIMIT)
+        .every((a) => a === "rate_limited"),
+    ).toBe(true);
+    expect(f.calls.findUnique).toHaveLength(DISAGREE_COOKIELESS_LIMIT);
+    // Cookieless keys never come back, so none is stored in either map.
+    expect(missBucket.size()).toBe(0);
+    expect(bucket.size()).toBe(0);
+    expect(budget.spent(COOKIELESS_KEY)).toBe(DISAGREE_COOKIELESS_LIMIT);
+    expect(
+      sink.events.filter((e) => e.event === "disagree_cookieless_limited"),
+    ).toHaveLength(1);
+    // A session with a cookie is unaffected.
+    expect((await disagreeWith({ rowId: ROW, reason: "" }, d)).status).toBe(
+      "not_found",
+    );
+    expect(f.calls.findUnique).toHaveLength(DISAGREE_COOKIELESS_LIMIT + 1);
+    // The window rolls: a minute on, cookieless requests pass again, and a
+    // second trip logs once more.
+    clock += DISAGREE_COOKIELESS_WINDOW_MS + 1;
+    for (let i = 0; i < DISAGREE_COOKIELESS_LIMIT + 5; i++) {
+      await disagreeWith(
+        { rowId: ROW, reason: "" },
+        { ...d, sessionKey: OTHER + "x", freshSession: true },
+      );
+    }
+    expect(f.calls.findUnique).toHaveLength(2 * DISAGREE_COOKIELESS_LIMIT + 1);
+    expect(
+      sink.events.filter((e) => e.event === "disagree_cookieless_limited"),
+    ).toHaveLength(2);
+  });
+
+  test("the limit is 30 a minute and lives in src/lib/ops/limits.ts", () => {
+    expect(DISAGREE_COOKIELESS_LIMIT).toBe(30);
+    expect(DISAGREE_COOKIELESS_WINDOW_MS).toBe(60_000);
+  });
+
+  test("a cookieless first disagree on a real row writes and stores its key (the issued cookie comes back)", async () => {
+    const f = fake();
+    const { bucket, deps: d } = deps(f);
+    expect(
+      await disagreeWith(
+        { rowId: ROW, reason: "" },
+        { ...d, freshSession: true },
+      ),
+    ).toStrictEqual({ status: "ok" });
+    expect(f.calls.updateMany).toHaveLength(1);
+    expect(bucket.spent(SESSION_A)).toBe(1);
   });
 });

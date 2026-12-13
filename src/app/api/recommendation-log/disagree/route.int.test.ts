@@ -100,7 +100,10 @@ describe.skipIf(!server.reachable)(
     });
 
     afterAll(async () => {
-      const g = globalThis as Record<string, PrismaClient | undefined>;
+      const g = globalThis as unknown as Record<
+        string,
+        PrismaClient | undefined
+      >;
       for (const key of ["prisma", "historyPrisma", "logPrisma"]) {
         await g[key]?.$disconnect().catch(() => undefined);
         delete g[key];

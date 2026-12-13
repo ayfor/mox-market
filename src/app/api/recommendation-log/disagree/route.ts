@@ -96,7 +96,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       get: (name) => request.cookies.get(name),
       set: (name, value, options) => issued.push([name, value, options]),
     });
-    result = await disagreeWith(body, { sessionKey: key });
+    // No valid cookie came in when sessionKey issued one (finding 2).
+    result = await disagreeWith(body, {
+      sessionKey: key,
+      freshSession: issued.length > 0,
+    });
   } catch {
     result = { status: "not_found" };
   }

@@ -141,7 +141,7 @@ const S52_TEST_FILES = [
 ] as const;
 
 describe("featureOf", () => {
-  test.each([
+  test.each<readonly [string, string]>([
     ["src/lib/price-history/reader.test.ts", "F0 · Price History"],
     ["src/lib/price_history.int.test.ts", "F0 · Price History"],
     ["src/app/api/prices/sync-mtgjson/route.test.ts", "F0 · Price History"],
