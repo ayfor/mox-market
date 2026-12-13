@@ -29,7 +29,9 @@
 // height, and both skeletons carry it, so from 768 px the art under the
 // heading does not move on a switch, for a two-line name or a chipless card
 // too. A non-ok panel, or no panel yet, gives 0 and the skeleton's heading
-// takes its own bars and chip line.
+// takes its own bars and chip line. After a non-ok panel that chip line is
+// wide-only: the first load's guess from 768 px, none on phones (critique
+// S211-LS-1).
 import { useResultNavigation } from "@/components/result-navigation";
 import {
   createContext,
@@ -165,6 +167,7 @@ export function ResultSlot({ children }: { children: ReactNode }) {
             dock={settled.ok}
             chipRowHeight={settled.chipRowHeight}
             headingHeight={settled.headingHeight}
+            afterMessage={!settled.ok}
           />
         ) : (
           children
@@ -188,6 +191,7 @@ export function SlotSkeleton() {
       dock={settled.ok}
       chipRowHeight={settled.chipRowHeight}
       headingHeight={settled.headingHeight}
+      afterMessage={!settled.ok}
       indicatorElapsedMs={elapsedMs}
     />
   );

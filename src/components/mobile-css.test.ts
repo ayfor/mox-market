@@ -123,6 +123,42 @@ describe("one breakpoint (T1, AC-1)", () => {
       expect(reduced, selector).toContain(selector);
   });
 
+  // Critique S211-A11Y-RM-1: naming a selector in the reduced-motion block is
+  // not enough. An equal-specificity rule that sets the animation later in
+  // the file wins the cascade, so the block must come after every such rule.
+  test("the reduced-motion rule for each animated part comes after every rule that animates it (critique S211-A11Y-RM-1)", () => {
+    const rules = extractRules(CSS.result);
+    const REDUCED = "@media (prefers-reduced-motion: reduce)";
+    const names = (selector: string) =>
+      selector.split(",").map((s) => s.trim());
+    const lastIndex = (pick: (rule: (typeof rules)[number]) => boolean) =>
+      rules.reduce((last, rule, i) => (pick(rule) ? i : last), -1);
+    const animated = new Set(
+      rules
+        .filter((r) =>
+          r.declarations.some(
+            (d) =>
+              d.property === "animation" && /mm-skeleton-pulse/.test(d.value),
+          ),
+        )
+        .flatMap((r) => names(r.selector)),
+    );
+    expect(animated.size).toBeGreaterThan(0);
+    for (const selector of animated) {
+      const lastAnimating = lastIndex(
+        (r) =>
+          !r.atRules.includes(REDUCED) &&
+          names(r.selector).includes(selector) &&
+          r.declarations.some((d) => d.property === "animation"),
+      );
+      const lastReduced = lastIndex(
+        (r) =>
+          r.atRules.includes(REDUCED) && names(r.selector).includes(selector),
+      );
+      expect(lastReduced, selector).toBeGreaterThan(lastAnimating);
+    }
+  });
+
   test("the skeleton's prefers-reduced-motion rule is untouched", () => {
     const reduced = declared(CSS.result, ".mm-skeleton-block", [
       "@media (prefers-reduced-motion: reduce)",

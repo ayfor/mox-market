@@ -26,7 +26,12 @@
 // and with `headingHeight` the root carries the last settled panel's heading
 // height as --mm-skeleton-heading-height, the skeleton heading's min-height,
 // so a two-line name or a chipless card keeps the art still across a switch.
-// 0 sets nothing.
+// 0 sets nothing. With `afterMessage` (the last settled panel was an error,
+// invalid or miss panel, with no heading to remember) and no chip line, the
+// skeleton still shows the first load's one-line chip guess from 768 px, as
+// a wide-only line MOBILE hides, so a Retry that lands on a card with chips
+// keeps the art still and phones stay as S2.5d12 left them (critique
+// S211-LS-1).
 import { LoadingIndicator } from "@/components/loading-indicator";
 import { LOADING_LABEL } from "@/lib/copy/result-labels";
 import { UI_COPY } from "@/lib/recommendation/ui-copy";
@@ -43,6 +48,7 @@ export function PanelSkeleton({
   chipRowHeight = DEFAULT_CHIP_ROW_HEIGHT,
   indicatorElapsedMs = 0,
   headingHeight = 0,
+  afterMessage = false,
 }: {
   /** Reserve the stale banner above the grid, as the ok panel shows it. */
   readonly staleBanner?: boolean;
@@ -54,6 +60,8 @@ export function PanelSkeleton({
   readonly indicatorElapsedMs?: number;
   /** The last settled panel's .mm-card-heading height in px; 0 for none (S2.11d5). */
   readonly headingHeight?: number;
+  /** The last settled panel was a message panel: reserve a wide-only chip line (critique S211-LS-1). */
+  readonly afterMessage?: boolean;
 }) {
   const style =
     headingHeight > 0
@@ -93,12 +101,20 @@ export function PanelSkeleton({
             className="mm-skeleton-block mm-skeleton-line"
             data-skeleton-part="set"
           />
-          {chipRowHeight > 0 && (
+          {chipRowHeight > 0 ? (
             <span
               className="mm-skeleton-chips"
               data-skeleton-part="chips"
               style={{ height: chipRowHeight }}
             />
+          ) : (
+            afterMessage && (
+              <span
+                className="mm-skeleton-chips mm-skeleton-chips--wide-only"
+                data-skeleton-part="chips"
+                style={{ height: DEFAULT_CHIP_ROW_HEIGHT }}
+              />
+            )
           )}
         </div>
         <div className="mm-result-main">

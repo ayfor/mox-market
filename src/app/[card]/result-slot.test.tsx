@@ -958,6 +958,64 @@ describe("the skeleton remembers the heading (S2.11)", () => {
     }
   });
 
+  // Critique S211-LS-1: a message panel has no heading to remember, so the
+  // skeleton after it falls back to the first load's guess from 768 px (one
+  // chip line), and a Retry that lands on a card with chips keeps the art
+  // still. Phones keep S2.5d12's "no chip line after a message panel": the
+  // line carries the wide-only modifier MOBILE hides.
+  test("after an error panel, a Retry's skeleton reserves the first load's chip line, wide-only (critique S211-LS-1)", async () => {
+    const nav = pendingNavigation();
+    router.refresh.mockImplementation(() => nav.promise);
+    const { rerender } = render(
+      <SlotPage paramsKey="a" evaluation={{ status: "error" }} />,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    });
+    const chips = () =>
+      skeleton()!.querySelector<HTMLElement>('[data-skeleton-part="chips"]');
+    expect(chips()).not.toBeNull();
+    expect(chips()!.style.height).toBe("28px");
+    expect(chips()!.className).toBe(
+      "mm-skeleton-chips mm-skeleton-chips--wide-only",
+    );
+    expect(
+      skeleton()!.querySelector(
+        '.mm-card-heading > [data-skeleton-part="set"] + [data-skeleton-part="chips"]',
+      ),
+    ).not.toBeNull();
+    // The shell commits with the panel still streaming: the fallback too.
+    rerender(<SlotPage paramsKey="b" streaming />);
+    await nav.settle();
+    expect(chips()!.className).toBe(
+      "mm-skeleton-chips mm-skeleton-chips--wide-only",
+    );
+  });
+
+  test("a first load's chip line, and one after an ok panel with chips, show at every width (critique S211-LS-1)", () => {
+    const { rerender } = render(<SlotPage paramsKey="a" streaming />);
+    const chips = () =>
+      skeleton()!.querySelector('[data-skeleton-part="chips"]')!.className;
+    expect(chips()).toBe("mm-skeleton-chips");
+    const e = okEvaluation(false);
+    const tiers = withCategory(
+      e.tiers,
+      classifyFixtureNamed("CL-RESERVED").expected,
+    );
+    rerender(
+      <SlotPage
+        paramsKey="b"
+        evaluation={{
+          ...e,
+          tiers,
+          recommendation: servedRecommendation(tiers),
+        }}
+      />,
+    );
+    rerender(<SlotPage paramsKey="c" streaming />);
+    expect(chips()).toBe("mm-skeleton-chips");
+  });
+
   test("a first load's Suspense fallback carries no height", () => {
     const stub = stubHeadingHeight(125.2);
     try {

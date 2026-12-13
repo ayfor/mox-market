@@ -443,14 +443,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .mm-skeleton-block,
-  .mm-skeleton-tile,
-  .mm-skeleton-chips {
-    animation: none;
-  }
-}
-
 /* The skeleton's chip line (S2.5d12; at every width since S2.11d5): the
    last settled panel's chip-row height, one 28 px line before any panel. */
 .mm-skeleton-chips {
@@ -666,6 +658,11 @@
     border-radius: 999px;
     animation: mm-skeleton-pulse 1.4s ease-in-out infinite;
   }
+  /* After a message panel phones reserve no chip line (S2.5d12); from
+     768 px the line stays as the first load's guess (critique S211-LS-1). */
+  .mm-skeleton-chips.mm-skeleton-chips--wide-only {
+    display: none;
+  }
   .mm-selector-row > .mm-skeleton-selector:first-child {
     width: 112px;
     border-radius: 999px;
@@ -699,5 +696,16 @@
     .mm-result-grid
     :is(a, button, input, [tabindex]) {
     scroll-margin-bottom: 0;
+  }
+}
+
+/* Last in the file, so it wins the cascade over every rule above that
+   animates a skeleton part, the MOBILE chip line included (critique
+   S211-A11Y-RM-1). */
+@media (prefers-reduced-motion: reduce) {
+  .mm-skeleton-block,
+  .mm-skeleton-tile,
+  .mm-skeleton-chips {
+    animation: none;
   }
 }

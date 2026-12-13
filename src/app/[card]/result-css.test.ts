@@ -832,4 +832,17 @@ describe("the skeleton's heading matches the landed one (S2.11)", () => {
     expect(chips.display).toBe("block");
     expect(chips.width).toBe("50%");
   });
+
+  // Critique S211-LS-1: after an error, invalid or miss panel the skeleton
+  // reserves the first load's one chip line from 768 px, so a Retry that
+  // lands on a card with chips keeps the art still. Phones reserve none
+  // after such a panel, as on origin/main (S2.5d12), so MOBILE hides it.
+  test("the wide-only chip line shows from 768 px and is hidden under MOBILE (critique S211-LS-1)", () => {
+    expect(exactly(".mm-skeleton-chips--wide-only")).toEqual([]);
+    expect(
+      exactly(".mm-skeleton-chips.mm-skeleton-chips--wide-only", [
+        MOBILE_QUERY,
+      ]),
+    ).toEqual(["display: none"]);
+  });
 });
