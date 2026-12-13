@@ -176,6 +176,25 @@ describe("pending state (T17, AC-8)", () => {
     ]) {
       expect(container.querySelector(selector), selector).not.toBeNull();
     }
+    // S2.11 T8 (S2.11d2): the heading is a grid item between the art and the
+    // column, as in the landed panel.
+    const grid = container.querySelector(".mm-result-grid")!;
+    const classes = (el: Element) =>
+      [...el.children].map((child) => child.className.split(" ")[0]);
+    expect(classes(grid)).toEqual([
+      "mm-card-art",
+      "mm-card-heading",
+      "mm-result-main",
+    ]);
+    expect(
+      [...grid.querySelector(".mm-card-heading")!.children].map((child) =>
+        child.getAttribute("data-skeleton-part"),
+      ),
+    ).toEqual(["title", "set", "chips"]);
+    expect(classes(grid.querySelector(".mm-result-main")!)).toEqual([
+      "mm-selector-row",
+      "mm-rec-panel",
+    ]);
   });
 });
 
@@ -828,20 +847,22 @@ describe("the mobile skeleton's dock and chip line (S2.5 T14)", () => {
   });
 });
 
-// --- S2.10 T5, T6 (AC-2, AC-3; S2.10d7): the skeleton remembers the column --
-describe("the skeleton remembers the column (S2.10)", () => {
-  const MAIN_HEIGHT = "--mm-skeleton-main-height";
+// --- S2.11 T8 (AC-4; S2.11d5): the skeleton remembers the heading ---------
+// Rewritten from S2.10's "the skeleton remembers the column" (its T5 and
+// T6): the slot now reads the settled heading's height, not the column's.
+describe("the skeleton remembers the heading (S2.11)", () => {
+  const HEADING_HEIGHT = "--mm-skeleton-heading-height";
   const rootHeight = (root: HTMLElement | null) =>
-    root!.style.getPropertyValue(MAIN_HEIGHT);
+    root!.style.getPropertyValue(HEADING_HEIGHT);
 
-  /** Stubs every .mm-result-main's height; returns a setter and a restore. */
-  function stubMainHeight(initial: number) {
+  /** Stubs every .mm-card-heading's height; returns a setter and a restore. */
+  function stubHeadingHeight(initial: number) {
     let height = initial;
     const rect = vi
       .spyOn(Element.prototype, "getBoundingClientRect")
       .mockImplementation(function (this: Element) {
         return {
-          height: this.classList.contains("mm-result-main") ? height : 0,
+          height: this.classList.contains("mm-card-heading") ? height : 0,
         } as DOMRect;
       });
     return {
@@ -850,20 +871,20 @@ describe("the skeleton remembers the column (S2.10)", () => {
     };
   }
 
-  test("T5: PanelSkeleton carries mainHeight as --mm-skeleton-main-height on its root, and nothing for none or 0", () => {
+  test("PanelSkeleton carries headingHeight as --mm-skeleton-heading-height on its root, and nothing for none or 0", () => {
     const { container, rerender } = render(<PanelSkeleton />);
     const root = () => container.querySelector<HTMLElement>(".mm-skeleton");
     expect(rootHeight(root())).toBe("");
     expect(root()!.getAttribute("style")).toBeNull();
-    rerender(<PanelSkeleton mainHeight={593.5} />);
-    expect(rootHeight(root())).toBe("593.5px");
+    rerender(<PanelSkeleton headingHeight={125.2} />);
+    expect(rootHeight(root())).toBe("125.2px");
     // React empties, rather than removes, a style attribute it set before.
-    rerender(<PanelSkeleton mainHeight={0} />);
+    rerender(<PanelSkeleton headingHeight={0} />);
     expect(rootHeight(root())).toBe("");
   });
 
-  test("T6: after an ok panel settled, the pending skeleton and the Suspense fallback carry its column height", async () => {
-    const stub = stubMainHeight(593.5);
+  test("after an ok panel settled, the pending skeleton and the Suspense fallback carry its heading height", async () => {
+    const stub = stubHeadingHeight(125.2);
     try {
       const nav = pendingNavigation();
       router.push.mockImplementation(() => nav.promise);
@@ -872,19 +893,19 @@ describe("the skeleton remembers the column (S2.10)", () => {
       );
       await switchToFoil();
       const pending = skeleton()!;
-      expect(rootHeight(pending)).toBe("593.5px");
+      expect(rootHeight(pending)).toBe("125.2px");
       // The route shell commits with the panel still streaming.
       rerender(<SlotPage paramsKey="b" streaming />);
       await nav.settle();
       const fallback = skeleton()!;
       expect(fallback).not.toBe(pending);
-      expect(rootHeight(fallback)).toBe("593.5px");
+      expect(rootHeight(fallback)).toBe("125.2px");
     } finally {
       stub.restore();
     }
   });
 
-  test("T6: a resize before the switch updates the remembered height", async () => {
+  test("a resize before the switch updates the remembered height", async () => {
     const resized: (() => void)[] = [];
     vi.stubGlobal(
       "ResizeObserver",
@@ -897,16 +918,16 @@ describe("the skeleton remembers the column (S2.10)", () => {
         disconnect() {}
       },
     );
-    const stub = stubMainHeight(593.5);
+    const stub = stubHeadingHeight(125.2);
     try {
       const nav = pendingNavigation();
       router.push.mockImplementation(() => nav.promise);
       render(<SlotPage paramsKey="a" evaluation={okEvaluation(false)} />);
       expect(resized.length).toBeGreaterThan(0);
-      stub.set(539.4);
+      stub.set(94.4);
       act(() => resized.forEach((callback) => callback()));
       await switchToFoil();
-      expect(rootHeight(skeleton())).toBe("539.4px");
+      expect(rootHeight(skeleton())).toBe("94.4px");
       await nav.settle();
     } finally {
       stub.restore();
@@ -914,8 +935,8 @@ describe("the skeleton remembers the column (S2.10)", () => {
     }
   });
 
-  test("T6: after an error panel settled, the next skeleton carries no height", async () => {
-    const stub = stubMainHeight(593.5);
+  test("after an error panel settled, the next skeleton carries no height", async () => {
+    const stub = stubHeadingHeight(125.2);
     try {
       const { rerender } = render(
         <SlotPage paramsKey="a" evaluation={okEvaluation(false)} />,
@@ -937,13 +958,37 @@ describe("the skeleton remembers the column (S2.10)", () => {
     }
   });
 
-  test("T6: a first load's Suspense fallback carries no height", () => {
-    const stub = stubMainHeight(593.5);
+  test("a first load's Suspense fallback carries no height", () => {
+    const stub = stubHeadingHeight(125.2);
     try {
       render(<SlotPage paramsKey="a" streaming />);
       const fallback = skeleton()!;
       expect(rootHeight(fallback)).toBe("");
       expect(fallback.getAttribute("style")).toBeNull();
+    } finally {
+      stub.restore();
+    }
+  });
+
+  test("no element carries S2.10's --mm-skeleton-main-height", async () => {
+    const stub = stubHeadingHeight(125.2);
+    try {
+      const nav = pendingNavigation();
+      router.push.mockImplementation(() => nav.promise);
+      const { container } = render(
+        <SlotPage paramsKey="a" evaluation={okEvaluation(false)} />,
+      );
+      await switchToFoil();
+      const carriers = [
+        ...container.querySelectorAll<HTMLElement>("[style]"),
+      ].filter(
+        (el) => el.style.getPropertyValue("--mm-skeleton-main-height") !== "",
+      );
+      expect(carriers).toEqual([]);
+      expect(
+        skeleton()!.style.getPropertyValue("--mm-skeleton-heading-height"),
+      ).toBe("125.2px");
+      await nav.settle();
     } finally {
       stub.restore();
     }

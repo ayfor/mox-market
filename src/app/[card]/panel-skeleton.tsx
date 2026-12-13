@@ -21,10 +21,12 @@
 // aria-hidden. With `indicatorElapsedMs` they resume a wait the pending
 // skeleton already showed (critique S27-RACE-1).
 //
-// S2.10 (AC-3, S2.10d1): with `mainHeight` the root carries the last settled
-// panel's result-column height as --mm-skeleton-main-height. From 1024 px the
-// column takes at least that height, so the centred art does not move when
-// a taller panel gives way to this skeleton. 0 sets nothing.
+// S2.11 (AC-4, S2.11d5): the heading sits above the grid from 768 px, so the
+// art's top follows the heading's height. The chip line shows at every width,
+// and with `headingHeight` the root carries the last settled panel's heading
+// height as --mm-skeleton-heading-height, the skeleton heading's min-height,
+// so a two-line name or a chipless card keeps the art still across a switch.
+// 0 sets nothing.
 import { LoadingIndicator } from "@/components/loading-indicator";
 import { LOADING_LABEL } from "@/lib/copy/result-labels";
 import { UI_COPY } from "@/lib/recommendation/ui-copy";
@@ -40,7 +42,7 @@ export function PanelSkeleton({
   dock = false,
   chipRowHeight = DEFAULT_CHIP_ROW_HEIGHT,
   indicatorElapsedMs = 0,
-  mainHeight = 0,
+  headingHeight = 0,
 }: {
   /** Reserve the stale banner above the grid, as the ok panel shows it. */
   readonly staleBanner?: boolean;
@@ -50,13 +52,13 @@ export function PanelSkeleton({
   readonly chipRowHeight?: number;
   /** How long the wait the selector slots show has run, in ms (S27-RACE-1). */
   readonly indicatorElapsedMs?: number;
-  /** The last settled panel's .mm-result-main height in px; 0 for none (S2.10d7). */
-  readonly mainHeight?: number;
+  /** The last settled panel's .mm-card-heading height in px; 0 for none (S2.11d5). */
+  readonly headingHeight?: number;
 }) {
   const style =
-    mainHeight > 0
+    headingHeight > 0
       ? ({
-          "--mm-skeleton-main-height": `${mainHeight}px`,
+          "--mm-skeleton-heading-height": `${headingHeight}px`,
         } as CSSProperties)
       : undefined;
   return (
@@ -82,24 +84,24 @@ export function PanelSkeleton({
           className="mm-card-art mm-skeleton-block"
           data-skeleton-part="image"
         />
+        <div className="mm-card-heading">
+          <span
+            className="mm-skeleton-block mm-skeleton-title"
+            data-skeleton-part="title"
+          />
+          <span
+            className="mm-skeleton-block mm-skeleton-line"
+            data-skeleton-part="set"
+          />
+          {chipRowHeight > 0 && (
+            <span
+              className="mm-skeleton-chips"
+              data-skeleton-part="chips"
+              style={{ height: chipRowHeight }}
+            />
+          )}
+        </div>
         <div className="mm-result-main">
-          <div className="mm-card-heading">
-            <span
-              className="mm-skeleton-block mm-skeleton-title"
-              data-skeleton-part="title"
-            />
-            <span
-              className="mm-skeleton-block mm-skeleton-line"
-              data-skeleton-part="set"
-            />
-            {chipRowHeight > 0 && (
-              <span
-                className="mm-skeleton-chips"
-                data-skeleton-part="chips"
-                style={{ height: chipRowHeight }}
-              />
-            )}
-          </div>
           <div className="mm-selector-row">
             <span
               className="mm-skeleton-block mm-skeleton-selector"

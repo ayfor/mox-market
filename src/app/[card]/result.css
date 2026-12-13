@@ -58,11 +58,28 @@
   gap: 16px;
 }
 
+/* S2.11 (S2.11d2 to S2.11d4): from 768 px the heading (name, set line,
+   chips) spans the page above two columns, the art in the first and the
+   selectors and decision panel in the second, tops aligned. Nothing is
+   centred and nothing is reserved; the art moves only if the heading above
+   it changes height. A printing with no image leaves the art area empty. */
 .mm-result-grid {
   display: grid;
   grid-template-columns: 244px minmax(0, 1fr);
-  gap: 32px;
+  grid-template-areas:
+    "heading heading"
+    "art main";
+  gap: 16px 32px;
   align-items: start;
+}
+.mm-result-grid > .mm-card-art {
+  grid-area: art;
+}
+.mm-result-grid > .mm-card-heading {
+  grid-area: heading;
+}
+.mm-result-grid > .mm-result-main {
+  grid-area: main;
 }
 
 /* R3/R4: the card image sits beside the glass, uncropped and unfiltered.
@@ -70,9 +87,6 @@
    rounds them, so an older black-bordered scan's square white corner fill
    is clipped; nothing is cropped from the card, laid over it or filtered.
    The skeleton's image slot takes the same corners. */
-/* Below 1024 px the art stays top-aligned with the result column (the
-   grid's align-items: start). From 1024 px it is centred against a column
-   of reserved height (S2.10, the DESKTOP block at the end of this file). */
 .mm-card-art {
   width: 244px;
   aspect-ratio: 488 / 680;
@@ -384,6 +398,20 @@
   width: 100%;
   height: 18px;
 }
+/* S2.11d5: the heading's bars take the landed line boxes (--ts-h2 28 px x
+   1.1, --ts-body 14 px x 1.4), and the heading takes the last settled
+   panel's height (ResultSlot), so the art under it holds still. */
+.mm-card-heading > .mm-skeleton-title {
+  height: 30.8px;
+  max-width: 420px;
+}
+.mm-card-heading > .mm-skeleton-line {
+  height: 19.6px;
+  max-width: 320px;
+}
+.mm-skeleton .mm-card-heading {
+  min-height: max(64px, var(--mm-skeleton-heading-height, 0px));
+}
 .mm-skeleton-line--short {
   width: 70%;
 }
@@ -423,9 +451,16 @@
   }
 }
 
-/* The mobile skeleton's chip line and dock slot (S2.5d12): hidden at 768 px
-   and up, so the desktop skeleton is unchanged. */
-.mm-skeleton-chips,
+/* The skeleton's chip line (S2.5d12; at every width since S2.11d5): the
+   last settled panel's chip-row height, one 28 px line before any panel. */
+.mm-skeleton-chips {
+  display: block;
+  width: 240px;
+  background: var(--glass-fill-strong);
+  border-radius: 999px;
+  animation: mm-skeleton-pulse 1.4s ease-in-out infinite;
+}
+/* The mobile dock slot: hidden at 768 px and up. */
 .mm-skeleton-dock {
   display: none;
 }
@@ -472,9 +507,15 @@
     margin-top: 0;
   }
 
+  /* One column, auto-placed in DOM order: art, heading, selectors and
+     panel, as before S2.11. */
   .mm-result-grid {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
     gap: 16px;
+  }
+  .mm-result-grid > :is(.mm-card-art, .mm-card-heading, .mm-result-main) {
+    grid-area: auto;
   }
   /* R3, R4: the full card, uncropped, 220 px wide and centred. */
   .mm-card-art {
@@ -608,10 +649,15 @@
   /* The skeleton, laid out like the panel it stands in for (AC-13). */
   .mm-card-heading > .mm-skeleton-title {
     height: 32px;
+    max-width: none;
   }
   .mm-card-heading > .mm-skeleton-line {
     width: 70%;
     height: 20px;
+    max-width: none;
+  }
+  .mm-skeleton .mm-card-heading {
+    min-height: 0;
   }
   .mm-skeleton-chips {
     display: block;
@@ -653,41 +699,5 @@
     .mm-result-grid
     :is(a, button, input, [tabindex]) {
     scroll-margin-bottom: 0;
-  }
-}
-
-/* ─────────── DESKTOP ART CENTRING (S2.10) ───────────
-   From 1024 px the card art is centred against the result column, and the
-   column reserves one height that every common ok panel fits (S2.10d2), so
-   the art does not move when the skeleton gives way to a panel (F2 §UI).
-   612 px covers, at 1024 px where panels are tallest, one chip line with a
-   two-line reason or a two-line card name, and the fallback notice alone
-   (critique S210-LS-1, S2.10-SPEC-1; plan, What it costs).
-   A pending skeleton also takes the last settled column's height, set by
-   ResultSlot as --mm-skeleton-main-height, so a taller panel hands its own
-   height to the skeleton that replaces it. The spare space goes inside the
-   decision panel, with the data footer at its foot (S2.10d3). Nothing is
-   clipped: a panel taller than the reserve grows the column. */
-@media (min-width: 1024px) {
-  .mm-result-grid {
-    --mm-result-main-reserve: 612px;
-  }
-  .mm-card-art {
-    align-self: center;
-  }
-  .mm-result-main {
-    min-height: var(--mm-result-main-reserve);
-  }
-  .mm-skeleton .mm-result-main {
-    min-height: max(
-      var(--mm-result-main-reserve),
-      var(--mm-skeleton-main-height, 0px)
-    );
-  }
-  .mm-result-main > .mm-rec-panel {
-    flex: 1 0 auto;
-  }
-  .mm-rec-panel > .mm-data-footer {
-    margin-top: auto;
   }
 }
