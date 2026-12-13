@@ -139,7 +139,7 @@ describe("0002_recommendation_log (T1, AC-1)", () => {
     expect(sql.trimEnd().endsWith("COMMIT;")).toBe(true);
   });
 
-  test("migration directories are exactly 0000_baseline, 0001_price_history, 0002_recommendation_log", () => {
+  test("migration directories are exactly 0000_baseline, 0001_price_history, 0002_recommendation_log, 0003_reference_rates", () => {
     const dirs = readdirSync(MIGRATIONS, { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .map((d) => d.name)
@@ -148,6 +148,7 @@ describe("0002_recommendation_log (T1, AC-1)", () => {
       "0000_baseline",
       "0001_price_history",
       "0002_recommendation_log",
+      "0003_reference_rates",
     ]);
   });
 });

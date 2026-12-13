@@ -2,6 +2,7 @@
 // one validator for the landing form, /evaluate and the miss-state form, and
 // the one-shot submit marker S5.1 consumes (C1.28 = A: written in the
 // browser, never to the server). Client-safe: no server imports, no React.
+import type { Currency } from "@/lib/currency/consts";
 import {
   parseCardParam,
   parsePriceCents,
@@ -53,12 +54,14 @@ export function isEntryEmpty(card: string, price: string): boolean {
  * the card guard rejects a lone surrogate before resultHref encodes it
  * (S2.4 ADV-2). An optional `printing` from the Set picker joins the href
  * only when it is one Scryfall id; anything else is dropped, so the result
- * page picks its default printing.
+ * page picks its default printing. A `currency` is the price's (S2.9d9) and
+ * joins the href as `cur`.
  */
 export function checkEntry(
   card: string,
   price: string,
   printing?: string,
+  currency?: Currency,
 ): EntryCheck {
   if (isEntryEmpty(card, price)) return { status: "empty" };
   const parsed = parseCardParam(card);
@@ -67,7 +70,7 @@ export function checkEntry(
   }
   if (parsePriceCents(price) === null) return { status: "bad_price" };
   const set = isScryfallId(printing) ? printing : undefined;
-  return { status: "ok", href: resultHref(card, price, set) };
+  return { status: "ok", href: resultHref(card, price, set, currency) };
 }
 
 // The one-shot submit marker lives in ./submit-marker (no imports), so the

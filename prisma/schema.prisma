@@ -135,3 +135,20 @@ model RecommendationLog {
   @@index([kind, paramsVersion])
   @@map("recommendation_log")
 }
+
+// S2.9 reference rates (0003_reference_rates). One row per series and
+// observation date, written only by the daily cron. rate_e4 is the quote
+// currency per one base unit times 10,000 (FXUSDCAD 1.4371 is 14371), so
+// conversion is integer arithmetic. The migration hand-adds BEGIN/COMMIT,
+// the CHECK and row level security, as 0001 and 0002 do.
+
+model ReferenceRate {
+  series    String // "FXUSDCAD"
+  date      DateTime @db.Date
+  rateE4    Int      @map("rate_e4")
+  source    String // "bank-of-canada-valet"
+  fetchedAt DateTime @default(now()) @map("fetched_at") @db.Timestamptz(3)
+
+  @@id([series, date])
+  @@map("reference_rates")
+}

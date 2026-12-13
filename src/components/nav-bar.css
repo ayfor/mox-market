@@ -20,8 +20,14 @@
 .mm-nav > .mm-nav-links {
   justify-self: center;
 }
-.mm-nav > .mm-nav-cta {
+/* The right group (S2.9d14): the currency selector, when the page has one,
+   then the CTA, 8 px apart. */
+.mm-nav > .mm-nav-end {
   justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 .mm-brand {
@@ -243,6 +249,11 @@
   }
   .mm-nav > .mm-brand {
     margin-right: auto;
+  }
+  /* The selector lives in the menu sheet on phones; the group holds only
+     the CTA, so the bar's children and widths are as before. */
+  .mm-nav > .mm-nav-end {
+    display: contents;
   }
   .mm-brand {
     gap: 10px;

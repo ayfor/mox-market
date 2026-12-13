@@ -62,6 +62,19 @@ vi.mock("next/navigation", () => ({
   redirect,
   permanentRedirect: redirect,
 }));
+// S2.9: the page reads the currency preference and the stored rate first.
+const currencyState = vi.hoisted(() => ({
+  preference: null as "usd" | "cad" | null,
+  rate: null as { rateE4: number; date: string } | null,
+}));
+vi.mock("../currency-rate", () => ({
+  readPreference: async () => currencyState.preference,
+  todaysRate: async () => currencyState.rate,
+  requestRate: async () =>
+    currencyState.rate === null
+      ? { status: "unavailable", why: "missing" }
+      : { status: "ok", ...currencyState.rate },
+}));
 // The throttle spaces real requests 100 ms apart; the page is under test here.
 vi.mock("@/lib/throttle", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/throttle")>();
@@ -75,6 +88,8 @@ beforeEach(() => {
   redirect.mockReset();
   window.sessionStorage.clear();
   searchParams.current = "";
+  currencyState.preference = null;
+  currencyState.rate = null;
   vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => {
@@ -172,7 +187,7 @@ describe("a valid query (T17, AC-8)", () => {
     const suspense = elementsIn(
       (slot!.props as { children: ReactNode }).children,
     ).find((e) => e.type === Suspense)!;
-    expect(suspense.key).toBe("Esper Sentinel|7499|foil|");
+    expect(suspense.key).toBe("Esper Sentinel|7499|usd|usd|foil|");
     const fallback = (suspense.props as { fallback: ReactElement }).fallback;
     // SlotSkeleton: PanelSkeleton with the banner the last panel showed (S2.3 ADV-1).
     expect(fallback.type).toBe(SlotSkeleton);
@@ -185,6 +200,7 @@ describe("a valid query (T17, AC-8)", () => {
       finish: "foil",
       finishFromUrl: true,
       printing: null,
+      currency: { price: "usd", display: "usd" },
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -379,8 +395,9 @@ describe("the settled miss page as the user edits (ADV-4, ADV-7)", () => {
     fireEvent.mouseDown(options[0]);
     fireEvent.click(options[0]);
     fireEvent.submit(cardInput().closest("form")!);
+    // S2.9d9: inside the page's CurrencyProvider a submit writes its cur.
     expect(router.push).toHaveBeenCalledExactlyOnceWith(
-      resultHref("Jace Beleren", "5"),
+      resultHref("Jace Beleren", "5", undefined, "usd"),
     );
   });
 });
@@ -552,6 +569,7 @@ describe("the printing param on the page (T14, AC-2, AC-4, AC-9, AC-10)", () => 
       finish: "normal",
       finishFromUrl: false,
       printing: AC9_PRINTING,
+      currency: { price: "usd", display: "usd" },
     });
   });
 

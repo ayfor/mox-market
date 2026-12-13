@@ -5,19 +5,24 @@
 // before; aria-hidden, so the field keeps its accessible name; not
 // focusable, and neither selectable nor clickable (CSS), so a click on it
 // lands in the input. Each field's stylesheet places it (currency-prefix.css
-// has the shared rules). S2.9's currency selector changes only the sign.
-import { FORM_LABELS } from "@/lib/copy/result-labels";
+// has the shared rules). S2.9 (S2.9d16): the sign is the page's currency,
+// "$" for USD and "CA$" for CAD, from the CurrencyProvider, in the same
+// placeholder grey ("keep the $ grey", Josh 2026-12-13); the wrapper's
+// data-currency (CAD only, so USD markup is unchanged) sets its advance.
+import { currencySign } from "@/lib/currency/amount";
 import type { ReactNode } from "react";
 import "./currency-prefix.css";
+import { useCurrency } from "./currency-provider";
 
 /**
- * The field's text without a leading "$" the user typed or pasted, which
- * the prefix already shows ("$5" would read "$ $5"). The price parser strips
- * every "$" and space anyway (normalisePrice), so this changes what the
- * field shows, never the price it submits.
+ * The field's text without a leading "$", "CA$" or "US$" (any case) the user
+ * typed or pasted, which the prefix already shows ("$5" would read "$ $5",
+ * "CA$5" "CA$ CA$5"; S2.9d16). The price parser strips every "$" and space
+ * anyway (normalisePrice), so this changes what the field shows, never the
+ * price it submits.
  */
 export function withoutTypedSign(text: string): string {
-  return text.replace(/^\s*\$\s*/, "");
+  return text.replace(/^\s*(?:ca|us)?\$\s*/i, "");
 }
 
 export interface CurrencyPrefixProps {
@@ -28,15 +33,17 @@ export interface CurrencyPrefixProps {
 }
 
 export function CurrencyPrefix({ className, children }: CurrencyPrefixProps) {
+  const { currency } = useCurrency();
   return (
     <span
       className={
         className ? `mm-currency-field ${className}` : "mm-currency-field"
       }
+      data-currency={currency === "usd" ? undefined : currency}
     >
       {children}
       <span className="mm-currency-prefix" aria-hidden="true">
-        {FORM_LABELS.pricePrefix}
+        {currencySign(currency)}
       </span>
     </span>
   );

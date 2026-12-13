@@ -63,6 +63,12 @@ export interface FocusRequest {
 export interface NavigateOptions {
   /** Return focus to this control when the selectors next mount. */
   readonly focus?: FocusTarget;
+  /**
+   * A currency switch (S2.9d11): keeps the scroll position like a selector
+   * switch, but is neither a submit (no marker is tracked) nor a selector
+   * switch (unsubmitted edits survive it, and nothing is logged).
+   */
+  readonly keepScroll?: boolean;
 }
 
 export interface ResultNavigation {
@@ -168,18 +174,21 @@ function useOwnNavigation(): ResultNavigation {
         // parked switch log, since its own marker logs its page, and is
         // tracked so a Back or Forward removes its marker. The dock pushes
         // a query-only href; its marker key carries the current pathname.
-        if (options?.focus === undefined || options.focus === "dock") {
+        if (options?.keepScroll === true && options.focus === undefined) {
+          // A currency switch logs nothing: no marker, no parked log.
+          parkedLog.current = null;
+        } else if (options?.focus === undefined || options.focus === "dock") {
           parkedLog.current = null;
           trackSubmit(
             href.startsWith("?") ? window.location.pathname + href : href,
           );
         }
-        // A selector switch re-evaluates the card in place, so it keeps the
-        // scroll position instead of jumping to the top (S2.3 Deviation 3).
+        // A selector or currency switch re-evaluates the card in place, so
+        // it keeps the scroll position instead of jumping to the top (S2.3
+        // Deviation 3).
+        const keep = options?.focus !== undefined || options?.keepScroll;
         startTransition(() =>
-          options?.focus === undefined
-            ? router.push(href)
-            : router.push(href, { scroll: false }),
+          keep ? router.push(href, { scroll: false }) : router.push(href),
         );
       },
       refresh: () => {

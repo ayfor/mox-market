@@ -19,6 +19,11 @@
   display: block;
   min-width: 0;
 }
+/* "CA$ " (S2.9d16): measured in Chrome at 14, 15 and 16 px so the typed
+   digits start one space after the sign, as "$ " does for USD. */
+.mm-currency-field[data-currency="cad"] {
+  --currency-advance: 2.3em;
+}
 .mm-currency-field > input {
   display: block;
   width: 100%;

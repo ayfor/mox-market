@@ -74,6 +74,7 @@ function handlerWith(
     makeTempDir: temp.makeTempDir,
     now: () => NOW,
     log,
+    syncRate: fakeSyncRate,
     ...overrides,
   });
   return { handler, db, log, temp, sources };
@@ -84,6 +85,15 @@ const linesOf = (log: { info: Mock; warn: Mock; error: Mock }) => [
   ...log.warn.mock.calls.map((c) => String(c[0])),
   ...log.error.mock.calls.map((c) => String(c[0])),
 ];
+
+/** S2.9: the rate step's outcome in these runs (a fake; the real step is T16's). */
+const RATE_OK = Object.freeze({
+  status: "ok",
+  latestDate: "2026-10-02",
+  latestRateE4: 13900,
+  written: 1,
+} as const);
+const fakeSyncRate = async () => RATE_OK;
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -108,6 +118,7 @@ describe("status to HTTP and the body (T3)", () => {
       dbBytes: 100_000_000,
       staleRunsMarked: 0,
       phasesMs: expect.any(Object),
+      referenceRate: RATE_OK,
     });
     expect(typeof body.dbBytes).toBe("number");
     for (const value of Object.values(body.phasesMs)) {
@@ -216,6 +227,7 @@ describe("the database fails first (T3)", () => {
       status: "error",
       runId: null,
       error: expect.any(String),
+      referenceRate: RATE_OK,
     });
     expect(db.matching(/INSERT INTO "price_sync_runs"/)).toHaveLength(0);
     expect(log.error).toHaveBeenCalledTimes(1);
@@ -293,6 +305,7 @@ describe("the per-run download directory (T3, S0.3d6)", () => {
       const db = new FakeDb({ identifiers: STANDARD_IDENTIFIERS });
       const handler = createSyncHandler({
         secret: () => SECRET,
+        syncRate: fakeSyncRate,
         env: () => LOCAL_ENV,
         loadDb: async () => db,
         createSource: (dir) => {
@@ -336,6 +349,7 @@ describe("the per-run download directory (T3, S0.3d6)", () => {
       status: "error",
       runId: null,
       error: "Error: unexpected",
+      referenceRate: RATE_OK,
     });
     expect(temp.made).toHaveLength(1);
     expect(existsSync(temp.made[0])).toBe(false);
@@ -398,6 +412,7 @@ describe("the guard runs first (T3, AC-1)", () => {
       const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
       const handler = createSyncHandler({
         secret: () => secret,
+        syncRate: fakeSyncRate,
         env: () => LOCAL_ENV,
         loadDb,
         createSource,
@@ -448,6 +463,7 @@ describe("the guard runs first (T3, AC-1)", () => {
       const loadDb = vi.fn(async () => new FakeDb());
       const handler = createSyncHandler({
         secret: () => secret,
+        syncRate: fakeSyncRate,
         env: () => LOCAL_ENV,
         loadDb,
         log,
@@ -506,6 +522,7 @@ describe("a non-local database outside Vercel Production (T3, ADV.7)", () => {
       const fetchSpy = vi.spyOn(globalThis, "fetch");
       const handler = createSyncHandler({
         secret: () => SECRET,
+        syncRate: fakeSyncRate,
         env: () => ({ VERCEL_ENV: vercelEnv, POSTGRES_PRISMA_URL: url }),
         loadDb,
         createSource,

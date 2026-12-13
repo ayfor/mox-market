@@ -4,6 +4,7 @@ import { NAV_LABELS } from "@/lib/copy/entry-points";
 import { UI_COPY } from "@/lib/recommendation/ui-copy";
 import { CloseButton } from "@headlessui/react";
 import Link from "next/link";
+import { CurrencySelect, CurrencyToggles } from "./currency-select";
 import "./nav-bar.css";
 import { NavMenu } from "./nav-menu";
 
@@ -57,6 +58,11 @@ function SoonTab({
  * unchanged), and a menu button opens a sheet with the same three sections.
  * Both presentations render; CSS shows one (S2.5d3).
  *
+ * S2.9 (S2.9d14): inside a CurrencyProvider the right group gains the
+ * currency selector before the CTA (768 px and up), and the menu sheet a
+ * "Currency" group under the sections (below 768 px). Without a provider
+ * (the error page) neither renders.
+ *
  * Per the design grammar in `software--mox-market-design-language.md`:
  *   solid = action, glass with tint = state. The CTA is solid Ruby; the
  *   active tab is glass with Ruby tint. Don't deviate without revisiting
@@ -87,22 +93,25 @@ export function NavBar({ active = "evaluate" }: NavBarProps) {
         <SoonTab label={NAV_LABELS.about} />
       </div>
 
-      <Link className="mm-nav-cta" href="/" aria-label={NAV_LABELS.ctaName}>
-        <span className="mm-nav-cta-ico" aria-hidden="true">
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M12 4.5v15m7.5-7.5h-15" />
-          </svg>
-        </span>
-        <span className="mm-nav-cta-long">{NAV_LABELS.cta}</span>
-        <span className="mm-nav-cta-short">{NAV_LABELS.ctaShort}</span>
-      </Link>
+      <div className="mm-nav-end">
+        <CurrencySelect />
+        <Link className="mm-nav-cta" href="/" aria-label={NAV_LABELS.ctaName}>
+          <span className="mm-nav-cta-ico" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+          </span>
+          <span className="mm-nav-cta-long">{NAV_LABELS.cta}</span>
+          <span className="mm-nav-cta-short">{NAV_LABELS.ctaShort}</span>
+        </Link>
+      </div>
 
       <NavMenu>
         <ul className="mm-nav-sheet-list">
@@ -127,6 +136,7 @@ export function NavBar({ active = "evaluate" }: NavBarProps) {
             <SoonTab label={NAV_LABELS.about} inTablist={false} />
           </li>
         </ul>
+        <CurrencyToggles />
       </NavMenu>
     </nav>
   );

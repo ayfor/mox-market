@@ -266,6 +266,8 @@ const DECLARED_PLACEHOLDERS: Record<string, string[]> = {
     "latest",
     "asking",
   ],
+  // S2.9 (Deviation 1): the reference-rate note in the data footer.
+  "src/lib/copy/currency.ts → CURRENCY_COPY.rateNote": ["date", "rate"],
 };
 
 /**

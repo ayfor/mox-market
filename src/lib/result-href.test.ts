@@ -253,7 +253,8 @@ describe("one builder (T7, AC-3)", () => {
 
   // S2.3 (AC-5, C2-B.7) adds the second builder: selectionHref, the
   // query-only switch href, which never rebuilds the path.
-  test("no non-test source but the two href builders holds ?price= in a literal", () => {
+  // S2.9: the currency switch's builder (src/lib/currency/href.ts) is the third.
+  test("no non-test source but the three href builders holds ?price= in a literal", () => {
     expect(SOURCES).toEqual(
       expect.arrayContaining([
         "src/lib/result-href.ts",
@@ -267,6 +268,7 @@ describe("one builder (T7, AC-3)", () => {
       literalTexts(f, read(f)).some((t) => t.includes("?price=")),
     );
     expect(holders).toEqual([
+      "src/lib/currency/href.ts",
       "src/lib/result-href.ts",
       "src/lib/selection-href.ts",
     ]);
@@ -316,5 +318,29 @@ describe("one builder (T7, AC-3)", () => {
       "x.tsx:4 navigation.navigate(a)",
       "x.tsx:11 navigate(other.href)",
     ]);
+  });
+});
+
+// --- S2.9: the price's currency (T4; S2.9d9) ---------------------------------
+describe("resultHref with a currency (S2.9)", () => {
+  test("a currency adds &cur= after the price, before the printing", () => {
+    expect(resultHref("Esper Sentinel", "100", undefined, "cad")).toBe(
+      "/Esper%20Sentinel?price=100&cur=cad",
+    );
+    expect(
+      resultHref(
+        "Esper Sentinel",
+        "100",
+        "f8b6c532-b837-42b6-9ed2-0231d0779626",
+        "usd",
+      ),
+    ).toBe(
+      "/Esper%20Sentinel?price=100&cur=usd&printing=f8b6c532-b837-42b6-9ed2-0231d0779626",
+    );
+  });
+
+  test("with no currency the link is unchanged, and the demo link still equals it", () => {
+    expect(resultHref("Esper Sentinel", "74.99")).toBe(DEMO_RESULT_HREF);
+    expect(DEMO_RESULT_HREF).toBe("/Esper%20Sentinel?price=74.99");
   });
 });

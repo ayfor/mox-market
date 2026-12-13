@@ -2,6 +2,11 @@
 // Fields). One pure module for the client entry form and the server page, so
 // both accept exactly the same prices. Client-safe: imports constants only.
 import {
+  CURRENCY_PARAM,
+  isCurrency,
+  type Currency,
+} from "@/lib/currency/consts";
+import {
   MAX_ASKING_PRICE_CENTS,
   MIN_ASKING_PRICE_CENTS,
 } from "@/lib/recommendation/limits";
@@ -90,13 +95,22 @@ export type ResultParams =
       readonly card: string;
       readonly price: string;
       readonly error: boolean;
+      /** The URL's valid `cur` (S2.9d9), or null when absent or invalid. */
+      readonly priceCurrency: Currency | null;
     }
   /** A valid query: compute on the server. */
   | {
       readonly kind: "ok";
       readonly card: string;
       readonly price: string;
+      /** The typed amount in integer cents of `priceCurrency` (S2.9d1). */
       readonly askingPriceCents: number;
+      /** The currency of `price`: the URL's `cur`, else USD (S2.9d9). */
+      readonly priceCurrency: Currency;
+      /** False when the URL names no `cur`, so the price is USD by default. */
+      readonly curFromUrl: boolean;
+      /** The URL's `cur`, else the visitor's preference, else USD (S2.9d9). */
+      readonly displayCurrency: Currency;
       readonly finish: ShownFinish;
       /**
        * False when the URL names no finish, so `finish` is the normal
@@ -107,7 +121,8 @@ export type ResultParams =
       /** A Scryfall card id, lower-cased; null is the default printing (S2.3d2). */
       readonly printing: string | null;
       /**
-       * The Suspense key: card, cents, finish and printing (S2.1d5, S2.3d2).
+       * The Suspense key: card, cents, the price and display currencies,
+       * finish and printing (S2.1d5, S2.3d2, S2.9d9).
        * A printing with no finish in the URL ends in "|auto": it can be
        * evaluated in another finish than the same URL with finish=normal.
        */
@@ -162,6 +177,23 @@ export function decodeCardSegment(segment: string): string | null {
 }
 
 /**
+ * The `cur` param (S2.9d9): absent is null (a USD price); "usd" or "cad" in
+ * any case is that currency; anything else, a repeated or empty `cur`
+ * included, is invalid. Never silently read as USD (Deviation 3).
+ */
+function parseCurrency(
+  value: string | string[] | undefined,
+): { valid: true; currency: Currency | null } | { valid: false } {
+  const { value: raw, repeated } = single(value);
+  if (repeated) return { valid: false };
+  if (raw === undefined) return { valid: true, currency: null };
+  const lower = raw.toLowerCase();
+  return isCurrency(lower)
+    ? { valid: true, currency: lower }
+    : { valid: false };
+}
+
+/**
  * Validates the card path segment, as Next hands it over (still encoded),
  * and the search params (C1.52). A malformed or invalid card is not_found; a
  * missing price is the form without an error; an invalid or repeated price,
@@ -173,6 +205,8 @@ export function decodeCardSegment(segment: string): string | null {
 export function parseResultParams(
   cardSegment: string,
   search: ResultSearchParams,
+  /** The visitor's display preference (S2.9d13); null is none. */
+  preference: Currency | null = null,
 ): ResultParams {
   const decoded = decodeCardSegment(cardSegment);
   const card = decoded === null ? null : parseCardParam(decoded);
@@ -185,15 +219,31 @@ export function parseResultParams(
     !finish.repeated &&
     (finish.value === undefined || SHOWN_FINISHES.includes(finish.value));
   const printing = parsePrinting(search.printing);
+  const cur = parseCurrency(search[CURRENCY_PARAM]);
+  const formCurrency = cur.valid ? cur.currency : null;
 
   if (!price.repeated && typedPrice.trim() === "") {
-    const error = !finishValid || !printing.valid;
-    return { kind: "form", card, price: typedPrice, error };
+    const error = !finishValid || !printing.valid || !cur.valid;
+    return {
+      kind: "form",
+      card,
+      price: typedPrice,
+      error,
+      priceCurrency: formCurrency,
+    };
   }
   const cents = price.repeated ? null : parsePriceCents(typedPrice);
-  if (cents === null || !finishValid || !printing.valid) {
-    return { kind: "form", card, price: typedPrice, error: true };
+  if (cents === null || !finishValid || !printing.valid || !cur.valid) {
+    return {
+      kind: "form",
+      card,
+      price: typedPrice,
+      error: true,
+      priceCurrency: formCurrency,
+    };
   }
+  const priceCurrency = cur.currency ?? "usd";
+  const displayCurrency = cur.currency ?? preference ?? "usd";
   const shownFinish = (finish.value ?? "normal") as ShownFinish;
   const finishFromUrl = finish.value !== undefined;
   const autoFinish = !finishFromUrl && printing.printing !== null;
@@ -202,9 +252,12 @@ export function parseResultParams(
     card,
     price: typedPrice,
     askingPriceCents: cents,
+    priceCurrency,
+    curFromUrl: cur.currency !== null,
+    displayCurrency,
     finish: shownFinish,
     finishFromUrl,
     printing: printing.printing,
-    paramsKey: `${card}|${cents}|${shownFinish}|${printing.printing ?? ""}${autoFinish ? "|auto" : ""}`,
+    paramsKey: `${card}|${cents}|${priceCurrency}|${displayCurrency}|${shownFinish}|${printing.printing ?? ""}${autoFinish ? "|auto" : ""}`,
   };
 }

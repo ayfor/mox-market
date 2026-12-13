@@ -38,6 +38,7 @@ import {
 } from "react";
 import { CardCombobox } from "./card-combobox";
 import { CurrencyPrefix, withoutTypedSign } from "./currency-prefix";
+import { useCurrency } from "./currency-provider";
 import "./entry-form.css";
 import { useResultField } from "./result-field";
 import { useResultNavigation } from "./result-navigation";
@@ -86,6 +87,10 @@ export function EntryForm({
   autoFocus = false,
 }: EntryFormProps) {
   const navigation = useResultNavigation();
+  // The price's currency: the page's, which a submit writes as `cur`
+  // (S2.9d9). Outside a CurrencyProvider no `cur` is written (USD).
+  const { currency, selectable } = useCurrency();
+  const submitCurrency = selectable ? currency : undefined;
   const { setCardStale, miss } = useResultField();
   const [card, setCard] = useState(initialCard);
   const [price, setPrice] = useState(initialPrice);
@@ -196,7 +201,7 @@ export function EntryForm({
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const entry = checkEntry(card, price, printing);
+    const entry = checkEntry(card, price, printing, submitCurrency);
     if (entry.status === "empty") return;
     if (entry.status === "bad_card") {
       setCardError(true);

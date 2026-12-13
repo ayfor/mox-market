@@ -2,7 +2,8 @@
 // ERD living: a migration that adds a model, column or relation fails this
 // until the ERD is updated in the same branch. S0.1 T11 (AC-9; S0.1d19): five
 // tables, the enum table, enum-typed attributes, and the V1 labels. S5.1
-// T15: six tables, F5's recommendation_log with its owner row.
+// T15: six tables, F5's recommendation_log with its owner row. S2.9 T15:
+// seven, with reference_rates.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
@@ -155,7 +156,7 @@ const enums = parseEnums(schema);
 const block = mermaidBlock(erd);
 
 describe("schema parser", () => {
-  test("reads the two V1 models, S0.1's three and S5.1's one, with their database names", () => {
+  test("reads the two V1 models, S0.1's three, S5.1's one and S2.9's one, with their database names", () => {
     expect(models.map((m) => m.table)).toEqual([
       "tracked_cards",
       "price_snapshots",
@@ -163,6 +164,7 @@ describe("schema parser", () => {
       "mtgjson_identifiers",
       "price_sync_runs",
       "recommendation_log",
+      "reference_rates",
     ]);
     expect(models.find((m) => m.table === "price_history")).toMatchObject({
       columns: ["scryfall_id", "finish", "date", "price_cents", "synced_at"],

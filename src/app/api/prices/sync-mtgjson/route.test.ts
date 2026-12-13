@@ -22,6 +22,8 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   return { ...actual, default: actual, mkdtemp: fsSpies.mkdtemp };
 });
 
+import { RATE_URL } from "@/lib/currency/consts";
+
 const SECRET = "route-test-secret-6f1e2d3c4b5a69788796a5b4c3d2e1f0";
 const HEX64 =
   "9b8a7f6e5d4c3b2a19087f6e5d4c3b2a19087f6e5d4c3b2a19087f6e5d4c3b2a";
@@ -211,7 +213,12 @@ describe("GET fails closed (T2, AC-1)", () => {
     const body = await res.json();
     expect(body).toMatchObject({ status: "error", runId: null });
     expect(body.error).toMatch(/must not reach Postgres/);
-    expect(fetchMock).not.toHaveBeenCalled();
+    // S2.9 (S2.9d7): past the guard, the rate step fetches the Bank of
+    // Canada once (the mock answers nothing, so provider_failed) and never
+    // sets the status; MTGJson's download is never reached.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toBe(RATE_URL);
+    expect(body.referenceRate).toMatchObject({ status: "provider_failed" });
     // The directory spy is live: a passing guard does create one.
     expect(fsSpies.mkdtemp).toHaveBeenCalledTimes(1);
   });

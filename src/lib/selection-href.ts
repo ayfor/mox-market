@@ -2,6 +2,11 @@
 // client-safe: types only are imported. A switch is query-only, so the card
 // path segment is never rebuilt or re-encoded, and the asking price is the
 // URL's own, unchanged.
+import {
+  CURRENCY_PARAM,
+  isCurrency,
+  type Currency,
+} from "@/lib/currency/consts";
 import type { ShownFinish } from "@/lib/recommendation/ui-copy";
 
 /** What the selectors show: the evaluated printing and the URL's finish. */
@@ -67,12 +72,18 @@ export function nextSelection(
  * router.push keeps the current path segment byte for byte. The price is the
  * URL's first `price` value verbatim (the server normalises it as before),
  * or `price` when given: the mobile price dock's new price (S2.5 AC-10).
+ * The URL's `cur` is kept when it is a currency, so a switch never changes
+ * how the price is read (S2.9d9); `currency`, the dock's, replaces it.
  * Every other parameter is dropped. Never mutates `searchParams`.
  */
 export function selectionHref(
   searchParams: SearchParamsLike,
   { printing, finish }: Selection,
   price: string = searchParams.get("price") ?? "",
+  currency?: Currency,
 ): string {
-  return `?price=${encodeURIComponent(price)}&finish=${encodeURIComponent(finish)}&printing=${encodeURIComponent(printing)}`;
+  const urlCurrency = searchParams.get(CURRENCY_PARAM)?.toLowerCase();
+  const cur = currency ?? (isCurrency(urlCurrency) ? urlCurrency : undefined);
+  const curPart = cur === undefined ? "" : `&${CURRENCY_PARAM}=${cur}`;
+  return `?price=${encodeURIComponent(price)}${curPart}&finish=${encodeURIComponent(finish)}&printing=${encodeURIComponent(printing)}`;
 }

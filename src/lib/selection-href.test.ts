@@ -130,10 +130,13 @@ describe("selectionHref (T4, AC-5)", () => {
         card,
         price: base.searchParams.get("price"),
         askingPriceCents: cents,
+        priceCurrency: "usd",
+        curFromUrl: false,
+        displayCurrency: "usd",
         finish: "foil",
         finishFromUrl: true,
         printing: H2R_4_ID,
-        paramsKey: `${card}|${cents}|foil|${H2R_4_ID}`,
+        paramsKey: `${card}|${cents}|usd|usd|foil|${H2R_4_ID}`,
       });
     },
   );
@@ -307,5 +310,39 @@ describe("nextSelection (T5, AC-6)", () => {
         [{ id: "y", finishes: ["foil", "normal"] }],
       ),
     ).toEqual({ printing: "y", finish: "normal" });
+  });
+});
+
+// --- S2.9: the URL's cur survives a switch (T4; S2.9d9) ----------------------
+describe("selectionHref keeps the URL's cur (S2.9)", () => {
+  const sel = { printing: H2R_4_ID, finish: "foil" as const };
+  test("a cur in the URL is kept, lower-cased, after the price", () => {
+    expect(selectionHref(new URLSearchParams("price=100&cur=cad"), sel)).toBe(
+      `?price=100&cur=cad&finish=foil&printing=${H2R_4_ID}`,
+    );
+    expect(selectionHref(new URLSearchParams("price=100&cur=USD"), sel)).toBe(
+      `?price=100&cur=usd&finish=foil&printing=${H2R_4_ID}`,
+    );
+  });
+
+  test("no cur in the URL writes none (an old link stays a USD link)", () => {
+    expect(selectionHref(new URLSearchParams("price=100"), sel)).toBe(
+      `?price=100&finish=foil&printing=${H2R_4_ID}`,
+    );
+  });
+
+  test("an invalid cur is not carried", () => {
+    expect(selectionHref(new URLSearchParams("price=100&cur=eur"), sel)).toBe(
+      `?price=100&finish=foil&printing=${H2R_4_ID}`,
+    );
+  });
+
+  test("the dock's price and currency replace the URL's", () => {
+    expect(
+      selectionHref(new URLSearchParams("price=74.99"), sel, "107.77", "cad"),
+    ).toBe(`?price=107.77&cur=cad&finish=foil&printing=${H2R_4_ID}`);
+    expect(
+      selectionHref(new URLSearchParams("price=100&cur=cad"), sel, "50", "usd"),
+    ).toBe(`?price=50&cur=usd&finish=foil&printing=${H2R_4_ID}`);
   });
 });

@@ -5,10 +5,22 @@
 // panel into a Suspense boundary keyed by the query, under the prefilled
 // entry form. The form and the slot share one field, so a miss message
 // describes the card field (S2.4d9). Renders write nothing (C1.28).
+//
+// S2.9: the page reads the mm_currency preference and the stored rate once
+// (requestRate, shared with the panel through React's cache) before it
+// renders, so the top bar's selector, the price fields' sign and the
+// prefilled amount are right in the first HTML. The URL's `cur` wins over
+// the preference (S2.9d9). The top bar sits inside the shared navigation so
+// a currency switch shows the skeleton like any other switch.
+import { CurrencyProvider } from "@/components/currency-provider";
 import { EntryForm } from "@/components/entry-form";
 import { NavBar } from "@/components/nav-bar";
 import { ResultField } from "@/components/result-field";
 import { ResultNavigationProvider } from "@/components/result-navigation";
+import { centsToAmount } from "@/lib/currency/amount";
+import type { Currency, UsableRate } from "@/lib/currency/consts";
+import { usdToCadCents } from "@/lib/currency/convert";
+import { defaultEvaluationDeps } from "@/lib/evaluation/build-evaluation";
 import {
   normalisePrice,
   parseResultParams,
@@ -18,6 +30,7 @@ import {
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { readPreference, requestRate, todaysRate } from "../currency-rate";
 import { ResultPanel } from "./result-panel";
 import { ResultSlot, SlotSkeleton } from "./result-slot";
 import "./result.css";
@@ -32,13 +45,44 @@ interface ResultPageProps {
   searchParams: Promise<ResultSearchParams>;
 }
 
+type Shown = Exclude<ResultParams, { kind: "not_found" }>;
+
+/**
+ * The page's currency (S2.9d9): a URL `cur` as given; otherwise the
+ * preference, CAD only while a rate is usable (AC-5).
+ */
+function pageCurrency(
+  parsed: Shown,
+  preference: Currency | null,
+  rate: UsableRate | null,
+): Currency {
+  const fromUrl =
+    parsed.kind === "ok"
+      ? parsed.curFromUrl
+        ? parsed.priceCurrency
+        : null
+      : parsed.priceCurrency;
+  if (fromUrl !== null) return fromUrl;
+  return preference === "cad" && rate !== null ? "cad" : "usd";
+}
+
 /**
  * The price the form shows: a valid one normalised ("$5" as "5", S2.4d9); a
  * blank one empty (AC-16); an invalid one as typed, so the error points at
- * what was typed.
+ * what was typed. A USD price on a page shown in CAD shows its CAD amount
+ * (S2.9d9), so the field and its "CA$" agree.
  */
-function shownPrice(parsed: Exclude<ResultParams, { kind: "not_found" }>) {
-  if (parsed.kind === "ok") return normalisePrice(parsed.price);
+function shownPrice(
+  parsed: Shown,
+  currency: Currency,
+  rate: UsableRate | null,
+) {
+  if (parsed.kind === "ok") {
+    if (parsed.priceCurrency === "usd" && currency === "cad" && rate !== null) {
+      return centsToAmount(usdToCadCents(parsed.askingPriceCents, rate.rateE4));
+    }
+    return normalisePrice(parsed.price);
+  }
   return parsed.price.trim() === "" ? "" : parsed.price;
 }
 
@@ -46,43 +90,60 @@ export default async function ResultPage({
   params,
   searchParams,
 }: ResultPageProps) {
-  const [{ card }, search] = await Promise.all([params, searchParams]);
-  const parsed = parseResultParams(card, search);
+  const [{ card }, search, preference] = await Promise.all([
+    params,
+    searchParams,
+    readPreference(),
+  ]);
+  const parsed = parseResultParams(card, search, preference);
   if (parsed.kind === "not_found") notFound();
+  const rate = await todaysRate();
+  const currency = pageCurrency(parsed, preference, rate);
 
   return (
     <div className="mm-app">
-      <NavBar active="evaluate" />
-      <main className="mm-stage mm-result-page">
+      <CurrencyProvider
+        currency={currency}
+        rate={rate}
+        resultSwitch={parsed.kind === "ok"}
+      >
         <ResultNavigationProvider>
-          <ResultField>
-            {/* Not keyed: the form takes new URL values into unedited fields (ADV-8). */}
-            <EntryForm
-              initialCard={parsed.card}
-              initialPrice={shownPrice(parsed)}
-              initialError={parsed.kind === "form" && parsed.error}
-              initialPrinting={
-                parsed.kind === "ok" ? (parsed.printing ?? "") : ""
-              }
-            />
-            {parsed.kind === "ok" && (
-              <ResultSlot>
-                <Suspense key={parsed.paramsKey} fallback={<SlotSkeleton />}>
-                  <ResultPanel
-                    query={{
-                      card: parsed.card,
-                      askingPriceCents: parsed.askingPriceCents,
-                      finish: parsed.finish,
-                      finishFromUrl: parsed.finishFromUrl,
-                      printing: parsed.printing,
-                    }}
-                  />
-                </Suspense>
-              </ResultSlot>
-            )}
-          </ResultField>
+          <NavBar active="evaluate" />
+          <main className="mm-stage mm-result-page">
+            <ResultField>
+              {/* Not keyed: the form takes new URL values into unedited fields (ADV-8). */}
+              <EntryForm
+                initialCard={parsed.card}
+                initialPrice={shownPrice(parsed, currency, rate)}
+                initialError={parsed.kind === "form" && parsed.error}
+                initialPrinting={
+                  parsed.kind === "ok" ? (parsed.printing ?? "") : ""
+                }
+              />
+              {parsed.kind === "ok" && (
+                <ResultSlot>
+                  <Suspense key={parsed.paramsKey} fallback={<SlotSkeleton />}>
+                    <ResultPanel
+                      query={{
+                        card: parsed.card,
+                        askingPriceCents: parsed.askingPriceCents,
+                        finish: parsed.finish,
+                        finishFromUrl: parsed.finishFromUrl,
+                        printing: parsed.printing,
+                        currency: {
+                          price: parsed.priceCurrency,
+                          display: parsed.displayCurrency,
+                        },
+                      }}
+                      deps={{ ...defaultEvaluationDeps, rate: requestRate }}
+                    />
+                  </Suspense>
+                </ResultSlot>
+              )}
+            </ResultField>
+          </main>
         </ResultNavigationProvider>
-      </main>
+      </CurrencyProvider>
     </div>
   );
 }

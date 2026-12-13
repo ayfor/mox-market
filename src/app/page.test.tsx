@@ -12,6 +12,11 @@ import { LandingForm } from "./landing-form";
 import { metadata as layoutMetadata } from "./layout";
 import LandingPage, { metadata } from "./page";
 
+// S2.9: the page reads the currency preference before rendering.
+vi.mock("./currency-rate", () => ({
+  readPreference: async () => null,
+  todaysRate: async () => null,
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
 }));
@@ -43,17 +48,17 @@ const linesOf = (element: Element) =>
     .map((line) => line.trimEnd());
 
 describe("the landing page (T6, AC-2, AC-10)", () => {
-  test("renders LandingForm, and no element carries an action", () => {
-    expect(elementsIn(LandingPage()).some((e) => e.type === LandingForm)).toBe(
-      true,
-    );
-    const { container } = render(<LandingPage />);
+  test("renders LandingForm, and no element carries an action", async () => {
+    expect(
+      elementsIn(await LandingPage()).some((e) => e.type === LandingForm),
+    ).toBe(true);
+    const { container } = render(await LandingPage());
     expect(container.querySelector("[action]")).toBeNull();
     expect(container.querySelectorAll("form")).toHaveLength(1);
   });
 
-  test("every visible string is its LANDING_COPY constant", () => {
-    const { container } = render(<LandingPage />);
+  test("every visible string is its LANDING_COPY constant", async () => {
+    const { container } = render(await LandingPage());
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
       LANDING_COPY.wordmarkTop,
     );
@@ -110,8 +115,8 @@ describe("the landing page (T6, AC-2, AC-10)", () => {
 // S2.5 T5 (AC-4, S2.5d4) and T8 (AC-7): below 768 px Landing A is the DOM
 // order itself, and the designed breaks reflow with real spaces.
 describe("the landing page on phones (S2.5 T5, T8)", () => {
-  test("DOM order: logo, Mox, Market, tagline, the question, the prompt, the form", () => {
-    const { container } = render(<LandingPage />);
+  test("DOM order: logo, Mox, Market, tagline, the question, the prompt, the form", async () => {
+    const { container } = render(await LandingPage());
     const parts = [
       container.querySelector("img.landing-hex-gem"),
       screen.getByRole("heading", { level: 1 }),
@@ -131,8 +136,8 @@ describe("the landing page on phones (S2.5 T5, T8)", () => {
     }
   });
 
-  test("the prompt and the question read with single spaces once the breaks hide", () => {
-    const { container } = render(<LandingPage />);
+  test("the prompt and the question read with single spaces once the breaks hide", async () => {
+    const { container } = render(await LandingPage());
     expect(container.querySelector(".landing-prompt")!.textContent).toBe(
       "Enter a Card and a Price. We'll Tell You.",
     );
@@ -145,8 +150,8 @@ describe("the landing page on phones (S2.5 T5, T8)", () => {
     }
   });
 
-  test("the landing renders no top bar (AC-7)", () => {
-    const { container } = render(<LandingPage />);
+  test("the landing renders no top bar (AC-7)", async () => {
+    const { container } = render(await LandingPage());
     expect(container.querySelector("nav")).toBeNull();
     expect(container.querySelector(".mm-nav")).toBeNull();
   });

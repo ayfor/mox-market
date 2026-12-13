@@ -178,6 +178,7 @@ describe("parseResultParams (T2)", () => {
       card: "Esper",
       price: "74.99",
       error: true,
+      priceCurrency: null,
     });
   });
 
@@ -187,12 +188,14 @@ describe("parseResultParams (T2)", () => {
       card: "Esper",
       price: "",
       error: false,
+      priceCurrency: null,
     });
     expect(parseResultParams("Esper", { price: "  " })).toEqual({
       kind: "form",
       card: "Esper",
       price: "  ",
       error: false,
+      priceCurrency: null,
     });
   });
 
@@ -204,6 +207,7 @@ describe("parseResultParams (T2)", () => {
         card: "Esper",
         price,
         error: true,
+        priceCurrency: null,
       });
     },
   );
@@ -214,6 +218,7 @@ describe("parseResultParams (T2)", () => {
       card: "Esper",
       price: "1",
       error: true,
+      priceCurrency: null,
     });
   });
 
@@ -223,10 +228,13 @@ describe("parseResultParams (T2)", () => {
       card: "Esper Sentinel",
       price: "$74.99",
       askingPriceCents: 7499,
+      priceCurrency: "usd",
+      curFromUrl: false,
+      displayCurrency: "usd",
       finish: "normal",
       finishFromUrl: false,
       printing: null,
-      paramsKey: "Esper Sentinel|7499|normal|",
+      paramsKey: "Esper Sentinel|7499|usd|usd|normal|",
     });
   });
 
@@ -250,6 +258,7 @@ const FORM_ERROR = (price = "74.99") => ({
   card: "Esper",
   price,
   error: true,
+  priceCurrency: null,
 });
 
 describe("the printing param (T1, AC-4, AC-9; C1.52)", () => {
@@ -323,6 +332,7 @@ describe("the printing param (T1, AC-4, AC-9; C1.52)", () => {
       card: "Esper",
       price: "",
       error: false,
+      priceCurrency: null,
     });
   });
 
@@ -341,8 +351,8 @@ describe("the printing param (T1, AC-4, AC-9; C1.52)", () => {
     expect(new Set([none, a, b]).size).toBe(3);
     expect(key({ printing: SLD_ID.toUpperCase() })).toBe(a);
     expect(key({ printing: "" })).toBe(none);
-    expect(a).toBe(`Esper|7499|normal|${SLD_ID}|auto`);
-    expect(none).toBe("Esper|7499|normal|");
+    expect(a).toBe(`Esper|7499|usd|usd|normal|${SLD_ID}|auto`);
+    expect(none).toBe("Esper|7499|usd|usd|normal|");
   });
 
   test.each([
@@ -374,10 +384,13 @@ describe("the printing param (T1, AC-4, AC-9; C1.52)", () => {
       card: "Esper Sentinel",
       price: "74.99",
       askingPriceCents: 7499,
+      priceCurrency: "usd",
+      curFromUrl: false,
+      displayCurrency: "usd",
       finish: "normal",
       finishFromUrl: true,
       printing: SLD_ID,
-      paramsKey: `Esper Sentinel|7499|normal|${SLD_ID}`,
+      paramsKey: `Esper Sentinel|7499|usd|usd|normal|${SLD_ID}`,
     });
   });
 
@@ -393,10 +406,109 @@ describe("the printing param (T1, AC-4, AC-9; C1.52)", () => {
     });
     expect(auto).toMatchObject({ finish: "normal", finishFromUrl: false });
     expect(named).toMatchObject({ finish: "normal", finishFromUrl: true });
-    expect(ok(auto).paramsKey).toBe(`Esper|7499|normal|${SLD_ID}|auto`);
-    expect(ok(named).paramsKey).toBe(`Esper|7499|normal|${SLD_ID}`);
+    expect(ok(auto).paramsKey).toBe(`Esper|7499|usd|usd|normal|${SLD_ID}|auto`);
+    expect(ok(named).paramsKey).toBe(`Esper|7499|usd|usd|normal|${SLD_ID}`);
     expect(
       parseResultParams("Esper", { price: "74.99", finish: "foil" }),
     ).toMatchObject({ finish: "foil", finishFromUrl: true });
+  });
+});
+
+// --- S2.9: the cur param (T3, AC-4; S2.9d9, Deviation 3) ---------------------
+describe("currency (S2.9)", () => {
+  test("?price=100&cur=cad is ok with amount 10000, price currency cad, display cad", () => {
+    expect(
+      parseResultParams("Esper", { price: "100", cur: "cad" }),
+    ).toMatchObject({
+      kind: "ok",
+      askingPriceCents: 10000,
+      priceCurrency: "cad",
+      curFromUrl: true,
+      displayCurrency: "cad",
+    });
+  });
+
+  test("cur=CAD and cur=Usd are lower-cased", () => {
+    expect(
+      ok(parseResultParams("Esper", { price: "100", cur: "CAD" }))
+        .priceCurrency,
+    ).toBe("cad");
+    expect(
+      ok(parseResultParams("Esper", { price: "100", cur: "Usd" }))
+        .priceCurrency,
+    ).toBe("usd");
+  });
+
+  test("no cur is a USD price with curFromUrl false; the display follows the preference", () => {
+    const none = ok(parseResultParams("Esper", { price: "100" }));
+    expect(none).toMatchObject({
+      priceCurrency: "usd",
+      curFromUrl: false,
+      displayCurrency: "usd",
+    });
+    const pref = ok(parseResultParams("Esper", { price: "100" }, "cad"));
+    expect(pref).toMatchObject({
+      priceCurrency: "usd",
+      curFromUrl: false,
+      displayCurrency: "cad",
+    });
+  });
+
+  test("a URL cur wins over the preference (S2.9d9)", () => {
+    expect(
+      ok(parseResultParams("Esper", { price: "100", cur: "usd" }, "cad"))
+        .displayCurrency,
+    ).toBe("usd");
+    expect(
+      ok(parseResultParams("Esper", { price: "100", cur: "cad" }, "usd"))
+        .displayCurrency,
+    ).toBe("cad");
+  });
+
+  test.each([
+    ["eur", "eur"],
+    ["empty", ""],
+    ["a repeated cur", ["usd", "cad"]],
+    ["a repeated equal cur", ["cad", "cad"]],
+    ["usd with a space", "usd "],
+  ])("cur %s → the form with the error, never read as USD", (_n, cur) => {
+    expect(parseResultParams("Esper", { price: "100", cur })).toEqual({
+      kind: "form",
+      card: "Esper",
+      price: "100",
+      error: true,
+      priceCurrency: null,
+    });
+  });
+
+  test("an invalid cur with a blank price is the form with the error; a valid one keeps its currency", () => {
+    expect(parseResultParams("Esper", { cur: "eur" })).toMatchObject({
+      kind: "form",
+      error: true,
+    });
+    expect(parseResultParams("Esper", { cur: "cad" })).toEqual({
+      kind: "form",
+      card: "Esper",
+      price: "",
+      error: false,
+      priceCurrency: "cad",
+    });
+  });
+
+  test("paramsKey differs between cur=usd and cur=cad, and between display currencies", () => {
+    const key = (search: Record<string, string>, pref: "usd" | "cad" | null) =>
+      ok(parseResultParams("Esper", { price: "100", ...search }, pref))
+        .paramsKey;
+    expect(key({ cur: "usd" }, null)).toBe("Esper|10000|usd|usd|normal|");
+    expect(key({ cur: "cad" }, null)).toBe("Esper|10000|cad|cad|normal|");
+    expect(key({}, "cad")).toBe("Esper|10000|usd|cad|normal|");
+    expect(key({}, null)).toBe("Esper|10000|usd|usd|normal|");
+    expect(
+      new Set([
+        key({ cur: "usd" }, null),
+        key({ cur: "cad" }, null),
+        key({}, "cad"),
+      ]).size,
+    ).toBe(3);
   });
 });

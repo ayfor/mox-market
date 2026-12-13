@@ -118,7 +118,10 @@ describe("the disagree route reads only the session cookie and its check headers
     expect(code).not.toMatch(/user-agent|userAgent/i);
   });
 
-  test("no source under src/ calls cookies(), and the only cookie name is mm_session", () => {
+  // S2.9 (S2.9d13): the one cookies() caller is the currency preference
+  // reader, which reads only mm_currency, never mm_session; the log path
+  // above still reads no cookie.
+  test("the only cookies() caller under src/ is the currency preference reader, and the session's only cookie name is mm_session", () => {
     const files = (function walk(dir: string): string[] {
       return readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap(
         (e) => {
@@ -131,7 +134,15 @@ describe("the disagree route reads only the session cookie and its check headers
     const callers = files.filter((f) =>
       /\bcookies\s*\(/.test(strip(readFileSync(path.join(ROOT, f), "utf8"))),
     );
-    expect(callers).toEqual([]);
+    expect(callers).toEqual(["src/app/currency-rate.ts"]);
+    const currency = strip(
+      readFileSync(path.join(ROOT, "src/app/currency-rate.ts"), "utf8"),
+    );
+    const currencyNamed = [
+      ...currency.matchAll(/\.(?:get|set)\(\s*([^,)]+)/g),
+    ].map((m) => m[1].trim());
+    expect(new Set(currencyNamed)).toEqual(new Set(["CURRENCY_COOKIE"]));
+    expect(currency).not.toMatch(/mm_session|SESSION_COOKIE/);
     const session = strip(
       readFileSync(
         path.join(ROOT, "src/lib/session/anonymous-session.ts"),
