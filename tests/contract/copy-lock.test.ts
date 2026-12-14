@@ -274,6 +274,14 @@ const DECLARED_PLACEHOLDERS: Record<string, string[]> = {
   "src/lib/copy/list.ts → LIST_COPY.remove": ["card"],
   "src/lib/copy/list.ts → LIST_COPY.removed": ["card"],
   "src/lib/copy/list.ts → LIST_COPY.dropped": ["n"],
+  // S6.2 T12 (C4 ruling 9): F6's ruled summary templates.
+  "src/lib/copy/list.ts → LIST_COPY.counts": ["buy", "fair", "wait"],
+  "src/lib/copy/list.ts → LIST_COPY.totalsBelow": ["asking", "market", "pct"],
+  "src/lib/copy/list.ts → LIST_COPY.totalsAbove": ["asking", "market", "pct"],
+  "src/lib/copy/list.ts → LIST_COPY.totalsEqual": ["asking"],
+  "src/lib/copy/list.ts → LIST_COPY.waitPremiumOne": ["amount"],
+  "src/lib/copy/list.ts → LIST_COPY.waitPremiumMany": ["n", "amount"],
+  "src/lib/copy/list.ts → LIST_COPY.coverage": ["priced", "total"],
 };
 
 /**

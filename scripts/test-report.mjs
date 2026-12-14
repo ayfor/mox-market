@@ -77,6 +77,8 @@ export const FEATURES = [
       /src\/components\/(add-to-list|nav-count)/,
       /src\/lib\/currency\/money/,
       /list-entries/,
+      // S6.2d14: the summary's fixture file.
+      /list-summary/,
     ],
   ],
   [

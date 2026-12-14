@@ -5,7 +5,6 @@ import {
   type RateSource,
 } from "@/components/currency-provider";
 import { NavBar } from "@/components/nav-bar";
-import { RECOMMENDATION_DISCLAIMER } from "@/lib/copy/legal";
 import { LIST_COPY } from "@/lib/copy/list";
 import type { Currency } from "@/lib/currency/consts";
 import { LIST_HEADING_ID } from "@/lib/list/consts";
@@ -21,8 +20,10 @@ import "./list.css";
 // cached reference rate, exactly as /evaluate does; it calls no Scryfall
 // client, runs no evaluation and writes nothing. The rows come from the
 // browser's store after hydration, so the server HTML holds none. noindex:
-// a list is one browser's. The recommendation disclaimer sits under the
-// list region on every render (C4.05; S6.2 later puts its panel above it).
+// a list is one browser's. The recommendation disclaimer is rendered by
+// ListView after hydration, under the summary panel or under the rows
+// (S6.2d10, Deviation 2; C4.05): which slot applies depends on the stored
+// list, which the server cannot see.
 
 export const metadata: Metadata = {
   title: LIST_COPY.heading,
@@ -63,7 +64,6 @@ export default async function ListPage() {
             </Link>
           </div>
           <ListView />
-          <p className="mm-list-disclaimer">{RECOMMENDATION_DISCLAIMER}</p>
         </main>
       </div>
     </CurrencyProvider>

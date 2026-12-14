@@ -19,11 +19,21 @@
 //
 // Focus. After a removal, the remove button now at the removed index, else
 // the one before it, else the page heading; after Undo, the restored row's.
+//
+// The summary (S6.2d9 to S6.2d12; F6 §UI). After hydration, from the same
+// snapshot and in the same commit as the rows: the summary panel, then the
+// recommendation disclaimer, then the rows, when two or more rows are
+// priced; otherwise the rows (or the empty state), then the disclaimer. The
+// aggregate is recomputed from each new snapshot (add, remove, Undo, another
+// tab), with no network. The panel is not announced: the status region
+// carries only its own messages (S6.2d12).
 import { useCurrency, type RateSource } from "@/components/currency-provider";
+import { RECOMMENDATION_DISCLAIMER } from "@/lib/copy/legal";
 import { LIST_COPY } from "@/lib/copy/list";
 import { CONFIDENCE_LABELS, KIND_LABELS } from "@/lib/copy/result-labels";
 import type { UsableRate } from "@/lib/currency/consts";
 import { formatMoney } from "@/lib/currency/money";
+import { aggregate } from "@/lib/list/aggregate";
 import { LIST_HEADING_ID, LIST_STALE_HOURS } from "@/lib/list/consts";
 import { fillListCopy, printingLineOf } from "@/lib/list/fill";
 import { needsRate, rowPrice, wholePct } from "@/lib/list/money";
@@ -43,10 +53,15 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { flushSync } from "react-dom";
+import { ListSummary } from "./list-summary";
+
+/** The panel needs at least this many priced rows (F6 §Aggregate, AC-3). */
+const SUMMARY_MIN_PRICED = 2;
 
 const HOUR_MS = 3_600_000;
 
@@ -173,8 +188,14 @@ function Rows({
 }) {
   // Read once per mount (S6.1d14): the clock does not tick.
   const [now] = useState(() => Date.now());
+  // Named by the page heading, so heading and list navigation place the
+  // rows under "Your list", not under the panel's h2 (PR #42 review A11Y-1).
   return (
-    <ul className="mm-list-rows" ref={listRef}>
+    <ul
+      className="mm-list-rows"
+      ref={listRef}
+      aria-labelledby={LIST_HEADING_ID}
+    >
       {entries.map((entry) => (
         <Row
           key={`${entry.printingId}|${entry.requestedFinish}|${entry.askingPriceCents}`}
@@ -213,6 +234,12 @@ export function ListView({ store = listStore }: ListViewProps) {
   const listRef = useRef<HTMLUListElement | null>(null);
   const pendingFocus = useRef<FocusRequest | null>(null);
   const { entries } = snapshot;
+  // A new snapshot replaces `entries` on every change (S6.1d1, S6.2d11).
+  const summary = useMemo(() => aggregate(entries), [entries]);
+  const showSummary =
+    snapshot.hydrated &&
+    summary !== null &&
+    summary.priced >= SUMMARY_MIN_PRICED;
 
   // A read never writes (store.ts), so once the dropped entries have been
   // counted for the message, purge them: the message says they "were
@@ -302,6 +329,12 @@ export function ListView({ store = listStore }: ListViewProps) {
           </button>
         )}
       </div>
+      {showSummary && (
+        <>
+          <ListSummary summary={summary} />
+          <p className="mm-list-disclaimer">{RECOMMENDATION_DISCLAIMER}</p>
+        </>
+      )}
       {snapshot.hydrated && entries.length > 0 && (
         <Rows entries={entries} onRemove={remove} listRef={listRef} />
       )}
@@ -312,6 +345,9 @@ export function ListView({ store = listStore }: ListViewProps) {
             {LIST_COPY.emptyCta}
           </Link>
         </p>
+      )}
+      {snapshot.hydrated && !showSummary && (
+        <p className="mm-list-disclaimer">{RECOMMENDATION_DISCLAIMER}</p>
       )}
     </div>
   );

@@ -2,8 +2,8 @@
    Mox Market V2: the /list page (S6.1d12, S6.1d13; F6 §UI). The page shell
    and the badge palette come from the result route's stylesheet (the same
    .mm-app, .mm-stage and .mm-rec-badge--{kind}); this file adds the head,
-   the compact glass rows, the status line, the banner and the empty state.
-   Tokens only, no new design language.
+   the compact glass rows, the status line, the banner, the empty state and
+   (S6.2d9) the summary panel. Tokens only, no new design language.
    ───────────────────────────────────────────────────────── */
 
 .mm-list-page {
@@ -11,6 +11,10 @@
   flex-direction: column;
   gap: 16px;
   padding-top: 40px;
+  /* S6.2d10: the page is at least the viewport under the 72 px top bar, so
+     the site footer starts below the fold before and after the rows, the
+     panel and the disclaimer arrive after hydration. */
+  min-height: calc(100dvh - 72px);
 }
 
 .mm-list-head {
@@ -193,6 +197,32 @@
   font: var(--ts-body);
 }
 
+/* The summary panel (S6.2d9): glass like the rows, plain text, one line per
+   ruled sentence. No colour per kind, no badge, not sticky. */
+.mm-list-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-stroke);
+  border-radius: var(--mox-radius-lg);
+}
+
+.mm-list-summary-heading {
+  margin: 0 0 4px;
+  color: var(--fg-primary);
+  font: var(--ts-subhead);
+}
+
+.mm-list-summary-line {
+  margin: 0;
+  color: var(--fg-primary);
+  font: var(--ts-body);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
 .mm-list-disclaimer {
   margin: 8px 0 0;
   color: var(--fg-muted);
@@ -201,6 +231,11 @@
 
 /* Phones (S2.5): one column per row, 44 px targets. */
 @media (max-width: 767px) {
+  /* The phone top bar is 56 px (S2.5). */
+  .mm-list-page {
+    min-height: calc(100dvh - 56px);
+  }
+
   .mm-list-row {
     grid-template-columns: minmax(0, 1fr) auto;
   }

@@ -168,6 +168,13 @@ const S61_TEST_FILES = [
   "src/components/nav-count-css.test.ts",
 ] as const;
 
+/** S6.2 T15: every test file S6.2 adds, all F6's. */
+const S62_TEST_FILES = [
+  "src/lib/list/aggregate.test.ts",
+  "src/lib/list/summary-text.test.ts",
+  "src/app/list/list-summary.test.tsx",
+] as const;
+
 describe("featureOf", () => {
   test.each<readonly [string, string]>([
     ["src/lib/price-history/reader.test.ts", "F0 · Price History"],
@@ -208,6 +215,9 @@ describe("featureOf", () => {
     // S6.1 T21: this story's new test files map to F6; the nav and result
     // view tests it edits stay F2's.
     ...S61_TEST_FILES.map((file) => [file, "F6 · List Mode"] as const),
+    // S6.2 T15 (S6.2d14): this story's new test files and fixture map to F6.
+    ...S62_TEST_FILES.map((file) => [file, "F6 · List Mode"] as const),
+    ["src/lib/__fixtures__/list-summary.ts", "F6 · List Mode"],
     ["src/components/nav-bar.test.tsx", "F2 · Live Evaluation"],
     ["src/lib/currency/format.test.ts", "F2 · Live Evaluation"],
     ["src/components/result-actions.test.tsx", "F7 · Sharing"],
@@ -452,6 +462,17 @@ describe("featureOf", () => {
     );
     expect(report).not.toMatch(/\|\s*Unmapped\s*\|/);
     for (const file of S61_TEST_FILES) {
+      expect(report, file).toContain(`| \`${file}\` | F6 · List Mode |`);
+    }
+  });
+
+  test("the committed docs/test-report.md lists S6.2's test files under F6 (S6.2 T15)", () => {
+    const report = readFileSync(
+      path.join(__dirname, "..", "docs", "test-report.md"),
+      "utf8",
+    );
+    expect(report).not.toMatch(/\|\s*Unmapped\s*\|/);
+    for (const file of S62_TEST_FILES) {
       expect(report, file).toContain(`| \`${file}\` | F6 · List Mode |`);
     }
   });
