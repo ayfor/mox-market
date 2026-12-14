@@ -390,6 +390,22 @@ describe("featureOf", () => {
     }
   });
 
+  test("the committed docs/test-report.md lists S0.4's test files under F0 and has no Unmapped row (S0.4)", () => {
+    const report = readFileSync(
+      path.join(__dirname, "..", "docs", "test-report.md"),
+      "utf8",
+    );
+    expect(report).not.toMatch(/\|\s*Unmapped\s*\|/);
+    for (const file of [
+      "prisma/rls-legacy-tables-migration.test.ts",
+      "prisma/rls-legacy-tables-migration.int.test.ts",
+      "prisma/rls-guard.int.test.ts",
+      "src/app/api/prices/history/route.int.test.ts",
+    ]) {
+      expect(report, file).toContain(`| \`${file}\` | F0 · Price History |`);
+    }
+  });
+
   test("the committed docs/test-report.md lists S0.1's test files and has no Unmapped row (S0.1 T16)", () => {
     const report = readFileSync(
       path.join(__dirname, "..", "docs", "test-report.md"),
