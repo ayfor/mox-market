@@ -12,7 +12,8 @@
 // entry and says what happened: added, updated or full, then a "View list"
 // link. When the read dropped unreadable entries, or the list lives in
 // memory only, the ruled sentence for that follows in the same region
-// (Deviation 6). Not timed: the line stays until the next press or until a
+// (Deviation 6); at the cap the press compacts them away first so that
+// sentence is true. Not timed: the line stays until the next press or until a
 // new evaluation replaces the panel. Focus stays on the button.
 import { LIST_COPY } from "@/lib/copy/list";
 import { fillListCopy } from "@/lib/list/fill";
@@ -45,8 +46,13 @@ export function AddToListAction({
   function add() {
     // Cleared first, so a repeated result is announced again.
     flushSync(() => setStatus(""));
-    const dropped = store.getSnapshot().dropped;
+    const droppedBefore = store.getSnapshot().dropped;
     const result = store.add(entry);
+    // An added or updated entry rewrote the list without the unreadable
+    // ones. A full list wrote nothing, so compact it here: the "were
+    // removed" sentence is then true and not repeated on /list (PR #41
+    // Codex review).
+    const dropped = result === "full" ? store.compact() : droppedBefore;
     const parts: string[] = [MESSAGES[result]];
     if (dropped > 0)
       parts.push(fillListCopy(LIST_COPY.dropped, { n: dropped }));

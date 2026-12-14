@@ -153,6 +153,26 @@ describe("the status region (T8)", () => {
     );
   });
 
+  test("at the cap with unreadable entries: they are removed, said once, and the 100 kept", () => {
+    const valid = Array.from({ length: 100 }, (_, i) => entryFixture(i));
+    window.localStorage.setItem(
+      LIST_STORAGE_KEY,
+      storedList([...valid, { junk: 1 }]),
+    );
+    render(<AddToListAction entry={ENTRY} />);
+    fireEvent.click(addButton());
+    expect(statusOf(addButton()).textContent).toBe(
+      `${LIST_COPY.full} 1 saved cards could not be read and were removed. ${LIST_COPY.viewLink}`,
+    );
+    expect(window.localStorage.getItem(LIST_STORAGE_KEY)).toBe(
+      storedList(valid),
+    );
+    fireEvent.click(addButton());
+    expect(statusOf(addButton()).textContent).toBe(
+      `${LIST_COPY.full} ${LIST_COPY.viewLink}`,
+    );
+  });
+
   test("memory mode: Added, then the session-only sentence", () => {
     const deny = () => {
       throw new DOMException("denied", "SecurityError");
