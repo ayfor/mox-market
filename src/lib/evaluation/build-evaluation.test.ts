@@ -1901,3 +1901,59 @@ describe("currency (S2.9)", () => {
     expect(computeSpy).not.toHaveBeenCalled();
   });
 });
+
+// S7.1 T15 (AC-7, no stale price; S7.1d12): the named lookup is cached for
+// an hour without prices, so the named-card fallback reads the named card's
+// entry in the uncached print list when there is one.
+describe("the named-card fallback reads the print list's prices (S7.1 T15)", () => {
+  const digitalPrices = (usd: string) => ({
+    usd,
+    usd_foil: null,
+    usd_etched: null,
+    eur: null,
+    eur_foil: null,
+    tix: null,
+  });
+
+  test("the prints-list object with the named id is evaluated, so the engine receives its prices, not the named object's", async () => {
+    const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    // The cached named object: no prices at all (stripped).
+    const { prices: _dropped, ...stripped } = scryfallCard({
+      id,
+      digital: true,
+      finishes: ["nonfoil"],
+    });
+    void _dropped;
+    const named = stripped as ScryfallCard;
+    const listed = scryfallCard({
+      id,
+      digital: true,
+      finishes: ["nonfoil"],
+      prices: digitalPrices("12.34"),
+    });
+    const { deps } = depsWith({
+      getCardByName: async () => named,
+      getAllPrintings: async () => [listed],
+    });
+    const result = ok(await buildEvaluation(query(7499), deps));
+    expect(result.printing).toBe(listed);
+    expect(result.selection.printingId).toBe(id);
+    const [input, market] = computeSpy.mock.calls[0];
+    expect(input.cardId).toBe(id);
+    expect(market.currentPriceCents).toBe(1234);
+  });
+
+  test("when the named id is absent from the print list, the named object is used as before; without prices it is insufficient_data, never an error", async () => {
+    const { prices: _dropped, ...stripped } = NAMED;
+    void _dropped;
+    const named = stripped as ScryfallCard;
+    const { deps, log } = depsWith({
+      getCardByName: async () => named,
+      getAllPrintings: async () => [],
+    });
+    const result = ok(await buildEvaluation(query(7499), deps));
+    expect(result.printing.id).toBe(NAMED.id);
+    expect(result.recommendation.kind).toBe("insufficient_data");
+    expect(log).not.toHaveBeenCalled();
+  });
+});

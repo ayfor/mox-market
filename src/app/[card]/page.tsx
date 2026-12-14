@@ -12,6 +12,11 @@
 // the top bar's selector, the price fields' sign and the prefilled amount are
 // right in the first HTML. The URL's `cur` wins over the preference (S2.9d9). The top bar sits inside the shared navigation so
 // a currency switch shows the skeleton like any other switch.
+//
+// S7.1: generateMetadata gives the route its text-only link preview
+// (share-metadata.ts), and the page's evaluation looks the card up through
+// the same namedLookup, shared within the request and cached for an hour
+// across requests (S7.1d11), so an unfurl and the page make one named call.
 import { CurrencyProvider } from "@/components/currency-provider";
 import { EntryForm } from "@/components/entry-form";
 import { NavBar } from "@/components/nav-bar";
@@ -20,29 +25,39 @@ import { ResultNavigationProvider } from "@/components/result-navigation";
 import { centsToAmount } from "@/lib/currency/amount";
 import type { Currency, UsableRate } from "@/lib/currency/consts";
 import { usdToCadCents } from "@/lib/currency/convert";
-import { defaultEvaluationDeps } from "@/lib/evaluation/build-evaluation";
 import {
   normalisePrice,
   parseResultParams,
   type ResultParams,
   type ResultSearchParams,
 } from "@/lib/evaluation/result-params";
+import { namedLookup } from "@/lib/scryfall-named-cache";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { readPreference, requestRate, todaysRate } from "../currency-rate";
+import { readPreference, todaysRate } from "../currency-rate";
+import { pageEvaluationDeps } from "./page-deps";
 import { ResultPanel } from "./result-panel";
 import { ResultSlot, SlotSkeleton } from "./result-slot";
 import "./result.css";
-
-export const metadata: Metadata = {
-  title: "Evaluation",
-  robots: { index: false, follow: false },
-};
+import { shareMetadata } from "./share-metadata";
 
 interface ResultPageProps {
   params: Promise<{ card: string }>;
   searchParams: Promise<ResultSearchParams>;
+}
+
+/**
+ * The link preview (S7.1d7, S7.1d8): the resolved name and the typed price,
+ * or the generic title; always noindex (C1.28 = A). No evaluation, no
+ * history, rate or preference read, no write.
+ */
+export async function generateMetadata({
+  params,
+  searchParams,
+}: ResultPageProps): Promise<Metadata> {
+  const [{ card }, search] = await Promise.all([params, searchParams]);
+  return shareMetadata(card, search, namedLookup);
 }
 
 type Shown = Exclude<ResultParams, { kind: "not_found" }>;
@@ -148,7 +163,7 @@ export default async function ResultPage({
                           display: parsed.displayCurrency,
                         },
                       }}
-                      deps={{ ...defaultEvaluationDeps, rate: requestRate }}
+                      deps={pageEvaluationDeps}
                     />
                   </Suspense>
                 </ResultSlot>

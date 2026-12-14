@@ -13,6 +13,7 @@ import {
 } from "@/lib/__fixtures__/esper-sentinel-prints";
 import { CURRENCY_COPY } from "@/lib/copy/currency";
 import { RECOMMENDATION_DISCLAIMER, SOURCE_LABEL } from "@/lib/copy/legal";
+import { SHARE_COPY } from "@/lib/copy/share";
 import { usdToCadCents } from "@/lib/currency/convert";
 import { formatMoney } from "@/lib/currency/format";
 import type {
@@ -46,6 +47,7 @@ import {
   type PriceSnapshot,
 } from "@/lib/recommendation/types";
 import { UI_COPY } from "@/lib/recommendation/ui-copy";
+import { consumerMarkerKey } from "@/lib/submit-marker";
 import type { ScryfallCard } from "@/types/scryfall";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
@@ -61,6 +63,11 @@ const searchParams = vi.hoisted(() => ({ current: "price=54" }));
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
   useSearchParams: () => new URLSearchParams(searchParams.current),
+}));
+
+// S7.1 T10: a pending log (S5.2's provider) never settles here.
+vi.mock("./actions", () => ({
+  logRecommendation: vi.fn(() => new Promise<never>(() => {})),
 }));
 
 beforeEach(() => {
@@ -451,6 +458,10 @@ describe("data footer and banner (T16, AC-7, AC-14)", () => {
   });
 });
 
+// S7.1 Deviation 1 (F7, C4 ruling 7 = A): the actions row now sits between
+// the reason (and S5.2's Disagree slot) and the disclaimer, so "next
+// element" became "the disclaimer follows the reason with only the Disagree
+// slot and the actions row between". The snapshot pins the same two nodes.
 describe("the disclaimer sits directly below the reason (T20, AC-11, C1.02)", () => {
   const variants: [string, Evaluation][] = [
     ["buy", evaluation(KINDS.buy)],
@@ -461,11 +472,17 @@ describe("the disclaimer sits directly below the reason (T20, AC-11, C1.02)", ()
   ];
 
   test.each(variants)(
-    "%s: the reason's next element is the disclaimer",
+    "%s: the disclaimer follows the reason, with only the Disagree slot and the actions row between",
     (_kind, e) => {
       const { container } = render(<ResultView evaluation={e} />);
       const reason = container.querySelector(".mm-rec-reason")!;
-      const next = reason.nextElementSibling!;
+      let next = reason.nextElementSibling!;
+      while (
+        next.hasAttribute("data-disagree-slot") ||
+        next.classList.contains("mm-rec-actions")
+      ) {
+        next = next.nextElementSibling!;
+      }
       expect(next).toHaveClass("mm-rec-disclaimer");
       expect(next.textContent).toBe(RECOMMENDATION_DISCLAIMER);
       expect(container.querySelectorAll(".mm-rec-disclaimer")).toHaveLength(1);
@@ -476,7 +493,8 @@ describe("the disclaimer sits directly below the reason (T20, AC-11, C1.02)", ()
     const markup = variants.map(([kind, e]) => {
       const { container, unmount } = render(<ResultView evaluation={e} />);
       const reason = container.querySelector(".mm-rec-reason")!;
-      const html = `${kind}: ${reason.outerHTML}${reason.nextElementSibling!.outerHTML}`;
+      const disclaimer = container.querySelector(".mm-rec-disclaimer")!;
+      const html = `${kind}: ${reason.outerHTML}${disclaimer.outerHTML}`;
       unmount();
       return html;
     });
@@ -971,10 +989,12 @@ describe("Result C on phones (S2.5 T7, T9, T12)", () => {
     );
   };
 
-  test("inside the panel: main's order for buy (head, reason, disclaimer, tiles, data footer)", () => {
+  // S7.1 (Deviation 1): the actions row joins between reason and disclaimer.
+  test("inside the panel: main's order for buy (head, reason, actions, disclaimer, tiles, data footer)", () => {
     expect(panelOrder(evaluation(KINDS.buy))).toEqual([
       "mm-rec-head",
       "mm-rec-reason",
+      "mm-rec-actions",
       "mm-rec-disclaimer",
       "mm-rec-tiles",
       "mm-data-footer",
@@ -991,6 +1011,7 @@ describe("Result C on phones (S2.5 T7, T9, T12)", () => {
     expect(panelOrder(e)).toEqual([
       "mm-rec-head",
       "mm-rec-reason",
+      "mm-rec-actions",
       "mm-rec-disclaimer",
       "mm-rec-notice",
       "mm-rec-tiles",
@@ -998,9 +1019,10 @@ describe("Result C on phones (S2.5 T7, T9, T12)", () => {
     ]);
   });
 
-  test("inside the panel: insufficient_data is reason, disclaimer, data footer", () => {
+  test("inside the panel: insufficient_data is reason, actions, disclaimer, data footer", () => {
     expect(panelOrder(insufficient())).toEqual([
       "mm-rec-reason",
+      "mm-rec-actions",
       "mm-rec-disclaimer",
       "mm-data-footer",
     ]);
@@ -1124,7 +1146,8 @@ describe("the heading above the grid (S2.11)", () => {
     ]);
   });
 
-  test("tab order: the four chips, Printing, Finish, then the shock mark", () => {
+  // S7.1: Share follows the shock mark, in the panel after the reason.
+  test("tab order: the four chips, Printing, Finish, the shock mark, then Share", () => {
     const f = s32FixtureNamed("SHOCK45");
     const e = reserved(
       evaluation({
@@ -1149,20 +1172,22 @@ describe("the heading above the grid (S2.11)", () => {
           ? "printing"
           : el.closest(".mm-rec-shock")
             ? "shock"
-            : el.closest(".mm-selector-row")
-              ? "finish"
-              : `other:${el.tagName}.${el.className}`,
+            : el.closest(".mm-rec-actions")
+              ? "share"
+              : el.closest(".mm-selector-row")
+                ? "finish"
+                : `other:${el.tagName}.${el.className}`,
     );
     const chips = where.filter((w) => w === "chip").length;
     expect(chips).toBe(4);
     expect(where.slice(0, 4)).toEqual(["chip", "chip", "chip", "chip"]);
     expect(where[4]).toBe("printing");
-    expect(where.at(-1)).toBe("shock");
-    const finishes = where.slice(5, -1);
+    expect(where.slice(-2)).toEqual(["shock", "share"]);
+    const finishes = where.slice(5, -2);
     expect(finishes.length).toBeGreaterThan(0);
     expect(finishes.every((w) => w === "finish")).toBe(true);
     // The Finish select, and the phone's finish toggles beside it.
-    expect(focusables.slice(5, -1)).toContain(finishSelect());
+    expect(focusables.slice(5, -2)).toContain(finishSelect());
   });
 });
 
@@ -1429,5 +1454,107 @@ describe("currency (S2.9)", () => {
       { ...evaluation({ askingPriceCents: 6958 }) },
     );
     expect(request.askingPriceCents).toBe(6958);
+  });
+});
+
+// --- S7.1 T10 (AC-1; S7.1d4): the actions row and its Share button -------
+describe("the actions row (S7.1 T10, AC-1)", () => {
+  const SHARE_URL = `/Esper%20Sentinel?price=54.00&cur=usd&finish=normal&printing=${MH2_12_ID}`;
+  const computed: [string, Extract<Evaluation, { status: "ok" }>][] = [
+    ["buy", evaluation(KINDS.buy)],
+    ["fair", evaluation(KINDS.fair)],
+    ["wait", evaluation(KINDS.wait)],
+    ["insufficient_data", insufficient({ askingPriceCents: 5400 })],
+    ["unavailable", unavailable()],
+  ];
+  const classesOf = (panel: HTMLElement) =>
+    [...panel.children].map((child) =>
+      child.hasAttribute("data-disagree-slot")
+        ? "[data-disagree-slot]"
+        : child.classList[0],
+    );
+
+  test.each(computed)(
+    "%s: head, reason, actions, disclaimer in order; one Share button with the canonical link",
+    (kind, e) => {
+      const { container } = render(<ResultView evaluation={e} />);
+      const panel = panelOf(container);
+      const order = classesOf(panel);
+      const start = order.indexOf("mm-rec-reason");
+      expect(order.slice(start, start + 3)).toEqual([
+        "mm-rec-reason",
+        "mm-rec-actions",
+        "mm-rec-disclaimer",
+      ]);
+      if (kind === "insufficient_data" || kind === "unavailable") {
+        expect(start).toBe(0);
+      } else {
+        expect(order[0]).toBe("mm-rec-head");
+        expect(start).toBe(1);
+      }
+      const rows = panel.querySelectorAll(".mm-rec-actions");
+      expect(rows).toHaveLength(1);
+      const buttons = within(rows[0] as HTMLElement).getAllByRole("button");
+      expect(buttons.map((b) => b.textContent)).toEqual([SHARE_COPY.button]);
+      expect(
+        screen.getAllByRole("button", { name: SHARE_COPY.button }),
+      ).toHaveLength(1);
+    },
+  );
+
+  test("the button's link is shareHref of the rendered evaluation (T4's URL)", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    try {
+      render(<ResultView evaluation={evaluation(KINDS.buy)} />);
+      fireEvent.click(screen.getByRole("button", { name: SHARE_COPY.button }));
+      await screen.findByText(SHARE_COPY.copied);
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(
+        `${window.location.origin}${SHARE_URL}`,
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("with a pending log: reason, the Disagree slot, the actions row, the disclaimer", () => {
+    const e = evaluation(KINDS.buy);
+    window.sessionStorage.setItem(consumerMarkerKey(window.location), "marker");
+    try {
+      const { container } = render(
+        <ResultView
+          evaluation={e}
+          query={{
+            card: "Esper Sentinel",
+            askingPriceCents: 5400,
+            finish: "normal",
+          }}
+        />,
+      );
+      const order = classesOf(panelOf(container));
+      const start = order.indexOf("mm-rec-reason");
+      expect(order.slice(start, start + 4)).toEqual([
+        "mm-rec-reason",
+        "[data-disagree-slot]",
+        "mm-rec-actions",
+        "mm-rec-disclaimer",
+      ]);
+    } finally {
+      window.sessionStorage.clear();
+    }
+  });
+
+  test.each<[string, Evaluation]>([
+    ["error", { status: "error" }],
+    ["ambiguous", { status: "ambiguous" }],
+    ["not_found", { status: "not_found" }],
+    ["currency_unavailable", { status: "currency_unavailable" }],
+    ["invalid", { status: "invalid" }],
+  ])("%s: no actions row and no Share", (_name, e) => {
+    const { container } = render(<ResultView evaluation={e} />);
+    expect(container.querySelector(".mm-rec-actions")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: SHARE_COPY.button }),
+    ).toBeNull();
   });
 });

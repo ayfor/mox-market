@@ -16,12 +16,14 @@ import {
   MH2_12_ID,
   PLST_ID,
   scryfallCard,
+  SLD_2123_ID,
 } from "@/lib/__fixtures__/esper-sentinel-prints";
 import {
   historyKey,
   keyedHistoryReader,
 } from "@/lib/__fixtures__/keyed-history";
 import { CURRENCY_COPY } from "@/lib/copy/currency";
+import { SHARE_COPY } from "@/lib/copy/share";
 import {
   defaultEvaluationDeps,
   type EvaluationDeps,
@@ -41,7 +43,7 @@ import {
   type ReactNode,
 } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import ResultPage, { metadata } from "./page";
+import ResultPage, { generateMetadata } from "./page";
 import { ResultPanel } from "./result-panel";
 import { ResultSlot, SlotSkeleton } from "./result-slot";
 
@@ -169,9 +171,16 @@ describe("params rejected before any Scryfall call (T19, AC-9)", () => {
     },
   );
 
-  test("metadata: robots noindex, nofollow (C1.28 = A)", () => {
-    expect(metadata.robots).toEqual({ index: false, follow: false });
-    expect(metadata.title).toBe("Evaluation");
+  // S7.1 (Deviation 3): the static "Evaluation" title is replaced by
+  // generateMetadata's ruled preview title; noindex stays (C1.28 = A).
+  test("metadata: robots noindex, nofollow, and the generic preview title for invalid params, with no Scryfall call", async () => {
+    const meta = await generateMetadata({
+      params: Promise.resolve({ card: "Esper%20Sentinel" }),
+      searchParams: Promise.resolve({ price: "abc" }),
+    });
+    expect(meta.robots).toEqual({ index: false, follow: false });
+    expect(meta.title).toEqual({ absolute: SHARE_COPY.ogTitleGeneric });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
@@ -741,5 +750,128 @@ describe("the page's currency (S2.9 critique)", () => {
     expect(providerOf(await page("Esper%20Sentinel", {})).rateNotice).toBe(
       false,
     );
+  });
+});
+
+// --- S7.1 T5's page half (AC-3) and T6 (AC-5): share-shaped URLs ----------
+describe("a shared link on the page (S7.1 T5, AC-3)", () => {
+  const RATE = { rateE4: 13700, date: "2026-12-12" };
+  const okRate = async () => ({ status: "ok" as const, ...RATE });
+
+  test("a CAD link opened with a USD preference renders in CAD: CA$ and 100.00, the query in CAD", async () => {
+    currencyState.preference = "usd";
+    currencyState.rate = RATE;
+    esperFetch();
+    const search = {
+      price: "100.00",
+      cur: "cad",
+      finish: "normal",
+      printing: MH2_12_ID,
+    };
+    searchParams.current = new URLSearchParams(search).toString();
+    const tree = await page("Esper%20Sentinel", search);
+    const panel = elementsIn(tree).find((e) => e.type === ResultPanel)!;
+    expect((panel.props as { query: EvaluationQuery }).query.currency).toEqual({
+      price: "cad",
+      display: "cad",
+    });
+    render(
+      await resolvePanels(tree, {
+        ...defaultEvaluationDeps,
+        reader: emptyHistoryReader,
+        rate: okRate,
+        log: vi.fn(),
+      }),
+    );
+    // The entry form's field and the price dock's: both CAD, as typed.
+    const fields = screen.getAllByRole("textbox", { name: "Your price" });
+    expect(fields.length).toBeGreaterThan(0);
+    for (const field of fields) {
+      expect(field).toHaveValue("100.00");
+      expect(
+        field.parentElement!.querySelector(".mm-currency-prefix"),
+      ).toHaveTextContent("CA$");
+    }
+    expect(document.querySelector(".mm-rec-panel")).not.toBeNull();
+  });
+});
+
+describe("tampered share links (S7.1 T6, AC-5)", () => {
+  const SHARED = {
+    price: "74.99",
+    cur: "usd",
+    finish: "normal",
+    printing: MH2_12_ID,
+  };
+
+  test.each<[string, Record<string, string>]>([
+    ["(a) price=abc", { ...SHARED, price: "abc" }],
+    ["(b) finish=etched", { ...SHARED, finish: "etched" }],
+    ["(c) cur=eur", { ...SHARED, cur: "eur" }],
+    ["(d) printing=not-an-id", { ...SHARED, printing: "not-an-id" }],
+    ["(h) price=100001", { ...SHARED, price: "100001" }],
+  ])(
+    "%s: the prefilled form with the validation message and no Scryfall call",
+    async (_name, search) => {
+      const tree = await page("Esper%20Sentinel", search);
+      expect(elementsIn(tree).some((e) => e.type === ResultPanel)).toBe(false);
+      render(tree);
+      expect(cardInput()).toHaveValue("Esper Sentinel");
+      expect(screen.getByText(UI_COPY.validationError)).toBeInTheDocument();
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  test("(e) a well-formed unknown printing evaluates the default printing (S2.3 AC-9)", async () => {
+    esperFetch();
+    const search = {
+      ...SHARED,
+      printing: "00000000-0000-4000-8000-000000000000",
+    };
+    searchParams.current = new URLSearchParams(search).toString();
+    await renderSettled("Esper%20Sentinel", search);
+    expect(selectorButton(UI_COPY.printingLabel)).toHaveTextContent(
+      "Modern Horizons 2 (MH2) · #12",
+    );
+    expect(
+      screen.getByRole("button", { name: SHARE_COPY.button }),
+    ).toBeInTheDocument();
+  });
+
+  test("(f) a name that no longer resolves renders the shipped not-found state", async () => {
+    fetchMock.mockResolvedValue(scryfall404());
+    await renderSettled("Zzzz%20Gone", SHARED);
+    expect(screen.getByText(UI_COPY.cardNotFound)).toBeInTheDocument();
+    expect(UI_COPY.cardNotFound).toBe("Couldn't find that card");
+    expect(
+      screen.queryByRole("button", { name: SHARE_COPY.button }),
+    ).toBeNull();
+  });
+
+  test("(g) price=100&cur=cad with no usable rate renders the currency-unavailable message", async () => {
+    esperFetch();
+    await renderSettled(
+      "Esper%20Sentinel",
+      { ...SHARED, price: "100", cur: "cad" },
+      { rate: async () => ({ status: "unavailable", why: "missing" }) },
+    );
+    expect(
+      screen.getAllByText(CURRENCY_COPY.unavailable).length,
+    ).toBeGreaterThan(0);
+    expect(
+      document.querySelector('[data-status="currency_unavailable"]'),
+    ).not.toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: SHARE_COPY.button }),
+    ).toBeNull();
+  });
+
+  test("a foil-only share link (SLD #2123) evaluates that printing", async () => {
+    esperFetch();
+    const search = { ...SHARED, finish: "foil", printing: SLD_2123_ID };
+    searchParams.current = new URLSearchParams(search).toString();
+    await renderSettled("Esper%20Sentinel", search);
+    expect(document.querySelector(".mm-card-set")).toHaveTextContent("#2123");
   });
 });

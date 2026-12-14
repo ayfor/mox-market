@@ -1,0 +1,98 @@
+/* ─────────────────────────────────────────────────────────
+   Mox Market V2 — F7's actions row and Share button (S7.1d4, S7.1d10).
+   The row sits between the Disagree line and the disclaimer and wraps, so
+   S6.1's "Add to list" joins it. Share is a secondary action: the
+   sapphire-tinted fill and stroke of the design language's secondary CTA,
+   never solid ruby, so it does not compete with the nav CTA. Tokens only
+   (color-mix over var(--mox-sapphire); tokens.css has no sapphire tint).
+   The status line is always present at the button's height, on its line,
+   so a confirmation moves nothing. The sticky price dock is untouched.
+   ───────────────────────────────────────────────────────── */
+
+.mm-rec-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.mm-share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.mm-share-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--mox-sapphire) 50%, transparent);
+  border-radius: var(--mox-radius-md);
+  background: color-mix(in srgb, var(--mox-sapphire) 20%, transparent);
+  color: var(--fg-primary);
+  font: var(--ts-body-sm);
+  cursor: pointer;
+}
+
+.mm-share-button:hover {
+  border-color: var(--mox-sapphire-bright);
+}
+
+.mm-share-button:focus-visible {
+  outline: 2px solid var(--mox-sapphire-bright);
+  outline-offset: 2px;
+}
+
+.mm-share-status {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  margin: 0;
+  color: var(--fg-secondary);
+  font: var(--ts-body-sm);
+}
+
+.mm-share-manual {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-basis: 100%;
+  max-width: 520px;
+}
+
+.mm-share-label {
+  color: var(--fg-secondary);
+  font: var(--ts-caption);
+}
+
+.mm-share-field {
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--glass-stroke);
+  border-radius: var(--mox-radius-md);
+  background: var(--glass-surface);
+  color: var(--fg-primary);
+  font: var(--ts-body-sm);
+  outline: none;
+}
+
+.mm-share-field:focus-visible {
+  outline: 2px solid var(--mox-sapphire-bright);
+  outline-offset: 2px;
+}
+
+/* Phones (S2.5): 44 px targets and 16 px field text so iOS does not zoom. */
+@media (max-width: 767px) {
+  .mm-share-button,
+  .mm-share-status,
+  .mm-share-field {
+    min-height: 44px;
+  }
+
+  .mm-share-field {
+    font-size: 16px;
+  }
+}

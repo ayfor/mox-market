@@ -8,6 +8,10 @@
 // the graph, the dock's starting amount) and the data footer names the rate
 // and its date once; percentages never change. A CAD price with no usable
 // rate is a message panel (currency_unavailable, Deviation 2).
+//
+// S7.1: every ok panel (Buy, Fair, Wait, insufficient data) carries the
+// actions row with Share, after the Disagree line and before the
+// disclaimer; the message panels carry none.
 import { CategoryChips } from "@/components/category-chips";
 import { DisagreeControl } from "@/components/disagree-control";
 import { PriceDock } from "@/components/price-dock";
@@ -15,10 +19,12 @@ import {
   LogTriggerHandoff,
   RecommendationLogger,
 } from "@/components/recommendation-logger";
+import { ResultActions } from "@/components/result-actions";
 import {
   SelectionControls,
   type SelectionOption,
 } from "@/components/selection-controls";
+import { ShareAction } from "@/components/share-action";
 import { CURRENCY_COPY } from "@/lib/copy/currency";
 import { RECOMMENDATION_DISCLAIMER, SOURCE_LABEL } from "@/lib/copy/legal";
 import {
@@ -46,6 +52,7 @@ import { FALLBACK_NOTICE, fillTemplate } from "@/lib/recommendation/copy";
 import type { ShockAnnotation } from "@/lib/recommendation/types";
 import { FINISH_LABELS, UI_COPY } from "@/lib/recommendation/ui-copy";
 import { getCardImageUri } from "@/lib/scryfall";
+import { shareHref } from "@/lib/share-href";
 import { logRecommendation } from "./actions";
 import { LookupMiss } from "./lookup-miss";
 import { PriceGraph } from "./price-graph";
@@ -193,7 +200,14 @@ function printingChip(printing: EvaluatedPrinting): string {
   });
 }
 
-function OkView({ evaluation }: { evaluation: OkEvaluation }) {
+function OkView({
+  evaluation,
+  typedCard,
+}: {
+  evaluation: OkEvaluation;
+  /** The query's card, the share link's path only if the resolved name fails the guard. */
+  typedCard?: string;
+}) {
   const { printing, recommendation, requestedFinish, historyUnavailable } =
     evaluation;
   const { kind, confidence, reason, signals } = recommendation;
@@ -249,6 +263,10 @@ function OkView({ evaluation }: { evaluation: OkEvaluation }) {
             )}
             <p className="mm-rec-reason">{reasonText}</p>
             <DisagreeControl />
+            {/* F7 (S7.1d4): after the Disagree line, before the disclaimer. */}
+            <ResultActions>
+              <ShareAction href={shareHref(evaluation, typedCard)} />
+            </ResultActions>
             <p className="mm-rec-disclaimer">{RECOMMENDATION_DISCLAIMER}</p>
             {signals.fallbackNotice && (
               <p className="mm-rec-notice" role="note">
@@ -336,7 +354,7 @@ export function ResultView({
           request={logRequestOf(query, evaluation)}
           action={logRecommendation}
         >
-          <OkView evaluation={evaluation} />
+          <OkView evaluation={evaluation} typedCard={query.card} />
         </RecommendationLogger>
       );
     case "error":

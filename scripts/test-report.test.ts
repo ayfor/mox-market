@@ -140,6 +140,16 @@ const S52_TEST_FILES = [
   "tests/contract/disagree-reason-unread.test.ts",
 ] as const;
 
+/** S7.1 T17: every test file S7.1 adds, all F7's. */
+const S71_TEST_FILES = [
+  "src/lib/copy/share.test.ts",
+  "src/lib/share-href.test.ts",
+  "src/lib/scryfall-named-cache.test.ts",
+  "src/app/[card]/share-metadata.test.ts",
+  "src/components/share-action.test.tsx",
+  "src/components/share-action-css.test.ts",
+] as const;
+
 describe("featureOf", () => {
   test.each<readonly [string, string]>([
     ["src/lib/price-history/reader.test.ts", "F0 · Price History"],
@@ -173,6 +183,12 @@ describe("featureOf", () => {
     // S5.2 T18: this story's new test files map to F5, the session module too.
     ...S52_TEST_FILES.map((file) => [file, "F5 · Recommendation Log"] as const),
     ["src/lib/session/x.test.ts", "F5 · Recommendation Log"],
+    // S7.1 T17: this story's new test files map to F7, ahead of F2's
+    // src/components/ and scryfall patterns; the page and panel tests it
+    // edits stay F2's.
+    ...S71_TEST_FILES.map((file) => [file, "F7 · Sharing"] as const),
+    ["src/components/result-actions.test.tsx", "F7 · Sharing"],
+    ["src/app/[card]/result-view.test.tsx", "F2 · Live Evaluation"],
     ["src/app/[card]/page.test.tsx", "F2 · Live Evaluation"],
     ["src/app/evaluate/form.test.tsx", "F2 · Live Evaluation"],
     ["src/app/api/cards/route.test.ts", "F2 · Live Evaluation"],
@@ -395,6 +411,17 @@ describe("featureOf", () => {
     }
   });
 
+  test("the committed docs/test-report.md lists S7.1's test files under F7 (S7.1 T17)", () => {
+    const report = readFileSync(
+      path.join(__dirname, "..", "docs", "test-report.md"),
+      "utf8",
+    );
+    expect(report).not.toMatch(/\|\s*Unmapped\s*\|/);
+    for (const file of S71_TEST_FILES) {
+      expect(report, file).toContain(`| \`${file}\` | F7 · Sharing |`);
+    }
+  });
+
   test("an unknown path is Unmapped", () => {
     expect(featureOf("src/lib/throttle.test.ts")).toBe("Unmapped");
     expect(featureOf("")).toBe("Unmapped");
@@ -420,7 +447,7 @@ describe("typeOf", () => {
 });
 
 describe("renderReport", () => {
-  test("lists features in the order F0, F1, F2, F3, F4, F5, Unmapped", () => {
+  test("lists features in the order F0, F1, F2, F3, F4, F5, F7, Unmapped", () => {
     expect(FEATURE_ORDER).toEqual([
       "F0 · Price History",
       "F1 · Recommendation Engine",
@@ -428,10 +455,12 @@ describe("renderReport", () => {
       "F3 · Market Adjustments",
       "F4 · Card Classification",
       "F5 · Recommendation Log",
+      "F7 · Sharing",
       "Unmapped",
     ]);
     const files = [
       "src/lib/throttle.test.ts",
+      "src/components/share-action.test.tsx",
       "src/lib/recommendation-log/a.test.ts",
       "src/lib/classification/a.test.ts",
       "src/lib/recommendation/trend.test.ts",

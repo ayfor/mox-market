@@ -71,3 +71,11 @@ export const AUTOCOMPLETE_MAX_QUEUE_MS = 1_000;
 
 /** getAllPrintings stops with an error past this many pages (S2.1d7). */
 export const MAX_PRINT_PAGES = 20;
+
+/**
+ * The Scryfall named lookup's cross-request cache lifetime, one hour
+ * (S7.1d11; F7 §Functionality, C4.09): a link unfurl by Discord, Slack and
+ * iMessage together costs at most one named lookup per card name per hour.
+ * Only identity fields are cached; prices are stripped (S7.1d12).
+ */
+export const NAMED_LOOKUP_REVALIDATE_SECONDS = 3_600;

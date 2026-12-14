@@ -4,6 +4,7 @@
 // the pure price normaliser only.
 import type { Currency } from "@/lib/currency/consts";
 import { normalisePrice } from "@/lib/evaluation/result-params";
+import type { ShownFinish } from "@/lib/recommendation/ui-copy";
 
 /**
  * `/{card}?price={price}`: the card trimmed and encoded as one path segment,
@@ -16,15 +17,22 @@ import { normalisePrice } from "@/lib/evaluation/result-params";
  * it, so a shared link evaluates the same for every viewer; without it the
  * link is the pre-S2.9 USD link. It validates nothing: callers run
  * checkEntry first, so it never sees an empty or dot-segment card.
+ *
+ * A `finish` (S7.1d1) adds `&finish={finish}` after `cur` and before
+ * `printing`, the order selectionHref uses; the Share button passes the
+ * evaluated finish so the recipient evaluates what the sharer saw. Without
+ * it the output is byte-identical to the pre-S7.1 builder.
  */
 export function resultHref(
   card: string,
   price: string,
   printing?: string,
   currency?: Currency,
+  finish?: ShownFinish,
 ): string {
   let href = `/${encodeURIComponent(card.trim())}?price=${encodeURIComponent(normalisePrice(price))}`;
   if (currency !== undefined) href += `&cur=${currency}`;
+  if (finish !== undefined) href += `&finish=${finish}`;
   return printing ? `${href}&printing=${encodeURIComponent(printing)}` : href;
 }
 
