@@ -258,9 +258,27 @@ SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
  WHERE n.nspname = 'public' AND c.relkind IN ('r','p') AND NOT c.relrowsecurity;
 ```
 
-Then re-run the Security Advisor (dashboard, Advisors, Security). Expect no `rls_disabled_in_public` finding. Eight `rls_enabled_no_policy` notices at INFO level are expected and intended: no policy means deny-all for `anon` and `authenticated`.
+A view, materialized view, foreign table or `SECURITY DEFINER` function in `public` reads as its owner, so it would expose rows that row level security hides on the table itself. None exists today, and the guard test fails on any a later migration adds. This second check, also in the SQL editor, should return zero rows too:
 
-**During step (c)**, run nothing else against production (no second migrate command, no Table Editor open on `_prisma_migrations`, `tracked_cards` or `price_snapshots`). Each `ALTER TABLE` waits for any open transaction on its table; nothing in the live app touches these three, so in practice the deploy takes about a second. If it sits for more than a minute, press Ctrl-C: the transaction rolls back and nothing changes, then follow the failure steps below.
+```sql
+SELECT c.relname, c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE n.nspname = 'public' AND c.relkind IN ('v','m','f')
+   AND NOT (c.relkind = 'v' AND 'security_invoker=true' = ANY (coalesce(c.reloptions, '{}')))
+UNION ALL
+SELECT p.proname, 'function' FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+ WHERE n.nspname = 'public' AND p.prosecdef;
+```
+
+Then re-run the Security Advisor (dashboard, Advisors, Security). It also covers objects created outside migrations (for example `security_definer_view`). Expect no `rls_disabled_in_public` finding. Eight `rls_enabled_no_policy` notices at INFO level are expected and intended: no policy means deny-all for `anon` and `authenticated`.
+
+**During step (c)**, run nothing else against production (no second migrate command, no Table Editor open on `_prisma_migrations`, `tracked_cards` or `price_snapshots`). Each `ALTER TABLE` waits for any open transaction on its table; nothing in the live app touches these three, so in practice the deploy takes about a second. `0004` sets `lock_timeout` to 10 s inside its transaction, so if another session holds one of the three, the deploy fails after about 10 s with nothing changed (Prisma may print "current transaction is aborted"); then follow the failure steps below. Do not press Ctrl-C. One Ctrl-C is ignored; a second exits the CLI but leaves its statement running on the server, still holding Prisma's advisory lock, so `migrate resolve` would time out with P1002 until that statement ends (it ends by itself within the same 10 s). If the CLI was interrupted anyway, run this read-only query in the SQL editor until it returns zero rows (end a stuck row with `SELECT pg_terminate_backend(<pid>);`), confirm with the zero-row check below that the three tables are still listed as open, and only then follow the failure steps:
+
+```sql
+SELECT pid, state, wait_event_type, left(query, 80) AS query FROM pg_stat_activity
+ WHERE pid <> pg_backend_pid()
+   AND (query ILIKE '%ENABLE ROW LEVEL SECURITY%'
+        OR pid IN (SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND objid = 72707369));
+```
 
 **If step (c) fails:** stop. Because `0004` is one transaction, no table changed; Prisma marks it failed and a second deploy refuses with P3009. With the same inline prefix, run `migrate status` to confirm, then `migrate resolve --rolled-back 0004_rls_legacy_tables`, find the cause with Bitey, and only then re-run step (c). Prisma may print "current transaction is aborted" instead of the first error. A `42501 must be owner of table` error means a table is not owned by the role applying the migration; (c1) should have caught it.
 

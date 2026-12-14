@@ -277,8 +277,11 @@ describe.skipIf(!server.reachable)(
 
     // T5 (AC-3): Supabase's anon and authenticated stand-in. RLS with no
     // policy hides every row from it and refuses its inserts; its updates
-    // and deletes match nothing rather than raising.
-    test("a granted role without BYPASSRLS can neither read nor write the three (T5)", async () => {
+    // and deletes match nothing rather than raising. Those four are the only
+    // statements the Data API (PostgREST) issues. Critique SEC-2: RLS does
+    // not cover TRUNCATE, so under Supabase's default GRANT ALL the role can
+    // still empty the tables by direct SQL; the optional REVOKE removes that.
+    test("a granted role without BYPASSRLS can neither read nor write the three through the Data API's statements; TRUNCATE is not covered by RLS (T5)", async () => {
       const probe = roleName("anon");
       await withClient(db.adminUrl, async (c) => {
         await c.query(`CREATE ROLE "${probe}" NOLOGIN NOBYPASSRLS`);
@@ -318,6 +321,19 @@ describe.skipIf(!server.reachable)(
               const deleted = await c.query(`DELETE FROM "${table}"`);
               expect(deleted.rowCount, `DELETE ${table}`).toBe(0);
             }
+            // Critique SEC-2: TRUNCATE succeeds under GRANT ALL despite RLS.
+            await c.query(
+              `TRUNCATE "tracked_cards", "price_snapshots", "_prisma_migrations"`,
+            );
+            await c.query("RESET ROLE");
+            const emptied = await c.query(
+              `SELECT (SELECT count(*)::int FROM tracked_cards) AS cards,
+                      (SELECT count(*)::int FROM price_snapshots) AS snapshots,
+                      (SELECT count(*)::int FROM _prisma_migrations) AS migrations`,
+            );
+            expect(emptied.rows).toEqual([
+              { cards: 0, snapshots: 0, migrations: 0 },
+            ]);
           } finally {
             await c.query("ROLLBACK");
           }
@@ -371,6 +387,111 @@ describe.skipIf(!server.reachable)(
       });
       expect(await v1Rows(db.url)).toEqual(before);
     });
+  },
+);
+
+// S0.4 T4b (Critique MIG-1; S0.4d2 as revised): a lock wait during the
+// production apply. The URL here carries no lock_timeout (production's apply
+// command has none) and only a statement_timeout longer than the migration's
+// own lock timeout, so the bound comes from 0004 itself. Another session holds
+// a read on _prisma_migrations, the worst case: the first two ALTERs succeed
+// and the third waits. 0004's SET LOCAL lock_timeout must end the wait inside
+// Prisma's live session, leave no backend waiting or holding Prisma's advisory
+// lock, and leave the README's resolve --rolled-back step working while the
+// blocker is still open.
+const PRISMA_ADVISORY_LOCK = 72707369;
+const MIGRATION_LOCK_TIMEOUT_MS = 10_000;
+
+describe.skipIf(!server.reachable)(
+  "a lock wait during 0004 fails fast, leaves nothing behind, and recovers as the README says (T4b)",
+  () => {
+    const serverUrl = server.url!;
+    let db: OwnerScratch;
+    let blocker: pg.Client | undefined;
+
+    beforeAll(async () => {
+      db = await ownerScratch(serverUrl, "mox_s04_lock", UP_TO_0003);
+    });
+
+    afterAll(async () => {
+      await blocker?.query("ROLLBACK").catch(() => undefined);
+      await blocker?.end().catch(() => undefined);
+      await db?.drop();
+    });
+
+    test(
+      "deploy fails on the migration's lock timeout, no orphan backend, resolve works with the blocker still open, then deploy turns the three on",
+      { timeout: 120_000 },
+      async () => {
+        const noLockTimeout = new URL(db.url);
+        noLockTimeout.searchParams.set("options", "-c statement_timeout=40000");
+
+        blocker = new pg.Client({ connectionString: db.adminUrl });
+        await blocker.connect();
+        await blocker.query("BEGIN");
+        await blocker.query(`SELECT count(*) FROM "_prisma_migrations"`);
+
+        const bad = timedCli(["migrate", "deploy"], noLockTimeout.toString());
+        expect(bad.status, bad.output).not.toBeNull();
+        expect(bad.status, bad.output).not.toBe(0);
+        expect(bad.ms).toBeGreaterThanOrEqual(MIGRATION_LOCK_TIMEOUT_MS - 500);
+        expect(bad.ms).toBeLessThan(MIGRATION_LOCK_TIMEOUT_MS + 10_000);
+        // Prisma 7.5 reports the follow-up error, not the lock timeout itself
+        // (the README says so); the elapsed time above pins the cause.
+        expect(bad.output).toMatch(
+          /lock timeout|current transaction is aborted/i,
+        );
+
+        // Nothing is left waiting or holding Prisma's advisory lock, and the
+        // first two tables are not left locked.
+        await withClient(db.adminUrl, async (c) => {
+          const waiting = await c.query(
+            `SELECT pid FROM pg_stat_activity
+              WHERE datname = current_database() AND pid <> pg_backend_pid()
+                AND query ILIKE '%ENABLE ROW LEVEL SECURITY%'`,
+          );
+          expect(waiting.rows).toEqual([]);
+          const advisory = await c.query(
+            `SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND objid = $1`,
+            [PRISMA_ADVISORY_LOCK],
+          );
+          expect(advisory.rows).toEqual([]);
+        });
+        await withClient(db.url, async (c) => {
+          const { rows } = await c.query(
+            `SELECT (SELECT count(*)::int FROM tracked_cards) AS cards,
+                    (SELECT count(*)::int FROM price_snapshots) AS snapshots`,
+          );
+          expect(rows).toEqual([{ cards: 0, snapshots: 0 }]);
+          expect(await rowSecurity(c)).toEqual(allOff);
+        });
+        expect(await migrationRows(db.url)).toEqual([
+          ...UP_TO_0003.map((migration_name) => ({
+            migration_name,
+            finished: true,
+            rolled_back: false,
+          })),
+          { migration_name: MIGRATION, finished: false, rolled_back: false },
+        ]);
+
+        const resolved = timedCli(
+          ["migrate", "resolve", "--rolled-back", MIGRATION],
+          db.url,
+        );
+        expect(resolved.status, resolved.output).toBe(0);
+
+        await blocker.query("ROLLBACK");
+        await blocker.end();
+        blocker = undefined;
+
+        const fixed = timedCli(["migrate", "deploy"], db.url);
+        expect(fixed.status, fixed.output).toBe(0);
+        expect(fixed.output).toContain(MIGRATION);
+        await withClient(db.url, async (c) => {
+          expect(await rowSecurity(c)).toEqual(allOn);
+        });
+      },
+    );
   },
 );
 

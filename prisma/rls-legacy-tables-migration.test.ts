@@ -1,6 +1,7 @@
 // S0.4 T1 (AC-1; S0.4d1, S0.4d2): 0004_rls_legacy_tables checked as text.
-// Its statements are exactly, in order, BEGIN, row level security on V1's
-// two tables and on _prisma_migrations (IF EXISTS), and COMMIT; no policy, no
+// Its statements are exactly, in order, BEGIN, SET LOCAL lock_timeout = '10s'
+// (S0.4d2 as revised by Critique MIG-1), row level security on V1's two
+// tables and on _prisma_migrations (IF EXISTS), and COMMIT; no policy, no
 // FORCE, nothing destructive. schema.prisma is unchanged in substance,
 // because Prisma cannot express row level security (S0.4d9). The checker is
 // exercised against planted statements so a weakened rule is noticed.
@@ -21,6 +22,7 @@ const schema = readFileSync(path.join(__dirname, "schema.prisma"), "utf8");
 
 const EXPECTED = [
   "BEGIN",
+  "SET LOCAL lock_timeout = '10s'",
   `ALTER TABLE "tracked_cards" ENABLE ROW LEVEL SECURITY`,
   `ALTER TABLE "price_snapshots" ENABLE ROW LEVEL SECURITY`,
   `ALTER TABLE IF EXISTS "_prisma_migrations" ENABLE ROW LEVEL SECURITY`,
@@ -58,13 +60,13 @@ function migrationFindings(text: string): string[] {
     if (new RegExp(`\\b${word}\\b`, "i").test(body)) findings.push(word);
   }
   if (JSON.stringify(statements(text)) !== JSON.stringify(EXPECTED)) {
-    findings.push("statements: not exactly the five, in order");
+    findings.push("statements: not exactly the six, in order");
   }
   return findings;
 }
 
 describe("0004_rls_legacy_tables (T1, AC-1)", () => {
-  test("the statements are exactly BEGIN, the three ENABLE ROW LEVEL SECURITY, COMMIT, in order", () => {
+  test("the statements are exactly BEGIN, SET LOCAL lock_timeout, the three ENABLE ROW LEVEL SECURITY, COMMIT, in order", () => {
     expect(statements(sql)).toEqual(EXPECTED);
   });
 
@@ -132,13 +134,28 @@ describe("the T1 checker notices what it must (negative cases)", () => {
     ['REVOKE ALL ON "tracked_cards" FROM PUBLIC;', "REVOKE"],
     [
       'ALTER TABLE "price_history" ENABLE ROW LEVEL SECURITY;',
-      "statements: not exactly the five, in order",
+      "statements: not exactly the six, in order",
     ],
   ])("%j → %s", (extra, finding) => {
     const text = planted(extra);
     expect(text).not.toBe(sql);
     expect(migrationFindings(text)).toContain(finding);
   });
+
+  test.each([
+    ["dropped", ""],
+    ["unbounded", "SET LOCAL lock_timeout = '0'"],
+    ["session-wide", "SET lock_timeout = '10s'"],
+  ])(
+    "a %s lock timeout is reported (Critique MIG-1)",
+    (_label, replacement) => {
+      const text = sql.replace("SET LOCAL lock_timeout = '10s';", replacement);
+      expect(text).not.toBe(sql);
+      expect(migrationFindings(text)).toContain(
+        "statements: not exactly the six, in order",
+      );
+    },
+  );
 
   test("FORCE ROW LEVEL SECURITY in place of ENABLE is reported", () => {
     const text = sql.replace(
@@ -149,7 +166,7 @@ describe("the T1 checker notices what it must (negative cases)", () => {
     expect(migrationFindings(text)).toEqual(
       expect.arrayContaining([
         "FORCE",
-        "statements: not exactly the five, in order",
+        "statements: not exactly the six, in order",
       ]),
     );
   });

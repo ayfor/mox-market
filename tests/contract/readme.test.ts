@@ -795,6 +795,32 @@ COMMIT;`,
     expect(production).toMatch(/leaves `0004` recorded as applied/);
   });
 
+  // Critique MIG-1: 0004 bounds its own lock wait; Ctrl-C is not the remedy.
+  test("the lock-wait note names 0004's 10 s lock timeout, warns off Ctrl-C, and gives the leftover-backend query", () => {
+    expect(production).toMatch(/`lock_timeout` to 10 s inside its transaction/);
+    expect(production).not.toMatch(/press Ctrl-C: the transaction rolls back/);
+    expect(production).toMatch(/Do not press Ctrl-C/);
+    expect(production).toContain(
+      `SELECT pid, state, wait_event_type, left(query, 80) AS query FROM pg_stat_activity
+ WHERE pid <> pg_backend_pid()
+   AND (query ILIKE '%ENABLE ROW LEVEL SECURITY%'
+        OR pid IN (SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND objid = 72707369));`,
+    );
+    expect(production).toMatch(/P1002/);
+  });
+
+  // Critique SEC-1: the zero-row check also covers what bypasses RLS.
+  test("the bypass check (views, materialized views, foreign tables, SECURITY DEFINER functions) appears verbatim", () => {
+    expect(production).toContain(
+      `SELECT c.relname, c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE n.nspname = 'public' AND c.relkind IN ('v','m','f')
+   AND NOT (c.relkind = 'v' AND 'security_invoker=true' = ANY (coalesce(c.reloptions, '{}')))
+UNION ALL
+SELECT p.proname, 'function' FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+ WHERE n.nspname = 'public' AND p.prosecdef;`,
+    );
+  });
+
   test("says re-run the Security Advisor, one transaction, no pg_dump, and the failure path", () => {
     expect(production).toContain("Security Advisor");
     expect(production).toContain("rls_disabled_in_public");
