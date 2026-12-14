@@ -1,6 +1,6 @@
 # Mox Market — Entity relationship diagram
 
-> Living ERD. Update it in the same branch as any migration: `tests/contract/erd.test.ts` fails until every model, column, relation and enum in `prisma/schema.prisma` appears here. Seeded by S1.1 (`0000_baseline`); extended by S0.1 (`0001_price_history`), S5.1 (`0002_recommendation_log`) and S2.9 (`0003_reference_rates`).
+> Living ERD. Update it in the same branch as any migration: `tests/contract/erd.test.ts` fails until every model, column, relation and enum in `prisma/schema.prisma` appears here. Seeded by S1.1 (`0000_baseline`); extended by S0.1 (`0001_price_history`), S5.1 (`0002_recommendation_log`), S2.9 (`0003_reference_rates`) and S0.4 (`0004_rls_legacy_tables`, row level security only).
 
 Entity names are the database table names (`@@map`) and attribute names are the database column names (`@map`), not the Prisma field names. An enum-typed attribute's type is the enum's database name (`@@map`); Mermaid's `erDiagram` has no enum construct, so the enums and their values are listed under [Enums](#enums).
 
@@ -99,6 +99,7 @@ Indexes and settings:
 - Hand-added in `0001_price_history` (Prisma's schema cannot express them): `price_history_price_cents_check` `CHECK (price_cents > 0)`, and `price_history`'s `autovacuum_vacuum_scale_factor = 0.02` and `autovacuum_vacuum_insert_scale_factor = 0.02` (C2-A.8), and row level security enabled with no policy on all three F0 tables, so Supabase's `anon` and `authenticated` roles can neither read nor write them while the owning role is unaffected (S0.1 ADV.7). The whole migration is one transaction (S0.1 ADV.2).
 - `recommendation_log_created_at_idx` on `recommendation_log (created_at)`, for the daily breaker's count, and `recommendation_log_kind_params_version_idx` on `recommendation_log (kind, params_version)`. `0002_recommendation_log` hand-adds row level security with no policy and runs as one transaction, as `0001` does (S5.1d3).
 - `reference_rates_pkey` on `reference_rates (series, date)`, the table's only index, which serves its one read (the newest row on or before a date). `0003_reference_rates` hand-adds `reference_rates_rate_e4_check` `CHECK (rate_e4 BETWEEN 5000 AND 30000)` and row level security with no policy, in one transaction (S2.9d6).
+- `0004_rls_legacy_tables` (S0.4) changes no column or index: it turns on row level security, with no policy and no `FORCE`, for V1's `tracked_cards` and `price_snapshots` and for Prisma's own `_prisma_migrations`, so every table in `public` has it on; `prisma/rls-guard.int.test.ts` fails naming any table that does not.
 
 ## Enums
 

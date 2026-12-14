@@ -140,8 +140,9 @@ describe("0001_price_history (T1)", () => {
     expect(sql).not.toMatch(/FOREIGN KEY|REFERENCES/i);
   });
 
-  // S5.1 T1: 0002_recommendation_log follows 0001.
-  test("migration directories are exactly 0000_baseline, 0001_price_history, 0002_recommendation_log, 0003_reference_rates, one per prefix", () => {
+  // S5.1 T1: 0002_recommendation_log follows 0001. S2.9 added 0003 and S0.4
+  // (T8) adds 0004_rls_legacy_tables.
+  test("migration directories are exactly 0000_baseline, 0001_price_history, 0002_recommendation_log, 0003_reference_rates, 0004_rls_legacy_tables, one per prefix", () => {
     const dirs = readdirSync(MIGRATIONS, { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .map((d) => d.name)
@@ -151,6 +152,7 @@ describe("0001_price_history (T1)", () => {
       "0001_price_history",
       "0002_recommendation_log",
       "0003_reference_rates",
+      "0004_rls_legacy_tables",
     ]);
     const prefixes = dirs.map((d) => d.slice(0, 4));
     expect(new Set(prefixes).size).toBe(prefixes.length);

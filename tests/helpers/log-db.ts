@@ -22,7 +22,42 @@ export const ALL_MIGRATIONS = [
   "0001_price_history",
   "0002_recommendation_log",
   "0003_reference_rates",
+  // S0.4 (T8): row level security on V1's tables and _prisma_migrations.
+  "0004_rls_legacy_tables",
 ] as const;
+
+/** V1's two tables, which 0004_rls_legacy_tables turned row level security on for. */
+export const V1_TABLES = ["price_snapshots", "tracked_cards"] as const;
+
+/**
+ * S0.4 T8 (S0.4d5): an earlier-table catalog as 0004 leaves it. Exactly
+ * `relrowsecurity: true` on V1's two `options` rows, nothing else, so a
+ * comparison against a database built before 0004 still fails on any other
+ * change. Throws when either V1 row is missing or already on.
+ */
+export function withV1RowSecurity<
+  T extends { options: { relname: string; relrowsecurity: boolean }[] },
+>(before: T): T {
+  const flipped = before.options.filter((row) =>
+    (V1_TABLES as readonly string[]).includes(row.relname),
+  );
+  if (
+    flipped.length !== V1_TABLES.length ||
+    flipped.some((row) => row.relrowsecurity)
+  ) {
+    throw new Error(
+      "withV1RowSecurity: expected V1's two tables with row level security off",
+    );
+  }
+  return {
+    ...before,
+    options: before.options.map((row) =>
+      (V1_TABLES as readonly string[]).includes(row.relname)
+        ? { ...row, relrowsecurity: true }
+        : row,
+    ),
+  };
+}
 
 /**
  * A scratch database with `keep` migrations deployed (every migration by default),

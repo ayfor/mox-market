@@ -15,7 +15,7 @@ import path from "node:path";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { withClient } from "../tests/helpers/local-db";
-import { migratedScratch } from "../tests/helpers/log-db";
+import { migratedScratch, withV1RowSecurity } from "../tests/helpers/log-db";
 import {
   CI_UNREACHABLE_TEST,
   createScratchDatabase,
@@ -41,6 +41,9 @@ const UP_TO_0002 = [
   "0001_price_history",
   "0002_recommendation_log",
 ];
+// S0.4 (T8, S0.4d6): an S2.9-era checkout, so "applies 0003 only" stays true
+// now that the real config also holds 0004_rls_legacy_tables.
+const UP_TO_0003 = [...UP_TO_0002, "0003_reference_rates"];
 
 /** The earlier tables' catalog: columns, constraints, indexes, options, enums. */
 async function earlierCatalog(c: pg.Client) {
@@ -161,13 +164,14 @@ describe.skipIf(!server.reachable)(
       );
     });
 
-    test("_prisma_migrations holds exactly the four, finished, in order", async () => {
+    // S0.4 (T8): the chain now ends with 0004_rls_legacy_tables.
+    test("_prisma_migrations holds exactly the five, finished, in order", async () => {
       const { rows } = await client.query(
         `SELECT migration_name, finished_at IS NOT NULL AS finished
            FROM _prisma_migrations ORDER BY started_at, migration_name`,
       );
       expect(rows).toEqual(
-        [...UP_TO_0002, "0003_reference_rates"].map((migration_name) => ({
+        [...UP_TO_0003, "0004_rls_legacy_tables"].map((migration_name) => ({
           migration_name,
           finished: true,
         })),
@@ -278,11 +282,13 @@ describe.skipIf(!server.reachable)(
       expect(policies.rows).toEqual([]);
     });
 
-    test("the earlier tables' catalog equals a database built from 0000 to 0002", async () => {
+    // S0.4 T8 (S0.4d5): apart from exactly 0004's row level security on
+    // V1's two tables.
+    test("the earlier tables' catalog equals a database built from 0000 to 0002, apart from 0004's row level security", async () => {
       const after = await earlierCatalog(client);
       const before = await withClient(reference.url, earlierCatalog);
       expect(after.options).toHaveLength(6);
-      expect(after).toEqual(before);
+      expect(after).toEqual(withV1RowSecurity(before));
     });
 
     test("a second deploy prints No pending migrations to apply", () => {
@@ -312,24 +318,21 @@ describe.skipIf(!server.reachable)(
 
       beforeAll(async () => {
         failing = await createScratchDatabase(serverUrl, "mox_s29_fail");
-        copy = migrationsCopy(
-          [...UP_TO_0002, "0003_reference_rates"],
-          (dir) => {
-            const file = path.join(
-              dir,
-              "migrations",
-              "0003_reference_rates",
-              "migration.sql",
-            );
-            const original = readFileSync(file, "utf8");
-            const planted = original.replace(
-              /\nCOMMIT;\n$/,
-              "\nSELECT 1/0;\n\nCOMMIT;\n",
-            );
-            expect(planted).not.toBe(original);
-            writeFileSync(file, planted);
-          },
-        );
+        copy = migrationsCopy(UP_TO_0003, (dir) => {
+          const file = path.join(
+            dir,
+            "migrations",
+            "0003_reference_rates",
+            "migration.sql",
+          );
+          const original = readFileSync(file, "utf8");
+          const planted = original.replace(
+            /\nCOMMIT;\n$/,
+            "\nSELECT 1/0;\n\nCOMMIT;\n",
+          );
+          expect(planted).not.toBe(original);
+          writeFileSync(file, planted);
+        });
       });
 
       afterAll(async () => {
@@ -365,12 +368,14 @@ describe.skipIf(!server.reachable)(
 );
 
 // README (c0), (c), (d) for 0003: a database at 0002 holding a row in every
-// earlier table gets 0003 alone from the real config.
+// earlier table gets 0003 alone from an S2.9-era checkout (0000 to 0003;
+// S0.4 T8 moved it off the real config, which now also holds 0004).
 describe.skipIf(!server.reachable)(
   "0003 applied incrementally to a populated database at 0002 (T14)",
   () => {
     const serverUrl = server.url!;
     let db: ScratchDatabase;
+    let s29: { dir: string; config: string };
 
     const SEED = [
       `INSERT INTO tracked_cards (id, name, "set", set_name, collector_number, created_at)
@@ -409,12 +414,14 @@ describe.skipIf(!server.reachable)(
         for (const sql of SEED) await c.query(sql);
       });
       before = await snapshot();
-      status = prismaCli(["migrate", "status"], db.url);
-      deploy = prismaCli(["migrate", "deploy"], db.url);
+      s29 = migrationsCopy(UP_TO_0003);
+      status = prismaCli(["migrate", "status", "--config", s29.config], db.url);
+      deploy = prismaCli(["migrate", "deploy", "--config", s29.config], db.url);
     });
 
     afterAll(async () => {
       if (db) await dropScratchDatabase(serverUrl, db.name);
+      if (s29) rmSync(s29.dir, { recursive: true, force: true });
     });
 
     test("(c0) status lists 0003 as the only pending migration", () => {
@@ -430,6 +437,7 @@ describe.skipIf(!server.reachable)(
       expect(deploy.status, deploy.output).toBe(0);
       expect(deploy.output).toContain("0003_reference_rates");
       for (const name of UP_TO_0002) expect(deploy.output).not.toContain(name);
+      expect(deploy.output).not.toContain("0004_rls_legacy_tables");
     });
 
     test("(d) the seeded rows are unchanged, one per earlier table", async () => {

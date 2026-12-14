@@ -36,6 +36,40 @@ function section(markdown: string, heading: string, level: number): string {
   return lines.slice(start + 1, end).join("\n");
 }
 
+/** A temporary checkout holding only `names` migrations (and an empty `extra`). */
+function withCheckout(
+  names: readonly string[],
+  fn: (dir: string) => void,
+  extra?: string,
+) {
+  const dir = mkdtempSync(path.join(tmpdir(), "mox-readme-"));
+  try {
+    for (const name of names) {
+      cpSync(
+        path.join(ROOT, "prisma", "migrations", name),
+        path.join(dir, "prisma", "migrations", name),
+        { recursive: true },
+      );
+    }
+    if (extra !== undefined) {
+      mkdirSync(path.join(dir, "prisma", "migrations", extra), {
+        recursive: true,
+      });
+    }
+    fn(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const S29_MIGRATIONS = [
+  "0000_baseline",
+  "0001_price_history",
+  "0002_recommendation_log",
+  "0003_reference_rates",
+] as const;
+const S04_MIGRATIONS = [...S29_MIGRATIONS, "0004_rls_legacy_tables"] as const;
+
 describe("README database flow (T22)", () => {
   const database = section(readme, "Database and migrations", 2);
 
@@ -228,7 +262,8 @@ describe("README 0002 production steps (S5.1 T16)", () => {
 
   test("the Database and migrations paragraph lists the migrations and says 0002 creates F5's table", () => {
     expect(database).toMatch(
-      /`0000_baseline` \(S1\.1\), `0001_price_history` \(S0\.1\), `0002_recommendation_log` \(S5\.1\), `0003_reference_rates` \(S2\.9\): four migrations/,
+      // S0.4 T10: the list now ends with 0004 (five migrations).
+      /`0000_baseline` \(S1\.1\), `0001_price_history` \(S0\.1\), `0002_recommendation_log` \(S5\.1\), `0003_reference_rates` \(S2\.9\), `0004_rls_legacy_tables` \(S0\.4\): five migrations/,
     );
     expect(database).toMatch(/`0002` creates F5's `recommendation_log` table/);
   });
@@ -595,8 +630,9 @@ describe("README 0003 production steps (S2.9 T15)", () => {
   const run = (cwd: string) =>
     execFileSync("sh", ["-c", check!], { cwd, encoding: "utf8" }).trim();
 
+  // S0.4 T10: five migrations since 0004.
   test("the Database and migrations paragraph says 0003 creates the reference-rate table", () => {
-    expect(database).toMatch(/four migrations/);
+    expect(database).toMatch(/five migrations/);
     expect(database).toMatch(
       /`0003` creates the reference-rate table `reference_rates`/,
     );
@@ -626,23 +662,22 @@ describe("README 0003 production steps (S2.9 T15)", () => {
     );
   });
 
-  test("(c0) names only 0003 pending, and its check passes on this checkout and stops on a planted 0004", () => {
+  // S0.4 T10: this checkout now holds 0004 too, so the S2.9 check runs on an
+  // S2.9-era copy (its four migrations) and stops on this one.
+  test("(c0) names only 0003 pending, and its check passes on an S2.9-era checkout and stops on this one (0004) and on a planted 0004", () => {
     expect(production).toMatch(
       /status naming 0003_reference_rates as the only migration not yet applied/,
     );
-    expect(run(ROOT)).toBe("migrations: OK");
-    const dir = mkdtempSync(path.join(tmpdir(), "mox-readme-"));
-    try {
-      cpSync(
-        path.join(ROOT, "prisma", "migrations"),
-        path.join(dir, "prisma", "migrations"),
-        { recursive: true },
-      );
-      mkdirSync(path.join(dir, "prisma", "migrations", "0004_later"));
-      expect(run(dir)).toBe("STOP: this checkout has other migrations");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    withCheckout(S29_MIGRATIONS, (dir) =>
+      expect(run(dir)).toBe("migrations: OK"),
+    );
+    expect(run(ROOT)).toBe("STOP: this checkout has other migrations");
+    withCheckout(
+      S29_MIGRATIONS,
+      (dir) =>
+        expect(run(dir)).toBe("STOP: this checkout has other migrations"),
+      "0004_later",
+    );
   });
 
   test("says 0003 is additive, needs no pg_dump, runs in one transaction, and either order is safe", () => {
@@ -652,6 +687,121 @@ describe("README 0003 production steps (S2.9 T15)", () => {
     expect(production).toMatch(/Either order is safe/);
     expect(production).toMatch(
       /`migrate resolve --rolled-back 0003_reference_rates`/,
+    );
+  });
+});
+
+// S0.4 T10 (AC-6, AC-7; S0.4d7): five migrations, and Josh's 0004 steps
+// after the S0.4 merge: host checks, (c0) pre-check, (c1) ownership, (c)
+// deploy, (d) status and diff, the zero-row check, the Security Advisor,
+// and the rollback.
+describe("README 0004 production steps (S0.4 T10)", () => {
+  const database = section(readme, "Database and migrations", 2);
+  const production = section(
+    readme,
+    "Production: `0004_rls_legacy_tables` (Josh only, after the S0.4 merge)",
+    3,
+  );
+  const commands = production
+    .split("\n")
+    .filter((l) => /^\S.*npx prisma /.test(l));
+  const check = production
+    .split("\n")
+    .find((l) => l.startsWith('test "$(ls -1 prisma/migrations'));
+  const run = (cwd: string) =>
+    execFileSync("sh", ["-c", check!], { cwd, encoding: "utf8" }).trim();
+
+  test("the Database and migrations paragraph lists 0004 (S0.4), says five migrations, and says what 0004 turns on", () => {
+    expect(database).toMatch(
+      /`0004_rls_legacy_tables` \(S0\.4\): five migrations/,
+    );
+    expect(database).toMatch(
+      /`0004` turns on row level security for `tracked_cards`, `price_snapshots` and `_prisma_migrations`/,
+    );
+  });
+
+  test("lists (c0) status, (c) deploy, (d) status then diff, in order, each with the inline flag", () => {
+    expect(commands).toHaveLength(4);
+    expect(commands[0]).toMatch(/migrate status$/);
+    expect(commands[1]).toMatch(/migrate deploy$/);
+    expect(commands[2]).toMatch(/migrate status$/);
+    expect(commands[3]).toMatch(
+      /migrate diff --from-config-datasource --to-schema prisma\/schema\.prisma$/,
+    );
+    for (const line of commands) {
+      expect(line).toMatch(
+        /^POSTGRES_URL_NON_POOLING="\$PROD_DB_URL" ALLOW_PROD_MIGRATE=1 npx prisma /,
+      );
+    }
+    expect(production).toMatch(/^read -rs 'PROD_DB_URL\?/m);
+    expect(production).toMatch(/^unset PROD_DB_URL$/m);
+    const at = (text: string) => production.indexOf(text);
+    expect(at("# Host checks")).toBeGreaterThan(-1);
+    expect(at("# Host checks")).toBeLessThan(at("# (c0)"));
+    expect(at("# (c0)")).toBeLessThan(at(check!));
+    expect(at(check!)).toBeLessThan(at(commands[0]));
+    expect(at(commands[0])).toBeLessThan(at("# (c1)"));
+    expect(at("# (c1)")).toBeLessThan(at("(c) Apply"));
+    expect(at("(c) Apply")).toBeLessThan(at(commands[1]));
+    expect(production.indexOf(commands[2], at("(d) Confirm"))).toBeGreaterThan(
+      at("(d) Confirm"),
+    );
+  });
+
+  test("runs both AGENTS.md host checks before anything connects", () => {
+    expect(production).toContain(
+      `{ env; cat .env* 2>/dev/null; } | grep -oE 'postgres(ql)?://[^[:space:]"]+' | sed -E 's#^[^@]*@##; s#[:/?].*##' | sort -u`,
+    );
+    expect(production).toContain(
+      `{ env; cat .env* 2>/dev/null; } | grep -oE 'postgres(ql)?://[^[:space:]"]+' | grep -oiE '[?&]host(addr)?=[^&#]*' | sort -u`,
+    );
+  });
+
+  test("(c0) names only 0004 pending; its check passes on this checkout and stops on a planted 0005_later", () => {
+    expect(production).toMatch(
+      /status naming 0004_rls_legacy_tables as the only migration not yet applied/,
+    );
+    expect(run(ROOT)).toBe("migrations: OK");
+    withCheckout(S04_MIGRATIONS, (dir) =>
+      expect(run(dir)).toBe("migrations: OK"),
+    );
+    withCheckout(
+      S04_MIGRATIONS,
+      (dir) =>
+        expect(run(dir)).toBe("STOP: this checkout has other migrations"),
+      "0005_later",
+    );
+  });
+
+  test("(c1) ownership query and the zero-row query appear verbatim", () => {
+    expect(production).toContain(
+      "SELECT tablename, tableowner FROM pg_tables WHERE schemaname = 'public' ORDER BY 1;",
+    );
+    expect(production).toContain(
+      `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE n.nspname = 'public' AND c.relkind IN ('r','p') AND NOT c.relrowsecurity;`,
+    );
+    expect(production).toMatch(/Expect zero rows/);
+  });
+
+  test("the rollback block appears verbatim, and says 0004 stays recorded as applied", () => {
+    expect(production).toContain(
+      `BEGIN;
+ALTER TABLE "tracked_cards" DISABLE ROW LEVEL SECURITY;
+ALTER TABLE "price_snapshots" DISABLE ROW LEVEL SECURITY;
+ALTER TABLE "_prisma_migrations" DISABLE ROW LEVEL SECURITY;
+COMMIT;`,
+    );
+    expect(production).toMatch(/leaves `0004` recorded as applied/);
+  });
+
+  test("says re-run the Security Advisor, one transaction, no pg_dump, and the failure path", () => {
+    expect(production).toContain("Security Advisor");
+    expect(production).toContain("rls_disabled_in_public");
+    expect(production).toMatch(/one transaction/);
+    expect(production).toMatch(/so `0004` needs no `pg_dump`/);
+    expect(production).toMatch(
+      /`migrate resolve --rolled-back 0004_rls_legacy_tables`/,
     );
   });
 });

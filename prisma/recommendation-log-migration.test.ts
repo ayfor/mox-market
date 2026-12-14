@@ -139,7 +139,8 @@ describe("0002_recommendation_log (T1, AC-1)", () => {
     expect(sql.trimEnd().endsWith("COMMIT;")).toBe(true);
   });
 
-  test("migration directories are exactly 0000_baseline, 0001_price_history, 0002_recommendation_log, 0003_reference_rates", () => {
+  // S0.4 (T8): 0004_rls_legacy_tables follows S2.9's 0003.
+  test("migration directories are exactly 0000_baseline, 0001_price_history, 0002_recommendation_log, 0003_reference_rates, 0004_rls_legacy_tables", () => {
     const dirs = readdirSync(MIGRATIONS, { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .map((d) => d.name)
@@ -149,6 +150,7 @@ describe("0002_recommendation_log (T1, AC-1)", () => {
       "0001_price_history",
       "0002_recommendation_log",
       "0003_reference_rates",
+      "0004_rls_legacy_tables",
     ]);
   });
 });
