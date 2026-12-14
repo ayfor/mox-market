@@ -37,6 +37,8 @@ export type EntryCheck =
 export const RESERVED_TOP_LEVEL_SEGMENTS: readonly string[] = Object.freeze([
   "evaluate",
   "favicon.ico",
+  // S6.1 (Deviation 3): the list page.
+  "list",
   "sample",
 ]);
 

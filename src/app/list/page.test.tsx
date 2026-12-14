@@ -1,0 +1,193 @@
+// S6.1 T14 (AC-3, AC-7; S6.1d12; C4.05): the /list page is a noindex
+// server shell with the heading, Check another card, the list and the
+// recommendation disclaimer under it; rendering it and mounting the list
+// with stored entries calls no Scryfall client and runs no evaluation.
+import {
+  BUY_EVALUATION,
+  BUY_EVALUATION_328,
+  CAD_EVALUATION,
+  storedList,
+} from "@/lib/__fixtures__/list-entries";
+import { RECOMMENDATION_DISCLAIMER } from "@/lib/copy/legal";
+import { LIST_COPY } from "@/lib/copy/list";
+import { LIST_STORAGE_KEY } from "@/lib/list/consts";
+import { listEntryOf } from "@/lib/list/entry";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import ts from "typescript";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import ListPage, { metadata } from "./page";
+
+const calls = vi.hoisted(() => ({
+  getCardByName: vi.fn(),
+  getAllPrintings: vi.fn(),
+  namedLookup: vi.fn(),
+  buildEvaluation: vi.fn(),
+}));
+vi.mock("@/lib/scryfall", async (original) => ({
+  ...(await original<object>()),
+  getCardByName: calls.getCardByName,
+  getAllPrintings: calls.getAllPrintings,
+}));
+vi.mock("@/lib/scryfall-named-cache", async (original) => ({
+  ...(await original<object>()),
+  namedLookup: calls.namedLookup,
+}));
+vi.mock("@/lib/evaluation/build-evaluation", async (original) => ({
+  ...(await original<object>()),
+  buildEvaluation: calls.buildEvaluation,
+}));
+vi.mock("../currency-rate", () => ({
+  readPreference: async () => null,
+  todaysRate: () => Promise.resolve(null),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/list",
+}));
+
+const ENTRIES = [
+  listEntryOf(BUY_EVALUATION, "Esper Sentinel"),
+  listEntryOf(BUY_EVALUATION_328),
+  listEntryOf(CAD_EVALUATION),
+];
+
+let fetchSpy: ReturnType<typeof vi.fn>;
+beforeEach(() => {
+  window.localStorage.setItem(LIST_STORAGE_KEY, storedList(ENTRIES));
+  fetchSpy = vi.fn();
+  vi.stubGlobal("fetch", fetchSpy);
+  for (const fn of Object.values(calls)) fn.mockReset();
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.localStorage.clear();
+});
+
+async function renderPage() {
+  const tree = await ListPage();
+  let result!: ReturnType<typeof render>;
+  await act(async () => {
+    result = render(tree);
+  });
+  return result;
+}
+
+describe("/list (T14)", () => {
+  test("metadata: the title and noindex, nofollow", () => {
+    expect(metadata).toEqual({
+      title: "Your list",
+      robots: { index: false, follow: false },
+    });
+  });
+
+  test("the nav with List active, the heading, Check another card, then the list, then the disclaimer", async () => {
+    const { container } = await renderPage();
+    const listTab = container.querySelector('.mm-nav-links [href="/list"]');
+    expect(listTab).toHaveAttribute("aria-selected", "true");
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading).toHaveTextContent(LIST_COPY.heading);
+    expect(heading).toHaveAttribute("tabindex", "-1");
+    const another = screen.getByRole("link", { name: LIST_COPY.checkAnother });
+    expect(another).toHaveAttribute("href", "/evaluate");
+    const disclaimer = container.querySelector("p.mm-list-disclaimer")!;
+    expect(disclaimer.textContent).toBe(RECOMMENDATION_DISCLAIMER);
+    const list = container.querySelector(".mm-list")!;
+    expect(
+      list.compareDocumentPosition(disclaimer) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+  });
+
+  test("zero Scryfall calls and zero evaluations with three stored entries", async () => {
+    await renderPage();
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    for (const [name, fn] of Object.entries(calls)) {
+      expect(fn, name).not.toHaveBeenCalled();
+    }
+  });
+
+  test("Check another card leaves storage byte-identical (AC-7)", async () => {
+    const before = window.localStorage.getItem(LIST_STORAGE_KEY);
+    await renderPage();
+    fireEvent.click(screen.getByRole("link", { name: LIST_COPY.checkAnother }));
+    expect(window.localStorage.getItem(LIST_STORAGE_KEY)).toBe(before);
+  });
+});
+
+// --- the static half: an AST closure scan -----------------------------------
+const ROOT = path.resolve(__dirname, "..", "..", "..");
+const EXTENSIONS = ["", ".ts", ".tsx", "/index.ts", "/index.tsx"];
+
+function resolveSpec(from: string, spec: string): string | null {
+  let base: string;
+  if (spec.startsWith("@/")) base = `src/${spec.slice(2)}`;
+  else if (spec.startsWith("."))
+    base = path.posix.join(path.posix.dirname(from), spec);
+  else return null;
+  for (const ext of EXTENSIONS) {
+    const file = base + ext;
+    if (/\.[jt]sx?$/.test(file) && existsSync(path.join(ROOT, file)))
+      return file;
+  }
+  return null;
+}
+
+function closure(entry: string): string[] {
+  const seen = new Set<string>();
+  const queue = [entry];
+  while (queue.length > 0) {
+    const file = queue.shift()!;
+    if (seen.has(file)) continue;
+    seen.add(file);
+    const sf = ts.createSourceFile(
+      file,
+      readFileSync(path.join(ROOT, file), "utf8"),
+      ts.ScriptTarget.Latest,
+      true,
+      file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+    );
+    for (const statement of sf.statements) {
+      if (
+        (ts.isImportDeclaration(statement) ||
+          ts.isExportDeclaration(statement)) &&
+        statement.moduleSpecifier &&
+        ts.isStringLiteral(statement.moduleSpecifier)
+      ) {
+        const typeOnly = ts.isImportDeclaration(statement)
+          ? statement.importClause?.isTypeOnly
+          : statement.isTypeOnly;
+        if (typeOnly) continue;
+        const target = resolveSpec(file, statement.moduleSpecifier.text);
+        if (target !== null) queue.push(target);
+      }
+    }
+  }
+  return [...seen];
+}
+
+describe("the import closure (T14, static)", () => {
+  test.each(["src/app/list/page.tsx", "src/app/list/list-view.tsx"])(
+    "%s reaches no Scryfall client, named cache or evaluation builder",
+    (entry) => {
+      const files = closure(entry);
+      expect(files.length).toBeGreaterThan(3);
+      for (const banned of [
+        "src/lib/scryfall.ts",
+        "src/lib/scryfall-named-cache.ts",
+        "src/lib/evaluation/build-evaluation.ts",
+      ]) {
+        expect(files, banned).not.toContain(banned);
+      }
+    },
+  );
+
+  test("self-test: the result page's closure does reach them", () => {
+    const files = closure("src/app/[card]/page.tsx");
+    expect(files).toContain("src/lib/scryfall-named-cache.ts");
+  });
+});

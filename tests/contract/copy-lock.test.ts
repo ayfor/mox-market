@@ -270,6 +270,10 @@ const DECLARED_PLACEHOLDERS: Record<string, string[]> = {
   "src/lib/copy/currency.ts → CURRENCY_COPY.rateNote": ["date", "rate"],
   // S7.1 T2 (C4 ruling 9): F7's ruled preview title.
   "src/lib/copy/share.ts → SHARE_COPY.ogTitle": ["card", "price"],
+  // S6.1 T21 (C4 ruling 9): F6's ruled row, Undo and dropped templates.
+  "src/lib/copy/list.ts → LIST_COPY.remove": ["card"],
+  "src/lib/copy/list.ts → LIST_COPY.removed": ["card"],
+  "src/lib/copy/list.ts → LIST_COPY.dropped": ["n"],
 };
 
 /**
@@ -509,8 +513,19 @@ const LOCKED = new Map<string, string>();
  * formatting code shares, so it is left out.
  */
 const LOCKED_TEMPLATES: { id: string; home: string; segments: string[] }[] = [];
+/**
+ * One-word label templates (S6.1 T21): "Remove {card}" and "Removed
+ * {card}." hold one common word, which any code naming a remove call or a
+ * class shares, so, like the printing option, they are left out of the
+ * template scan. Their homes are still pinned by T21's LIST_COPY test.
+ */
+const LABEL_TEMPLATES = new Set([
+  "src/lib/copy/list.ts → LIST_COPY.remove",
+  "src/lib/copy/list.ts → LIST_COPY.removed",
+]);
 for (const { id, module, text } of COPY_STRINGS) {
   const trimmed = text.trim();
+  if (LABEL_TEMPLATES.has(id)) continue;
   if (/\{\w+\}/.test(trimmed)) {
     const key = copyKey(trimmed.replace(/\{\w+\}/g, SLOT));
     const segments = key
@@ -583,6 +598,13 @@ describe("every locked sentence has one home (T19, C1.54)", () => {
       "Copy this link",
       "Price check | Mox Market",
       "A price check on Mox Market. Prices update daily, so the result may have changed.",
+      // S6.1 T21: F6's ruled sentences (Josh, 2026-12-13, "wording approved").
+      "Added to your list.",
+      "Updated in your list.",
+      "Your list is full (100 cards). Remove one to add another.",
+      "Your list is empty. Check a card and add it here.",
+      "Checked over a day ago. Prices may have moved.",
+      "This list will not be saved after you close this tab.",
     ]) {
       expect(LOCKED.has(copyKey(sentence)), sentence).toBe(true);
     }
@@ -602,17 +624,21 @@ describe("every locked sentence has one home (T19, C1.54)", () => {
     }
   });
 
-  test("the locked templates hold every placeholder template but the printing option and chip (ADV-2; S2.5 AC-14)", () => {
+  test("the locked templates hold every placeholder template but the printing option and chip and the one-word list labels (ADV-2; S2.5 AC-14; S6.1 T21)", () => {
     const ids = LOCKED_TEMPLATES.map((t) => t.id);
     expect(ids.sort()).toEqual(
       Object.keys(DECLARED_PLACEHOLDERS)
         .filter(
           (id) =>
             !id.endsWith("UI_COPY.printingOption") &&
-            !id.endsWith("UI_COPY.printingChip"),
+            !id.endsWith("UI_COPY.printingChip") &&
+            !LABEL_TEMPLATES.has(id),
         )
         .sort(),
     );
+    expect(
+      [...LABEL_TEMPLATES].every((id) => id in DECLARED_PLACEHOLDERS),
+    ).toBe(true);
   });
 
   test("self-test: copyKey folds entities, quotes, dashes, case and the final stop (ADV-2)", () => {

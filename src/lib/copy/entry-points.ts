@@ -40,7 +40,6 @@ export const NAV_LABELS = Object.freeze({
   brand: "Mox Market",
   brandHome: "Mox Market home",
   evaluate: "Evaluate",
-  import: "Import",
   about: "About",
   cta: "New Listing Analysis",
   ctaName: "New listing analysis",

@@ -105,6 +105,17 @@
   color: rgba(254, 255, 254, 0.35);
 }
 
+/* The List tab's count (S6.1d11): a fixed 3ch box (one to three digits)
+   with tabular numerals, present and empty in the server HTML, so the
+   number appearing after hydration changes no box. */
+.mm-nav-count {
+  display: inline-block;
+  inline-size: 3ch;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--fg-secondary);
+}
+
 /* Active tab — Ruby-tinted glass (state indicator) */
 .mm-nav-link.on,
 .mm-nav-link.active {

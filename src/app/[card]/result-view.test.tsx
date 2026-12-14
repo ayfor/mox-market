@@ -13,6 +13,7 @@ import {
 } from "@/lib/__fixtures__/esper-sentinel-prints";
 import { CURRENCY_COPY } from "@/lib/copy/currency";
 import { RECOMMENDATION_DISCLAIMER, SOURCE_LABEL } from "@/lib/copy/legal";
+import { LIST_COPY } from "@/lib/copy/list";
 import { SHARE_COPY } from "@/lib/copy/share";
 import { usdToCadCents } from "@/lib/currency/convert";
 import { formatMoney } from "@/lib/currency/format";
@@ -21,6 +22,8 @@ import type {
   EvaluationSelection,
 } from "@/lib/evaluation/build-evaluation";
 import { EMPTY_TILE_VALUE } from "@/lib/evaluation/tiles";
+import { LIST_STORAGE_KEY } from "@/lib/list/consts";
+import { listEntryOf } from "@/lib/list/entry";
 import { offeredFinishes, selectablePrintings } from "@/lib/printings";
 import { withCategory } from "@/lib/recommendation/classify";
 import { REASON_COPY } from "@/lib/recommendation/copy";
@@ -1147,7 +1150,7 @@ describe("the heading above the grid (S2.11)", () => {
   });
 
   // S7.1: Share follows the shock mark, in the panel after the reason.
-  test("tab order: the four chips, Printing, Finish, the shock mark, then Share", () => {
+  test("tab order: the four chips, Printing, Finish, the shock mark, then Share and Add to list (S6.1)", () => {
     const f = s32FixtureNamed("SHOCK45");
     const e = reserved(
       evaluation({
@@ -1173,7 +1176,9 @@ describe("the heading above the grid (S2.11)", () => {
           : el.closest(".mm-rec-shock")
             ? "shock"
             : el.closest(".mm-rec-actions")
-              ? "share"
+              ? el.textContent === LIST_COPY.add
+                ? "add"
+                : "share"
               : el.closest(".mm-selector-row")
                 ? "finish"
                 : `other:${el.tagName}.${el.className}`,
@@ -1182,12 +1187,12 @@ describe("the heading above the grid (S2.11)", () => {
     expect(chips).toBe(4);
     expect(where.slice(0, 4)).toEqual(["chip", "chip", "chip", "chip"]);
     expect(where[4]).toBe("printing");
-    expect(where.slice(-2)).toEqual(["shock", "share"]);
-    const finishes = where.slice(5, -2);
+    expect(where.slice(-3)).toEqual(["shock", "share", "add"]);
+    const finishes = where.slice(5, -3);
     expect(finishes.length).toBeGreaterThan(0);
     expect(finishes.every((w) => w === "finish")).toBe(true);
     // The Finish select, and the phone's finish toggles beside it.
-    expect(focusables.slice(5, -2)).toContain(finishSelect());
+    expect(focusables.slice(5, -3)).toContain(finishSelect());
   });
 });
 
@@ -1475,7 +1480,7 @@ describe("the actions row (S7.1 T10, AC-1)", () => {
     );
 
   test.each(computed)(
-    "%s: head, reason, actions, disclaimer in order; one Share button with the canonical link",
+    "%s: head, reason, actions, disclaimer in order; Share then Add to list (S6.1 T9)",
     (kind, e) => {
       const { container } = render(<ResultView evaluation={e} />);
       const panel = panelOf(container);
@@ -1495,12 +1500,63 @@ describe("the actions row (S7.1 T10, AC-1)", () => {
       const rows = panel.querySelectorAll(".mm-rec-actions");
       expect(rows).toHaveLength(1);
       const buttons = within(rows[0] as HTMLElement).getAllByRole("button");
-      expect(buttons.map((b) => b.textContent)).toEqual([SHARE_COPY.button]);
+      expect(buttons.map((b) => b.textContent)).toEqual([
+        SHARE_COPY.button,
+        LIST_COPY.add,
+      ]);
       expect(
         screen.getAllByRole("button", { name: SHARE_COPY.button }),
       ).toHaveLength(1);
+      // S6.1 T9: exactly two .mm-rec-action children, Share then Add.
+      const actions = [...rows[0].children];
+      expect(actions).toHaveLength(2);
+      expect(actions.every((a) => a.classList.contains("mm-rec-action"))).toBe(
+        true,
+      );
+      expect(actions[1].querySelector("button")).toHaveClass(
+        "mm-list-add-button",
+      );
     },
   );
+
+  test.each(computed)(
+    "%s: Add to list stores listEntryOf of the rendered evaluation (S6.1 T9)",
+    (_kind, e) => {
+      window.localStorage.clear();
+      try {
+        render(<ResultView evaluation={e} />);
+        fireEvent.click(screen.getByRole("button", { name: LIST_COPY.add }));
+        const stored = JSON.parse(
+          window.localStorage.getItem(LIST_STORAGE_KEY)!,
+        );
+        expect(stored.entries).toEqual([listEntryOf(e)]);
+      } finally {
+        window.localStorage.clear();
+      }
+    },
+  );
+
+  test("with a query, the entry's href is shareHref with the query's card (S6.1 T9)", () => {
+    window.localStorage.clear();
+    try {
+      const e = evaluation(KINDS.buy);
+      render(
+        <ResultView
+          evaluation={e}
+          query={{
+            card: "esper sentinel",
+            askingPriceCents: 5400,
+            finish: "normal",
+          }}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: LIST_COPY.add }));
+      const stored = JSON.parse(window.localStorage.getItem(LIST_STORAGE_KEY)!);
+      expect(stored.entries).toEqual([listEntryOf(e, "esper sentinel")]);
+    } finally {
+      window.localStorage.clear();
+    }
+  });
 
   test("the button's link is shareHref of the rendered evaluation (T4's URL)", async () => {
     const writeText = vi.fn(async () => {});
@@ -1550,11 +1606,12 @@ describe("the actions row (S7.1 T10, AC-1)", () => {
     ["not_found", { status: "not_found" }],
     ["currency_unavailable", { status: "currency_unavailable" }],
     ["invalid", { status: "invalid" }],
-  ])("%s: no actions row and no Share", (_name, e) => {
+  ])("%s: no actions row, no Share and no Add to list", (_name, e) => {
     const { container } = render(<ResultView evaluation={e} />);
     expect(container.querySelector(".mm-rec-actions")).toBeNull();
     expect(
       screen.queryByRole("button", { name: SHARE_COPY.button }),
     ).toBeNull();
+    expect(screen.queryByRole("button", { name: LIST_COPY.add })).toBeNull();
   });
 });

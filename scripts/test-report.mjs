@@ -66,6 +66,20 @@ export const FEATURES = [
     ],
   ],
   [
+    "F6 · List Mode",
+    [
+      // S6.1d18: the list store, its copy, the /list page, the Add action,
+      // the tab count and the client-safe money module. Before F7 and F2,
+      // so first match wins over F2's src/components/ and currency patterns.
+      /src\/lib\/list\//,
+      /src\/lib\/copy\/list/,
+      /src\/app\/list\//,
+      /src\/components\/(add-to-list|nav-count)/,
+      /src\/lib\/currency\/money/,
+      /list-entries/,
+    ],
+  ],
+  [
     "F7 · Sharing",
     [
       // S7.1d14: the share copy, the share link, the cached named lookup,
