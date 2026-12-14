@@ -220,8 +220,9 @@ describe.skipIf(!server.reachable)(
         expect(next).toBeGreaterThan(base);
       });
 
-      // S5.1, then S2.9: the chain now ends with 0003_reference_rates.
-      test("_prisma_migrations holds exactly the four, finished and not rolled back, in order", async () => {
+      // S5.1, then S2.9, then S0.4 (T7): the chain now ends with
+      // 0004_rls_legacy_tables.
+      test("_prisma_migrations holds exactly the five, finished and not rolled back, in order", async () => {
         const { rows } = await client.query(
           `SELECT migration_name, finished_at IS NOT NULL AS finished,
                   rolled_back_at IS NOT NULL AS rolled_back
@@ -245,6 +246,11 @@ describe.skipIf(!server.reachable)(
           },
           {
             migration_name: "0003_reference_rates",
+            finished: true,
+            rolled_back: false,
+          },
+          {
+            migration_name: "0004_rls_legacy_tables",
             finished: true,
             rolled_back: false,
           },
@@ -333,7 +339,10 @@ describe.skipIf(!server.reachable)(
         expect(rows).toEqual([{ def: "CHECK ((price_cents > 0))" }]);
       });
 
-      test("row level security is on for the three F0 tables, with no policy, and off for V1's (ADV.7)", async () => {
+      // S0.4 T7 (AC-4) replaces "row level security is on for the three F0
+      // tables, with no policy, and off for V1's (ADV.7)": since
+      // 0004_rls_legacy_tables, V1's two tables have it on too.
+      test("row level security is on for F0's three tables (ADV.7) and, since 0004, for V1's two; no policy, none forced", async () => {
         const { rows } = await client.query(
           `SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class
             WHERE relkind = 'r' AND relname = ANY($1::text[]) ORDER BY relname`,
@@ -342,7 +351,7 @@ describe.skipIf(!server.reachable)(
         expect(rows).toEqual(
           [...NEW_TABLES, ...V1_TABLES].sort().map((relname) => ({
             relname,
-            relrowsecurity: NEW_TABLES.includes(relname),
+            relrowsecurity: true,
             relforcerowsecurity: false,
           })),
         );
@@ -405,13 +414,29 @@ describe.skipIf(!server.reachable)(
         }
       });
 
-      test("V1's tables are unchanged: their catalog equals 0000_baseline's alone", async () => {
+      // S0.4 T7 (S0.4d5): the comparison expects exactly 0004's change,
+      // relrowsecurity flipped to true on both V1 tables, and nothing else.
+      test("V1's tables are unchanged apart from 0004's row level security: their catalog equals 0000_baseline's alone with that flip", async () => {
         const after = await v1Catalog(client);
         const reference = await withClient(baselineOnly.url, v1Catalog);
         expect(after.columns.tracked_cards).toHaveLength(6);
         expect(after.columns.price_snapshots).toHaveLength(8);
         expect(after.constraints.length).toBeGreaterThanOrEqual(3);
-        expect(after).toEqual(reference);
+        expect(reference.reloptions).toEqual([
+          {
+            relname: "price_snapshots",
+            reloptions: null,
+            relrowsecurity: false,
+          },
+          { relname: "tracked_cards", reloptions: null, relrowsecurity: false },
+        ]);
+        expect(after).toEqual({
+          ...reference,
+          reloptions: reference.reloptions.map((row) => ({
+            ...row,
+            relrowsecurity: true,
+          })),
+        });
       });
 
       test("drift: migrate diff from the deployed database to schema.prisma is clean (S0.1d4)", () => {

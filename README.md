@@ -138,7 +138,7 @@ If `initdb` and `pg_ctl` are not on your `PATH`, use their full paths (EDB insta
 
 ## Database and migrations
 
-Prisma Migrate is the only schema tool (ruling C1.01 = A). Migrations live in `prisma/migrations/` and are numbered `0000_baseline` (S1.1), `0001_price_history` (S0.1), `0002_recommendation_log` (S5.1), `0003_reference_rates` (S2.9): four migrations. `0002` creates F5's `recommendation_log` table, which the result page's `logRecommendation` Server Action writes. `0003` creates the reference-rate table `reference_rates`, which the daily cron's rate step writes and the result page reads for its CAD amounts. Apply them locally with:
+Prisma Migrate is the only schema tool (ruling C1.01 = A). Migrations live in `prisma/migrations/` and are numbered `0000_baseline` (S1.1), `0001_price_history` (S0.1), `0002_recommendation_log` (S5.1), `0003_reference_rates` (S2.9), `0004_rls_legacy_tables` (S0.4): five migrations. `0002` creates F5's `recommendation_log` table, which the result page's `logRecommendation` Server Action writes. `0003` creates the reference-rate table `reference_rates`, which the daily cron's rate step writes and the result page reads for its CAD amounts. `0004` turns on row level security for `tracked_cards`, `price_snapshots` and `_prisma_migrations`, the three `public` tables the earlier migrations left open, so every table in `public` now has it on (a guard test, `prisma/rls-guard.int.test.ts`, fails naming any table that does not). Apply them locally with:
 
 ```bash
 npx prisma migrate deploy
@@ -224,6 +224,75 @@ unset PROD_DB_URL
 **After step (d)**, in the Supabase dashboard: the Security Advisor lists no `rls_disabled_in_public` finding for `reference_rates`.
 
 **If step (c) fails:** stop. Because `0003` is one transaction, nothing is left behind; Prisma marks it failed and a second deploy refuses with P3009. With the same inline prefix, run `migrate status` to confirm, then `migrate resolve --rolled-back 0003_reference_rates`, find the cause with Bitey, and only then re-run step (c).
+
+### Production: `0004_rls_legacy_tables` (Josh only, after the S0.4 merge)
+
+`0004` turns on row level security, with no policy and without `FORCE`, for `tracked_cards`, `price_snapshots` and `_prisma_migrations`. It changes no data and no column, so `0004` needs no `pg_dump`, and it runs in one transaction, so it applies completely or not at all. Supabase's `anon` and `authenticated` roles then can neither read nor write those tables through the Data API. The app and Prisma connect as the owning `postgres` role, which row level security does not apply to, so the app behaves the same before and after `0004`: merging does not apply it, and Josh applies it whenever convenient. Run from Josh's laptop, from a checkout of the S0.4 merge commit; the URL is typed at a hidden prompt, and `ALLOW_PROD_MIGRATE=1` is set inline on each command. If `0003_reference_rates` is not yet applied in production, apply it first with its own steps above; (c0) shows it.
+
+```bash
+read -rs 'PROD_DB_URL?Production session-pooler URL (host *.pooler.supabase.com, port 5432): '; echo
+git switch --detach <the S0.4 merge commit>
+# Host checks (AGENTS.md, Databases): only the hidden-prompt variable points at Supabase.
+{ env; cat .env* 2>/dev/null; } | grep -oE 'postgres(ql)?://[^[:space:]"]+' | sed -E 's#^[^@]*@##; s#[:/?].*##' | sort -u
+{ env; cat .env* 2>/dev/null; } | grep -oE 'postgres(ql)?://[^[:space:]"]+' | grep -oiE '[?&]host(addr)?=[^&#]*' | sort -u
+# (c0) Pre-check: this checkout holds exactly the five migrations, and production has only 0004 pending.
+test "$(ls -1 prisma/migrations | grep -E '^[0-9]{4}_' | tr '\n' ' ')" = "0000_baseline 0001_price_history 0002_recommendation_log 0003_reference_rates 0004_rls_legacy_tables " && echo "migrations: OK" || echo "STOP: this checkout has other migrations"
+POSTGRES_URL_NON_POOLING="$PROD_DB_URL" ALLOW_PROD_MIGRATE=1 npx prisma migrate status
+# expect "migrations: OK", and status naming 0004_rls_legacy_tables as the only migration not yet applied. Anything else: stop, apply nothing, ask Bitey.
+# (c1) Read-only, in the Supabase SQL editor: every public table is owned by postgres.
+#   SELECT tablename, tableowner FROM pg_tables WHERE schemaname = 'public' ORDER BY 1;
+# expect eight rows, tableowner postgres on each. Any other owner: stop, ask Bitey.
+# (c) Apply 0004_rls_legacy_tables (one transaction; changes no data and no column, so no pg_dump).
+POSTGRES_URL_NON_POOLING="$PROD_DB_URL" ALLOW_PROD_MIGRATE=1 npx prisma migrate deploy
+# (d) Confirm: all five migrations applied, and no drift.
+POSTGRES_URL_NON_POOLING="$PROD_DB_URL" ALLOW_PROD_MIGRATE=1 npx prisma migrate status
+POSTGRES_URL_NON_POOLING="$PROD_DB_URL" ALLOW_PROD_MIGRATE=1 npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma
+# expect "Database schema is up to date!" and "No difference detected."
+unset PROD_DB_URL
+```
+
+**After step (d)**, run this zero-row check in the Supabase SQL editor. Expect zero rows:
+
+```sql
+SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE n.nspname = 'public' AND c.relkind IN ('r','p') AND NOT c.relrowsecurity;
+```
+
+A view, materialized view, foreign table or `SECURITY DEFINER` function in `public` reads as its owner, so it would expose rows that row level security hides on the table itself. None exists today, and the guard test fails on any a later migration adds. This second check, also in the SQL editor, should return zero rows too:
+
+```sql
+SELECT c.relname, c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE n.nspname = 'public' AND c.relkind IN ('v','m','f')
+   AND NOT (c.relkind = 'v' AND 'security_invoker=true' = ANY (coalesce(c.reloptions, '{}')))
+UNION ALL
+SELECT p.proname, 'function' FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+ WHERE n.nspname = 'public' AND p.prosecdef;
+```
+
+Then re-run the Security Advisor (dashboard, Advisors, Security). It also covers objects created outside migrations (for example `security_definer_view`). Expect no `rls_disabled_in_public` finding. Eight `rls_enabled_no_policy` notices at INFO level are expected and intended: no policy means deny-all for `anon` and `authenticated`.
+
+**During step (c)**, run nothing else against production (no second migrate command, no Table Editor open on `_prisma_migrations`, `tracked_cards` or `price_snapshots`). Each `ALTER TABLE` waits for any open transaction on its table; nothing in the live app touches these three, so in practice the deploy takes about a second. `0004` sets `lock_timeout` to 10 s inside its transaction, so if another session holds one of the three, the deploy fails after about 10 s with nothing changed (Prisma may print "current transaction is aborted"); then follow the failure steps below. Do not press Ctrl-C. One Ctrl-C is ignored; a second exits the CLI but leaves its statement running on the server, still holding Prisma's advisory lock, so `migrate resolve` would time out with P1002 until that statement ends (it ends by itself within the same 10 s). If the CLI was interrupted anyway, run this read-only query in the SQL editor until it returns zero rows (end a stuck row with `SELECT pg_terminate_backend(<pid>);`), confirm with the zero-row check below that the three tables are still listed as open, and only then follow the failure steps:
+
+```sql
+SELECT pid, state, wait_event_type, left(query, 80) AS query FROM pg_stat_activity
+ WHERE pid <> pg_backend_pid()
+   AND (query ILIKE '%ENABLE ROW LEVEL SECURITY%'
+        OR pid IN (SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND objid = 72707369));
+```
+
+**If step (c) fails:** stop. Because `0004` is one transaction, no table changed; Prisma marks it failed and a second deploy refuses with P3009. With the same inline prefix, run `migrate status` to confirm, then `migrate resolve --rolled-back 0004_rls_legacy_tables`, find the cause with Bitey, and only then re-run step (c). Prisma may print "current transaction is aborted" instead of the first error. A `42501 must be owner of table` error means a table is not owned by the role applying the migration; (c1) should have caught it.
+
+**Rollback** (SQL editor), only if something that reads these tables breaks after the apply:
+
+```sql
+BEGIN;
+ALTER TABLE "tracked_cards" DISABLE ROW LEVEL SECURITY;
+ALTER TABLE "price_snapshots" DISABLE ROW LEVEL SECURITY;
+ALTER TABLE "_prisma_migrations" DISABLE ROW LEVEL SECURITY;
+COMMIT;
+```
+
+The rollback changes no data and leaves `0004` recorded as applied, which Prisma cannot detect (its drift diff ignores row level security). Re-applying later is a new migration or, with Bitey, deleting the `0004` row and re-running step (c).
 
 ## MTGJson price history
 

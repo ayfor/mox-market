@@ -41,6 +41,9 @@ export const FEATURES = [
       /src\/lib\/cron-auth/,
       /tests\/contract\/vercel-cron/,
       /scripts\/sync-evidence/,
+      // S0.4: 0004_rls_legacy_tables, the RLS guard, and V1's history route.
+      /prisma\/rls-/,
+      /src\/app\/api\/prices\/history\//,
     ],
   ],
   [

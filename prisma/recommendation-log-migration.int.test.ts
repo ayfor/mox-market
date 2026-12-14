@@ -15,7 +15,7 @@ import path from "node:path";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { withClient } from "../tests/helpers/local-db";
-import { migratedScratch } from "../tests/helpers/log-db";
+import { migratedScratch, withV1RowSecurity } from "../tests/helpers/log-db";
 import {
   CI_UNREACHABLE_TEST,
   createScratchDatabase,
@@ -227,8 +227,8 @@ describe.skipIf(!server.reachable)(
       );
     });
 
-    // S2.9: the chain now ends with 0003_reference_rates.
-    test("_prisma_migrations holds exactly the four, finished, in started_at order", async () => {
+    // S2.9, then S0.4 (T8): the chain now ends with 0004_rls_legacy_tables.
+    test("_prisma_migrations holds exactly the five, finished, in started_at order", async () => {
       const { rows } = await client.query(
         `SELECT migration_name, finished_at IS NOT NULL AS finished,
                 rolled_back_at IS NOT NULL AS rolled_back
@@ -240,6 +240,7 @@ describe.skipIf(!server.reachable)(
           "0001_price_history",
           "0002_recommendation_log",
           "0003_reference_rates",
+          "0004_rls_legacy_tables",
         ].map((migration_name) => ({
           migration_name,
           finished: true,
@@ -312,11 +313,13 @@ describe.skipIf(!server.reachable)(
       expect(policies.rows).toEqual([]);
     });
 
-    test("the five earlier tables' catalog equals a database built from 0000 and 0001 only", async () => {
+    // S0.4 T8 (S0.4d5): apart from exactly 0004's row level security on
+    // V1's two tables.
+    test("the five earlier tables' catalog equals a database built from 0000 and 0001 only, apart from 0004's row level security", async () => {
       const after = await earlierCatalog(client);
       const before = await withClient(reference.url, earlierCatalog);
       expect(Object.keys(after.columns)).toHaveLength(5);
-      expect(after).toEqual(before);
+      expect(after).toEqual(withV1RowSecurity(before));
     });
 
     test("a second deploy prints No pending migrations to apply", () => {
