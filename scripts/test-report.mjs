@@ -4,7 +4,7 @@
 //   npm run test:report
 //   node scripts/test-report.mjs [--config <vitest config>] [--out <path>]
 //
-// Runs Vitest's JSON reporter, groups results by feature (F0 to F5, then
+// Runs Vitest's JSON reporter, groups results by feature (F0 to F7, then
 // Unmapped) and by test type (unit / component / integration), and writes a
 // committed markdown report. Report-on-red: whenever Vitest leaves its JSON,
 // the report is written; the script then exits non-zero unless every check
@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 import { loadEnv } from "vite";
 
 // --- feature map (S1.1d12) ---------------------------------------------------
-// Matched in this order (first match wins); displayed as F0 to F5, then
+// Matched in this order (first match wins); displayed as F0 to F7, then
 // Unmapped. Extended per phase.
 export const FEATURES = [
   [
@@ -63,6 +63,19 @@ export const FEATURES = [
       /tests\/contract\/log-write-entry-points/,
       // S5.2 T18: the anonymous session (F5's rate-limit key).
       /src\/lib\/session\//,
+    ],
+  ],
+  [
+    "F7 · Sharing",
+    [
+      // S7.1d14: the share copy, the share link, the cached named lookup,
+      // the link preview and the actions row. Before F2 and F1, so first
+      // match wins over F2's src/components/ and scryfall patterns.
+      /src\/lib\/copy\/share/,
+      /src\/lib\/share-href/,
+      /scryfall-named-cache/,
+      /src\/app\/\[card\]\/share-metadata/,
+      /src\/components\/(share-action|result-actions)/,
     ],
   ],
   [

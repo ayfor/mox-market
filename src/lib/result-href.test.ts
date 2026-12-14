@@ -344,3 +344,34 @@ describe("resultHref with a currency (S2.9)", () => {
     expect(DEMO_RESULT_HREF).toBe("/Esper%20Sentinel?price=74.99");
   });
 });
+
+describe("resultHref with a finish (S7.1 T3, AC-2; S7.1d1)", () => {
+  test("a finish adds &finish= after cur and before printing", () => {
+    expect(
+      resultHref(
+        "Esper Sentinel",
+        "74.99",
+        "f3537373-ef54-4578-9d05-6216420ee349",
+        "usd",
+        "normal",
+      ),
+    ).toBe(
+      "/Esper%20Sentinel?price=74.99&cur=usd&finish=normal&printing=f3537373-ef54-4578-9d05-6216420ee349",
+    );
+    expect(resultHref("Esper Sentinel", "41", undefined, "cad", "foil")).toBe(
+      "/Esper%20Sentinel?price=41&cur=cad&finish=foil",
+    );
+  });
+
+  test("with finish omitted, every earlier output is byte-identical", () => {
+    for (const row of ENTRY_SUBMISSIONS) {
+      expect(
+        resultHref(row.card, row.price, undefined, undefined, undefined),
+      ).toBe(row.href);
+    }
+    expect(resultHref("Esper Sentinel", "100", "x", "usd", undefined)).toBe(
+      resultHref("Esper Sentinel", "100", "x", "usd"),
+    );
+    expect(resultHref("Esper Sentinel", "74.99")).toBe(DEMO_RESULT_HREF);
+  });
+});

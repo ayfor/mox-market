@@ -1,0 +1,105 @@
+/* ─────────────────────────────────────────────────────────
+   Mox Market V2 — F7's actions row and Share button (S7.1d4, S7.1d10).
+   The row sits between the Disagree line and the disclaimer and wraps, so
+   S6.1's "Add to list" joins it. Share is a secondary action: the
+   sapphire-tinted fill and stroke of the design language's secondary CTA,
+   never solid ruby, so it does not compete with the nav CTA. Tokens only
+   (color-mix over var(--mox-sapphire); tokens.css has no sapphire tint).
+   Each action's wrapper adds no box (display: contents), so its button,
+   status and field are items of the row, ordered every button first, then
+   every status line, then every field on its own line (critique
+   S71-LAYOUT-2, S7.1d18). A confirmation grows only after the last button
+   and a refusal's field wraps under the buttons, so S6.1's "Add to list"
+   never moves. The status line is always present at the button's height, so a
+   confirmation moves nothing below. The sticky price dock is untouched.
+   ───────────────────────────────────────────────────────── */
+
+.mm-rec-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* An action's wrapper: no box of its own, no semantics to lose. */
+.mm-rec-action {
+  display: contents;
+}
+
+/* Any action's polite status line: after every button. */
+.mm-rec-action-status {
+  order: 1;
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  margin: 0;
+  color: var(--fg-secondary);
+  font: var(--ts-body-sm);
+}
+
+/* Any action's extra panel (Share's refusal field): a line of its own. */
+.mm-rec-action-panel {
+  order: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-basis: 100%;
+  max-width: 520px;
+}
+
+.mm-share-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--mox-sapphire) 50%, transparent);
+  border-radius: var(--mox-radius-md);
+  background: color-mix(in srgb, var(--mox-sapphire) 20%, transparent);
+  color: var(--fg-primary);
+  font: var(--ts-body-sm);
+  cursor: pointer;
+}
+
+.mm-share-button:hover {
+  border-color: var(--mox-sapphire-bright);
+}
+
+.mm-share-button:focus-visible {
+  outline: 2px solid var(--mox-sapphire-bright);
+  outline-offset: 2px;
+}
+
+.mm-share-label {
+  color: var(--fg-secondary);
+  font: var(--ts-caption);
+}
+
+.mm-share-field {
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--glass-stroke);
+  border-radius: var(--mox-radius-md);
+  background: var(--glass-surface);
+  color: var(--fg-primary);
+  font: var(--ts-body-sm);
+  outline: none;
+}
+
+.mm-share-field:focus-visible {
+  outline: 2px solid var(--mox-sapphire-bright);
+  outline-offset: 2px;
+}
+
+/* Phones (S2.5): 44 px targets and 16 px field text so iOS does not zoom. */
+@media (max-width: 767px) {
+  .mm-share-button,
+  .mm-rec-action-status,
+  .mm-share-field {
+    min-height: 44px;
+  }
+
+  .mm-share-field {
+    font-size: 16px;
+  }
+}

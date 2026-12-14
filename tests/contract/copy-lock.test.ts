@@ -268,6 +268,8 @@ const DECLARED_PLACEHOLDERS: Record<string, string[]> = {
   ],
   // S2.9 (Deviation 1): the reference-rate note in the data footer.
   "src/lib/copy/currency.ts → CURRENCY_COPY.rateNote": ["date", "rate"],
+  // S7.1 T2 (C4 ruling 9): F7's ruled preview title.
+  "src/lib/copy/share.ts → SHARE_COPY.ogTitle": ["card", "price"],
 };
 
 /**
@@ -576,6 +578,11 @@ describe("every locked sentence has one home (T19, C1.54)", () => {
       "Too many reports \u2014 try again later",
       // Josh's ruling 2026-12-13 (S5.2 Deviation 1): the field label.
       "Reason (optional)",
+      // S7.1 T2: F7's ruled strings (Josh, 2026-12-13, "wording approved").
+      "Link copied.",
+      "Copy this link",
+      "Price check | Mox Market",
+      "A price check on Mox Market. Prices update daily, so the result may have changed.",
     ]) {
       expect(LOCKED.has(copyKey(sentence)), sentence).toBe(true);
     }

@@ -251,7 +251,10 @@ function printingsOf(fetched: unknown): ScryfallCard[] {
  * evaluated with the C1.21 fallback before the named-lookup card, which can
  * be a promo or a Secret Lair printing F2's predicate excludes (ADV-5,
  * S2.1d23; Josh can overturn). The named card only when neither finish has a
- * candidate.
+ * candidate: its entry in the print list when there is one, whose prices
+ * come from the uncached prints search, else the named object itself
+ * (S7.1d12). The named lookup is cached for an hour without prices, so its
+ * object alone carries no price, never one an hour old.
  */
 function pickPrinting(
   printings: readonly ScryfallCard[],
@@ -261,6 +264,7 @@ function pickPrinting(
   return (
     selectDefaultPrinting(printings, finish) ??
     (finish === "foil" ? selectDefaultPrinting(printings, "normal") : null) ??
+    printings.find((printing) => printing.id === named.id) ??
     named
   );
 }
@@ -293,6 +297,22 @@ export async function buildEvaluation(
   }
 }
 
+/**
+ * A typed CAD amount's USD cents at `rate`, or null when they fall outside
+ * the engine's range: the typed amount is in range in its own currency (F2
+ * Fields), and its USD cents must be too (S2.9 Deviation 3). The link
+ * preview uses it to skip the lookup exactly when the page would (S7.1d16).
+ */
+export function cadAskingUsdCents(
+  cadCents: number,
+  rate: UsableRate,
+): number | null {
+  const usdCents = cadToUsdCents(cadCents, rate.rateE4);
+  return usdCents < MIN_ASKING_PRICE_CENTS || usdCents > MAX_ASKING_PRICE_CENTS
+    ? null
+    : usdCents;
+}
+
 /** The query's currency, resolved against the stored rate (S2.9d4). */
 type ResolvedCurrency =
   | {
@@ -319,15 +339,8 @@ async function resolveCurrency(
   const rate = usableRateOf(result);
   if (price === "cad") {
     if (rate === null) return { ok: false, status: "currency_unavailable" };
-    const usdCents = cadToUsdCents(amount, rate.rateE4);
-    // The typed amount is in range in its own currency (F2 Fields); its USD
-    // cents must be in the engine's range too (Deviation 3).
-    if (
-      usdCents < MIN_ASKING_PRICE_CENTS ||
-      usdCents > MAX_ASKING_PRICE_CENTS
-    ) {
-      return { ok: false, status: "invalid" };
-    }
+    const usdCents = cadAskingUsdCents(amount, rate);
+    if (usdCents === null) return { ok: false, status: "invalid" };
     return {
       ok: true,
       usdCents,

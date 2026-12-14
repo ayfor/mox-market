@@ -17,6 +17,12 @@
 // from a click, Deviation 6), and the mocked
 // cookie store's set() is never called. One seeded, undisagreed row stays
 // exactly as it was (PR #34 review, S52-IAC-7).
+//
+// S7.1 T16 (AC-8; S7.1d13): opening a shared link and fetching its link
+// preview write nothing either: generateMetadata for the resolved,
+// unresolved, invalid and CAD URLs, and ResultPage rendered in full for the
+// USD and CAD share URLs, leave recommendation_log and the seeded row as
+// they were and set no cookie. The named lookup is stubbed (no network).
 import type { PrismaClient } from "@/generated/prisma/client";
 import {
   aRisingDeps,
@@ -43,6 +49,15 @@ import {
 } from "../../../tests/helpers/scratch-db";
 
 const server = await probeScratchServer();
+
+// S7.1 T16: the preview's named lookup, stubbed; "Zzzz" never resolves.
+const namedLookup = vi.hoisted(() =>
+  vi.fn(async (name: string) => {
+    if (/zzzz/i.test(name)) throw new Error("not found");
+    return { name: "Esper Sentinel" };
+  }),
+);
+vi.mock("@/lib/scryfall-named-cache", () => ({ namedLookup }));
 
 // S5.2 T12: a render must never issue the session cookie.
 const cookieSet = vi.hoisted(() => vi.fn());
@@ -374,4 +389,76 @@ describe.skipIf(!server.reachable)("renders write nothing (T8, AC-6)", () => {
       cookieValue.current = undefined;
     }
   });
+
+  // S7.1 T16 (AC-8): the preview and the shared link write nothing.
+  test("generateMetadata for resolved, unresolved, invalid and CAD URLs writes nothing and sets no cookie", async () => {
+    const { generateMetadata } = await import("./page");
+    const action = await import("./actions");
+    const spy = vi.spyOn(action, "logRecommendation");
+    const { SHARE_COPY } = await import("@/lib/copy/share");
+    const meta = (card: string, search: Record<string, string>) =>
+      generateMetadata({
+        params: Promise.resolve({ card }),
+        searchParams: Promise.resolve(search),
+      });
+    expect((await meta("Esper%20Sentinel", { price: "74.99" })).title).toEqual({
+      absolute: "Esper Sentinel at $74.99 | Mox Market",
+    });
+    expect(
+      (await meta("Zzzz%20Not%20A%20Card", { price: "74.99" })).title,
+    ).toEqual({ absolute: SHARE_COPY.ogTitleGeneric });
+    expect((await meta("Esper%20Sentinel", { price: "abc" })).title).toEqual({
+      absolute: SHARE_COPY.ogTitleGeneric,
+    });
+    expect(
+      (await meta("Esper%20Sentinel", { price: "100", cur: "cad" })).title,
+    ).toEqual({ absolute: "Esper Sentinel at CA$100.00 | Mox Market" });
+    expect(spy).not.toHaveBeenCalled();
+    expect(await logRowCount(db.url)).toBe(1);
+    expect(await seededDisagree(db.url)).toEqual(UNTOUCHED);
+    expect(cookieSet).not.toHaveBeenCalled();
+  });
+
+  test.each<[string, Record<string, string>]>([
+    [
+      "the USD share URL",
+      { price: "74.99", cur: "usd", finish: "normal", printing: ID_A },
+    ],
+    [
+      "the CAD share URL",
+      { price: "100.00", cur: "cad", finish: "normal", printing: ID_A },
+    ],
+  ])(
+    "ResultPage for %s, rendered in full with the logger and no submit marker, writes nothing",
+    async (_, search) => {
+      const { default: ResultPage } = await import("./page");
+      const { ResultPanel } = await import("./result-panel");
+      const action = await import("./actions");
+      const spy = vi.spyOn(action, "logRecommendation");
+      const fetchSpy = vi.spyOn(globalThis, "fetch");
+      const html = await renderFully(
+        await ResultPage({
+          params: Promise.resolve({ card: "Esper%20Sentinel" }),
+          searchParams: Promise.resolve(search),
+        }),
+        (type, given) => {
+          if (type !== (ResultPanel as unknown)) return given;
+          const page = given as { deps: EvaluationDeps };
+          return { ...given, deps: { ...aRisingDeps(), rate: page.deps.rate } };
+        },
+      );
+      // A CAD link needs a stored rate; without one the page says so.
+      expect(
+        html.includes('data-status="ok"') ||
+          html.includes('data-status="currency_unavailable"'),
+      ).toBe(true);
+      if (search.cur === "usd") expect(html).toContain("mm-share-button");
+      expect(spy).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+      fetchSpy.mockRestore();
+      expect(await logRowCount(db.url)).toBe(1);
+      expect(await seededDisagree(db.url)).toEqual(UNTOUCHED);
+      expect(cookieSet).not.toHaveBeenCalled();
+    },
+  );
 });
