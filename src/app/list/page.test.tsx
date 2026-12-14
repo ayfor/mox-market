@@ -1,7 +1,8 @@
 // S6.1 T14 (AC-3, AC-7; S6.1d12; C4.05): the /list page is a noindex
-// server shell with the heading, Check another card, the list and the
-// recommendation disclaimer under it; rendering it and mounting the list
-// with stored entries calls no Scryfall client and runs no evaluation.
+// server shell with the heading, Check another card and the list, with the
+// recommendation disclaimer in F6's slot (under the panel when it shows,
+// under the rows otherwise); rendering it and mounting the list with stored
+// entries calls no Scryfall client and runs no evaluation.
 // S6.2 T14 (AC-8; S6.2d10, Deviation 2): the disclaimer is now rendered by
 // the list after hydration, so the server HTML holds none; with the
 // canonical list stored the panel shows and still nothing is fetched.
@@ -88,7 +89,7 @@ describe("/list (T14)", () => {
     });
   });
 
-  test("the nav with List active, the heading, Check another card, then the list, then the disclaimer", async () => {
+  test("the nav with List active, the heading, Check another card, then the panel, the disclaimer and the rows (PR #42 review S62-SPEC-2)", async () => {
     const { container } = await renderPage();
     const listTab = container.querySelector('.mm-nav-links [href="/list"]');
     expect(listTab).toHaveAttribute("aria-selected", "true");
@@ -99,12 +100,34 @@ describe("/list (T14)", () => {
     expect(another).toHaveAttribute("href", "/evaluate");
     const disclaimer = container.querySelector("p.mm-list-disclaimer")!;
     expect(disclaimer.textContent).toBe(RECOMMENDATION_DISCLAIMER);
-    const list = container.querySelector(".mm-list")!;
+    // Siblings, not ancestors: `.mm-list` contains the disclaimer, so a
+    // comparison against it passes in any order (PR #42 review S62-SPEC-2).
+    const after = (a: Node, b: Node) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    const panel = container.querySelector("section.mm-list-summary")!;
+    const rows = container.querySelector("ul.mm-list-rows")!;
+    expect(panel).not.toBeNull();
+    expect(after(another, panel)).toBe(true);
+    expect(after(panel, disclaimer)).toBe(true);
+    expect(after(disclaimer, rows)).toBe(true);
+    expect(container.querySelectorAll("p.mm-list-disclaimer")).toHaveLength(1);
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+  });
+
+  test("one priced entry: no panel, the rows, then the disclaimer (PR #42 review S62-SPEC-2)", async () => {
+    window.localStorage.setItem(
+      LIST_STORAGE_KEY,
+      storedList(ENTRIES.slice(0, 1)),
+    );
+    const { container } = await renderPage();
+    expect(container.querySelector("section.mm-list-summary")).toBeNull();
+    const rows = container.querySelector("ul.mm-list-rows")!;
+    const disclaimer = container.querySelector("p.mm-list-disclaimer")!;
+    expect(disclaimer.textContent).toBe(RECOMMENDATION_DISCLAIMER);
     expect(
-      list.compareDocumentPosition(disclaimer) &
+      rows.compareDocumentPosition(disclaimer) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(screen.getAllByRole("listitem")).toHaveLength(3);
   });
 
   test("the server HTML holds the heading and Check another card, and no disclaimer, panel or row (Deviation 2)", async () => {

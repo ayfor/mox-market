@@ -188,8 +188,14 @@ function Rows({
 }) {
   // Read once per mount (S6.1d14): the clock does not tick.
   const [now] = useState(() => Date.now());
+  // Named by the page heading, so heading and list navigation place the
+  // rows under "Your list", not under the panel's h2 (PR #42 review A11Y-1).
   return (
-    <ul className="mm-list-rows" ref={listRef}>
+    <ul
+      className="mm-list-rows"
+      ref={listRef}
+      aria-labelledby={LIST_HEADING_ID}
+    >
       {entries.map((entry) => (
         <Row
           key={`${entry.printingId}|${entry.requestedFinish}|${entry.askingPriceCents}`}

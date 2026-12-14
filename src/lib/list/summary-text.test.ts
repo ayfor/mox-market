@@ -27,6 +27,7 @@ import {
 import * as convert from "@/lib/currency/convert";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { aggregate } from "./aggregate";
+import { rowPrice } from "./money";
 import { pctTenths, summaryLines, type SummaryLines } from "./summary-text";
 import type { ListEntry } from "./types";
 
@@ -291,6 +292,33 @@ describe("currency (T6, AC-7)", () => {
     expect(summary.askingCents).toBe(3340 + 7299);
     expect(summaryLines(summary, "usd", null).totals).toBe(
       "Asking $106.39 against $87.20 market, 22.0% above",
+    );
+  });
+
+  test("CAD-typed rows added at 13700 and shown at 14000: the total follows today's rate, the rows keep their typed CA$100.00 (PR #42 review AGG-1)", () => {
+    // Each row was typed as CA$100.00 when the rate was 1.3700 and stored as
+    // its USD cents. The summary sums USD cents and converts once at today's
+    // rate (C4 ruling 3), so the CAD asking total drifts from the sum of the
+    // rows shown by the rate change since each add, not by a cent.
+    const usdCents = convert.cadToUsdCents(10000, RATE_13700.rateE4);
+    expect(usdCents).toBe(7299);
+    const typed = [0, 1].map((i) =>
+      summaryRow(i, "buy", usdCents, 8000, {
+        typedCurrency: "cad",
+        typedAmountCents: 10000,
+      }),
+    );
+    const later = { rateE4: 14000, date: "2027-03-01" };
+    expect(typed.map((e) => rowPrice(e, "cad", later))).toEqual([
+      "CA$100.00",
+      "CA$100.00",
+    ]);
+    expect(summaryLines(aggregate(typed)!, "cad", later).totals).toBe(
+      "Asking CA$204.37 against CA$224.00 market, 8.8% below",
+    );
+    // At the add-day rate the gap is the one cent of the round trip.
+    expect(summaryLines(aggregate(typed)!, "cad", RATE_13700).totals).toBe(
+      "Asking CA$199.99 against CA$219.20 market, 8.8% below",
     );
   });
 

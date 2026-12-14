@@ -15,6 +15,7 @@ import {
 } from "@/lib/__fixtures__/list-entries";
 import {
   CANONICAL,
+  EQUAL_FAIR,
   MIXED,
   ONE_WAIT_AND_INSUFFICIENT,
   ONE_WAIT_ONLY,
@@ -568,6 +569,43 @@ describe("the summary in the view (T7, AC-1 to AC-3, AC-5)", () => {
     expect(summaryLinesShown()[3]).toBe("6 of 8 cards priced");
     expect(rows()).toHaveLength(8);
   });
+
+  test("exactly two priced rows (EQUAL_FAIR): the panel, then the disclaimer, then the rows (PR #42 review S62-SPEC-1)", () => {
+    seed(EQUAL_FAIR);
+    render(<Page />);
+    const panel = panelEl()!;
+    expect(panel).not.toBeNull();
+    expect(summaryLinesShown()).toEqual([
+      "0 Buy, 2 Fair, 0 Wait",
+      "Asking $80.00, equal to market",
+    ]);
+    const disclaimer = disclaimerEl()!;
+    expect(document.querySelectorAll("p.mm-list-disclaimer")).toHaveLength(1);
+    expect(follows(panel, disclaimer)).toBe(true);
+    expect(follows(disclaimer, screen.getByRole("list"))).toBe(true);
+  });
+
+  test("two priced rows and one insufficient row: the panel with 2 of 3 cards priced (PR #42 review S62-SPEC-1)", () => {
+    seed([...ONE_WAIT_AND_INSUFFICIENT, summaryRow(2, "buy", 3340, 4360)]);
+    render(<Page />);
+    expect(panelEl()).not.toBeNull();
+    expect(summaryLinesShown().at(-1)).toBe("2 of 3 cards priced");
+    expect(rows()).toHaveLength(3);
+  });
+
+  test.each<[string, readonly unknown[]]>([
+    ["CANONICAL", CANONICAL],
+    ["ONE_WAIT_ONLY", ONE_WAIT_ONLY],
+  ])(
+    "%s: the rows list is named by the page heading, not the panel's h2 (PR #42 review A11Y-1)",
+    (_name, entries) => {
+      seed(entries);
+      render(<Page />);
+      const list = screen.getByRole("list", { name: LIST_COPY.heading });
+      expect(list).toHaveClass("mm-list-rows");
+      expect(list).toHaveAttribute("aria-labelledby", LIST_HEADING_ID);
+    },
+  );
 
   test.each<[string, readonly unknown[]]>([
     ["ONE_WAIT_ONLY", ONE_WAIT_ONLY],
