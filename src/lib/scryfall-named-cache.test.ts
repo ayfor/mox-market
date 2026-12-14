@@ -246,6 +246,26 @@ describe("the named lookup's call counts (S7.1 T14, AC-7)", () => {
     expect(store.entries.size).toBe(0);
   });
 
+  test("(k) a canonical name missing a downstream field is never stored", async () => {
+    for (const missing of ["prints_search_uri", "id"] as const) {
+      store.entries.clear();
+      fetchMock.mockReset();
+      const partial: Record<string, unknown> = { ...ESPER };
+      delete partial[missing];
+      fetchMock.mockImplementation(async () => Response.json(partial));
+      const card = await namedLookup("Esper Sentinel");
+      expect(card).toMatchObject({ name: "Esper Sentinel" });
+      await namedLookup("Esper Sentinel");
+      expect(namedCalls()).toHaveLength(2);
+      expect(store.entries.size).toBe(0);
+    }
+    // The complete card is stored under its canonical key.
+    store.entries.clear();
+    scryfallUp();
+    await namedLookup("Esper Sentinel");
+    expect(store.entries.size).toBe(1);
+  });
+
   test("(h) keyed by scryfall-named v1, revalidated after an hour", async () => {
     expect(NAMED_LOOKUP_KEY_PARTS).toEqual(["scryfall-named", "v1"]);
     expect(NAMED_LOOKUP_REVALIDATE_SECONDS).toBe(3600);

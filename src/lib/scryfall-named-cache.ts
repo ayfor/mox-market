@@ -63,11 +63,27 @@ class UncachedHit extends Error {
   }
 }
 
-/** True when `card` is a card whose own name normalises to `key`. */
+/** A non-empty string, read from an untyped payload field. */
+function isFilled(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+/**
+ * True when `card` is a card whose own name normalises to `key` and that
+ * carries every field read from it downstream (`id`, `name`,
+ * `prints_search_uri`). A canonical name with a missing field is returned
+ * uncached, so one malformed payload cannot make the card unavailable for
+ * the revalidate window (PR #40 Codex review).
+ */
 function isCanonical(card: ScryfallCard, key: string): boolean {
   if (card === null || typeof card !== "object") return false;
   const name: unknown = card.name;
-  return typeof name === "string" && normaliseCardName(name) === key;
+  return (
+    isFilled(name) &&
+    normaliseCardName(name) === key &&
+    isFilled(card.id as unknown) &&
+    isFilled(card.prints_search_uri as unknown)
+  );
 }
 
 /**
