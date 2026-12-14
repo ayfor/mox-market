@@ -1,7 +1,9 @@
 // S6.1 /list rows (T15, AC-3, AC-7), staleness and markers (T16, AC-8),
 // remove, Undo and focus (T17, AC-9), banners and dropped entries (T18,
 // AC-6), display currency (T19, AC-10) and hydration (T12, AC-2).
-import { CurrencyProvider } from "@/components/currency-provider";
+// S6.2: the summary panel in the view (T7), hydration (T8), updates (T9),
+// the live region (T10) and currency (T11).
+import { CurrencyProvider, useCurrency } from "@/components/currency-provider";
 import {
   BUY_EVALUATION,
   BUY_EVALUATION_328,
@@ -11,13 +13,30 @@ import {
   listEvaluation,
   storedList,
 } from "@/lib/__fixtures__/list-entries";
+import {
+  CANONICAL,
+  MIXED,
+  ONE_WAIT_AND_INSUFFICIENT,
+  ONE_WAIT_ONLY,
+  OVER_BOUND,
+  RATE_13700,
+  summaryRow,
+} from "@/lib/__fixtures__/list-summary";
+import { RECOMMENDATION_DISCLAIMER } from "@/lib/copy/legal";
 import { LIST_COPY } from "@/lib/copy/list";
 import { CONFIDENCE_LABELS, KIND_LABELS } from "@/lib/copy/result-labels";
 import { LIST_HEADING_ID, LIST_STORAGE_KEY } from "@/lib/list/consts";
 import { listEntryOf } from "@/lib/list/entry";
 import { createListStore, listStore } from "@/lib/list/store";
 import type { ListEntry } from "@/lib/list/types";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -504,4 +523,273 @@ describe("hydration (T12, AC-2)", () => {
     expect(container.querySelectorAll("li")).toHaveLength(3);
     container.remove();
   });
+});
+
+// --- S6.2 ---------------------------------------------------------------
+const CANONICAL_LINES = [
+  "5 Buy, 1 Fair, 2 Wait",
+  "Asking $312.00 against $338.00 market, 7.7% below",
+  "2 Wait cards are $26.00 over market",
+];
+const summaryLinesShown = () =>
+  [...document.querySelectorAll(".mm-list-summary-line")].map(
+    (p) => p.textContent,
+  );
+const panelEl = () => document.querySelector(".mm-list-summary");
+const disclaimerEl = () => document.querySelector("p.mm-list-disclaimer");
+const follows = (a: Node, b: Node) =>
+  (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+describe("the summary in the view (T7, AC-1 to AC-3, AC-5)", () => {
+  test("CANONICAL: one labelled panel, its lines, then the disclaimer, then the rows", () => {
+    seed(CANONICAL);
+    render(<Page />);
+    const panels = document.querySelectorAll("section.mm-list-summary");
+    expect(panels).toHaveLength(1);
+    const panel = panels[0];
+    const heading = panel.querySelector("h2")!;
+    expect(heading.textContent).toBe("List summary");
+    expect(panel.getAttribute("aria-labelledby")).toBe(heading.id);
+    expect(summaryLinesShown()).toEqual(CANONICAL_LINES);
+    const status = screen.getByRole("status");
+    const disclaimer = disclaimerEl()!;
+    expect(disclaimer.textContent).toBe(RECOMMENDATION_DISCLAIMER);
+    expect(document.querySelectorAll("p.mm-list-disclaimer")).toHaveLength(1);
+    const list = screen.getByRole("list");
+    expect(follows(status, panel)).toBe(true);
+    expect(follows(panel, disclaimer)).toBe(true);
+    expect(follows(disclaimer, list)).toBe(true);
+    expect(rows()).toHaveLength(8);
+  });
+
+  test("MIXED: the fourth line is the coverage line", () => {
+    seed(MIXED);
+    render(<Page />);
+    expect(summaryLinesShown()[3]).toBe("6 of 8 cards priced");
+    expect(rows()).toHaveLength(8);
+  });
+
+  test.each<[string, readonly unknown[]]>([
+    ["ONE_WAIT_ONLY", ONE_WAIT_ONLY],
+    ["one Wait and one insufficient row", ONE_WAIT_AND_INSUFFICIENT],
+    ["a single buy row", [summaryRow(0, "buy", 3340, 4360)]],
+  ])("%s: no panel, the disclaimer after the rows", (_name, entries) => {
+    seed(entries);
+    render(<Page />);
+    expect(panelEl()).toBeNull();
+    const disclaimer = disclaimerEl()!;
+    expect(disclaimer.textContent).toBe(RECOMMENDATION_DISCLAIMER);
+    expect(follows(screen.getByRole("list"), disclaimer)).toBe(true);
+  });
+
+  test("the empty list: no panel, the disclaimer after the empty state", () => {
+    render(<Page />);
+    expect(panelEl()).toBeNull();
+    const empty = document.querySelector(".mm-list-empty")!;
+    expect(follows(empty, disclaimerEl()!)).toBe(true);
+  });
+
+  test("OVER_BOUND: no panel, both rows, no console.error", () => {
+    const error = vi.spyOn(console, "error");
+    seed(OVER_BOUND);
+    render(<Page />);
+    expect(panelEl()).toBeNull();
+    expect(rows()).toHaveLength(2);
+    expect(disclaimerEl()).not.toBeNull();
+    expect(error).not.toHaveBeenCalled();
+  });
+});
+
+describe("summary hydration (T8, AC-3)", () => {
+  test("the server HTML holds no panel, no disclaimer and no row; hydration logs nothing; all arrive in one commit", async () => {
+    seed(CANONICAL);
+    const html = renderToString(<ListView />);
+    expect(html).not.toContain("mm-list-summary");
+    expect(html).not.toContain("mm-list-disclaimer");
+    expect(html).not.toContain("<li");
+    const container = document.createElement("div");
+    container.innerHTML = html;
+    document.body.appendChild(container);
+    const batches: { panel: boolean; row: boolean; disclaimer: boolean }[] = [];
+    const observer = new MutationObserver((records) => {
+      const added = records.flatMap((r) => [...r.addedNodes]);
+      const has = (selector: string) =>
+        added.some(
+          (n) =>
+            n instanceof Element &&
+            (n.matches(selector) || n.querySelector(selector) !== null),
+        );
+      batches.push({
+        panel: has(".mm-list-summary"),
+        row: has(".mm-list-row"),
+        disclaimer: has(".mm-list-disclaimer"),
+      });
+    });
+    observer.observe(container, { childList: true, subtree: true });
+    const error = vi.spyOn(console, "error");
+    await act(async () => {
+      hydrateRoot(container, <ListView />);
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    observer.disconnect();
+    expect(error).not.toHaveBeenCalled();
+    const arrivals = batches.filter((b) => b.panel || b.row || b.disclaimer);
+    expect(arrivals).toEqual([{ panel: true, row: true, disclaimer: true }]);
+    expect(container.querySelectorAll("li")).toHaveLength(8);
+    container.remove();
+  });
+});
+
+describe("summary updates (T9, AC-6)", () => {
+  test("remove, Undo, remove both Wait rows, trim to one priced row, an outside add and another tab: no fetch", () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    try {
+      seed(CANONICAL);
+      render(<Page />);
+      expect(summaryLinesShown()).toEqual(CANONICAL_LINES);
+      const waitRemoves = () =>
+        rows()
+          .filter((r) => r.getAttribute("data-kind") === "wait")
+          .map((r) => r.querySelector<HTMLButtonElement>(".mm-list-remove")!);
+
+      fireEvent.click(waitRemoves()[0]);
+      expect(summaryLinesShown()).toEqual([
+        "5 Buy, 1 Fair, 1 Wait",
+        "Asking $259.00 against $298.00 market, 13.1% below",
+        "1 Wait card is $13.00 over market",
+      ]);
+
+      fireEvent.click(screen.getByRole("button", { name: LIST_COPY.undo }));
+      expect(summaryLinesShown()).toEqual(CANONICAL_LINES);
+
+      fireEvent.click(waitRemoves()[0]);
+      fireEvent.click(waitRemoves()[0]);
+      expect(summaryLinesShown()).toEqual([
+        "5 Buy, 1 Fair, 0 Wait",
+        "Asking $206.00 against $258.00 market, 20.2% below",
+      ]);
+
+      const outside = summaryRow(50, "buy", 1000, 2000);
+      act(() => {
+        listStore.add(outside);
+      });
+      expect(summaryLinesShown()[0]).toBe("6 Buy, 1 Fair, 0 Wait");
+
+      while (rows().length > 1) {
+        fireEvent.click(rows()[0].querySelector(".mm-list-remove")!);
+      }
+      expect(panelEl()).toBeNull();
+      expect(follows(screen.getByRole("list"), disclaimerEl()!)).toBe(true);
+
+      act(() => {
+        seed(MIXED);
+        window.dispatchEvent(
+          new StorageEvent("storage", { key: LIST_STORAGE_KEY }),
+        );
+      });
+      expect(summaryLinesShown()[3]).toBe("6 of 8 cards priced");
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("the live region (T10, AC-6)", () => {
+  test("each removal announces only Removed {card}.; the panel and its ancestors are not live", () => {
+    seed(CANONICAL);
+    render(<Page />);
+    const panel = panelEl()!;
+    for (
+      let el: Element | null = panel;
+      el !== null && !el.classList.contains("mm-list");
+      el = el.parentElement
+    ) {
+      for (const role of ["status", "alert", "log"]) {
+        expect(el.getAttribute("role")).not.toBe(role);
+      }
+      expect(el.hasAttribute("aria-live")).toBe(false);
+    }
+    for (const el of panel.querySelectorAll("*")) {
+      expect(el.hasAttribute("role")).toBe(false);
+      expect(el.hasAttribute("aria-live")).toBe(false);
+    }
+    fireEvent.click(rows()[0].querySelector(".mm-list-remove")!);
+    expect(screen.getByRole("status").textContent).toBe("Removed Card 0.");
+    fireEvent.click(rows()[0].querySelector(".mm-list-remove")!);
+    expect(screen.getByRole("status").textContent).toBe("Removed Card 1.");
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+  });
+});
+
+describe("summary currency in the view (T11, AC-7)", () => {
+  const totalsShown = () => summaryLinesShown()[1];
+
+  test("CAD with a rate: the totals and premium converted once", () => {
+    seed(CANONICAL);
+    render(
+      <CurrencyProvider currency="cad" rate={RATE_13700}>
+        <Page />
+      </CurrencyProvider>,
+    );
+    expect(totalsShown()).toBe(
+      "Asking CA$427.44 against CA$463.06 market, 7.7% below",
+    );
+    expect(summaryLinesShown()[2]).toBe(
+      "2 Wait cards are CA$35.62 over market",
+    );
+  });
+
+  test("a CAD preference with no usable rate: the USD lines", () => {
+    seed(CANONICAL);
+    render(
+      <CurrencyProvider currency="usd" rate={null} rateNotice>
+        <Page />
+      </CurrencyProvider>,
+    );
+    expect(summaryLinesShown()).toEqual(CANONICAL_LINES);
+  });
+
+  function Switch() {
+    const { setCurrency } = useCurrency();
+    return (
+      <button type="button" onClick={() => setCurrency("cad")}>
+        to CAD
+      </button>
+    );
+  }
+
+  test.each<[string, typeof RATE_13700 | null, string]>([
+    [
+      "a rate",
+      RATE_13700,
+      "Asking CA$427.44 against CA$463.06 market, 7.7% below",
+    ],
+    ["null", null, "Asking $312.00 against $338.00 market, 7.7% below"],
+  ])(
+    "USD with a pending rate renders USD without suspending; an in-place switch to CAD with the rate resolving to %s",
+    async (_name, settled, expected) => {
+      seed(CANONICAL);
+      let settle!: (rate: typeof RATE_13700 | null) => void;
+      const rate = new Promise<typeof RATE_13700 | null>((r) => (settle = r));
+      render(
+        <CurrencyProvider currency="usd" rate={rate}>
+          <Switch />
+          <Page />
+        </CurrencyProvider>,
+      );
+      expect(summaryLinesShown()).toEqual(CANONICAL_LINES);
+      fireEvent.click(screen.getByRole("button", { name: "to CAD" }));
+      expect(totalsShown()).toBe(
+        "Asking $312.00 against $338.00 market, 7.7% below",
+      );
+      await act(async () => {
+        settle(settled);
+        await rate;
+      });
+      // React reveals a settled boundary after its fallback throttle.
+      await waitFor(() => expect(totalsShown()).toBe(expected));
+    },
+  );
 });

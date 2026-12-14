@@ -2,12 +2,16 @@
 // server shell with the heading, Check another card, the list and the
 // recommendation disclaimer under it; rendering it and mounting the list
 // with stored entries calls no Scryfall client and runs no evaluation.
+// S6.2 T14 (AC-8; S6.2d10, Deviation 2): the disclaimer is now rendered by
+// the list after hydration, so the server HTML holds none; with the
+// canonical list stored the panel shows and still nothing is fetched.
 import {
   BUY_EVALUATION,
   BUY_EVALUATION_328,
   CAD_EVALUATION,
   storedList,
 } from "@/lib/__fixtures__/list-entries";
+import { CANONICAL } from "@/lib/__fixtures__/list-summary";
 import { RECOMMENDATION_DISCLAIMER } from "@/lib/copy/legal";
 import { LIST_COPY } from "@/lib/copy/list";
 import { LIST_STORAGE_KEY } from "@/lib/list/consts";
@@ -15,6 +19,7 @@ import { listEntryOf } from "@/lib/list/entry";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { renderToString } from "react-dom/server";
 import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import ListPage, { metadata } from "./page";
@@ -102,6 +107,36 @@ describe("/list (T14)", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
   });
 
+  test("the server HTML holds the heading and Check another card, and no disclaimer, panel or row (Deviation 2)", async () => {
+    const html = renderToString(await ListPage());
+    expect(html).toContain(LIST_COPY.heading);
+    expect(html).toContain(LIST_COPY.checkAnother);
+    expect(html).not.toContain("mm-list-disclaimer");
+    expect(html).not.toContain(RECOMMENDATION_DISCLAIMER);
+    expect(html).not.toContain("mm-list-summary");
+    expect(html).not.toContain("mm-list-row");
+  });
+
+  test("CANONICAL stored: the panel shows; zero Scryfall calls and zero evaluations (S6.2 T14)", async () => {
+    window.localStorage.setItem(LIST_STORAGE_KEY, storedList(CANONICAL));
+    const { container } = await renderPage();
+    expect(
+      [...container.querySelectorAll(".mm-list-summary-line")].map(
+        (p) => p.textContent,
+      ),
+    ).toEqual([
+      "5 Buy, 1 Fair, 2 Wait",
+      "Asking $312.00 against $338.00 market, 7.7% below",
+      "2 Wait cards are $26.00 over market",
+    ]);
+    expect(screen.getAllByRole("listitem")).toHaveLength(8);
+    fireEvent.click(container.querySelector(".mm-list-remove")!);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    for (const [name, fn] of Object.entries(calls)) {
+      expect(fn, name).not.toHaveBeenCalled();
+    }
+  });
+
   test("zero Scryfall calls and zero evaluations with three stored entries", async () => {
     await renderPage();
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
@@ -171,7 +206,11 @@ function closure(entry: string): string[] {
 }
 
 describe("the import closure (T14, static)", () => {
-  test.each(["src/app/list/page.tsx", "src/app/list/list-view.tsx"])(
+  test.each([
+    "src/app/list/page.tsx",
+    "src/app/list/list-view.tsx",
+    "src/app/list/list-summary.tsx",
+  ])(
     "%s reaches no Scryfall client, named cache or evaluation builder",
     (entry) => {
       const files = closure(entry);

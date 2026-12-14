@@ -277,6 +277,8 @@ describe("client modules never reach the engine or a server-only module (T24)", 
         "src/app/list/list-view.tsx",
         "src/components/nav-count.tsx",
         "src/lib/list/use-list.ts",
+        // S6.2 (T13): the summary panel.
+        "src/app/list/list-summary.tsx",
       ]),
     );
   });
@@ -310,6 +312,9 @@ describe("client modules never reach the engine or a server-only module (T24)", 
         "src/lib/list/parse.ts",
         "src/lib/list/money.ts",
         "src/lib/list/fill.ts",
+        // S6.2 (T13): the aggregate and its text.
+        "src/lib/list/aggregate.ts",
+        "src/lib/list/summary-text.ts",
       ]),
     );
     for (const entry of [
@@ -317,6 +322,7 @@ describe("client modules never reach the engine or a server-only module (T24)", 
       ...listModules,
       "src/components/add-to-list-action.tsx",
       "src/app/list/list-view.tsx",
+      "src/app/list/list-summary.tsx",
       "src/components/nav-count.tsx",
       "src/components/nav-bar.tsx",
     ]) {
