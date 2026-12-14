@@ -15,7 +15,12 @@ import "server-only";
 // A miss (Scryfall's 404, ambiguous or unknown), a failure, a timeout or a
 // throttle backlog throws inside the cached function, and unstable_cache
 // stores nothing on a throw: a typo is never pinned, and random names add no
-// entries. Every miss goes through the existing throttle.
+// entries. Only canonical keys are stored (S7.1d17, critique S71-URLSEC-1): a
+// fuzzy hit whose resolved name does not normalise to the typed key, or a
+// malformed result, is returned uncached, so a stream of near-miss spellings
+// adds no entries either, and the store is bounded by the number of real
+// card names. Shared links carry the resolved name, so unfurls still hit the
+// cache (AC-7). Every uncached lookup goes through the existing throttle.
 //
 // The cached card carries no `prices` (S7.1d12): every field read from it
 // (`id`, `name`, `prints_search_uri`) is stable within an hour, and the
@@ -48,14 +53,45 @@ function withoutPrices(card: ScryfallCard): ScryfallCard {
   return rest as ScryfallCard;
 }
 
-/** One fuzzy named lookup through the throttle, prices stripped. */
-async function fetchNamed(key: string): Promise<ScryfallCard> {
-  return withoutPrices(await getCardByName(key, true));
+/**
+ * Thrown inside the cached function to return a card without storing it:
+ * unstable_cache stores nothing on a throw and rethrows the same error.
+ */
+class UncachedHit extends Error {
+  constructor(readonly card: ScryfallCard) {
+    super("named lookup: not a canonical key");
+  }
 }
 
-const stored = unstable_cache(fetchNamed, NAMED_LOOKUP_KEY_PARTS, {
+/** True when `card` is a card whose own name normalises to `key`. */
+function isCanonical(card: ScryfallCard, key: string): boolean {
+  if (card === null || typeof card !== "object") return false;
+  const name: unknown = card.name;
+  return typeof name === "string" && normaliseCardName(name) === key;
+}
+
+/**
+ * One fuzzy named lookup through the throttle, prices stripped. Only a card
+ * under its own canonical key is returned for storage; any other result
+ * leaves as an UncachedHit.
+ */
+async function fetchNamed(key: string): Promise<ScryfallCard> {
+  const card = withoutPrices(await getCardByName(key, true));
+  if (!isCanonical(card, key)) throw new UncachedHit(card);
+  return card;
+}
+
+const storedOnly = unstable_cache(fetchNamed, NAMED_LOOKUP_KEY_PARTS, {
   revalidate: NAMED_LOOKUP_REVALIDATE_SECONDS,
 });
+
+/** The stored lookup, with an uncached hit returned rather than thrown. */
+function stored(key: string): Promise<ScryfallCard> {
+  return storedOnly(key).catch((error: unknown) => {
+    if (error instanceof UncachedHit) return error.card;
+    throw error;
+  });
+}
 
 /** Lookups in flight on this instance, by key. */
 const inFlight = new Map<string, Promise<ScryfallCard>>();

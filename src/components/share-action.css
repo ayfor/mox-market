@@ -5,22 +5,46 @@
    sapphire-tinted fill and stroke of the design language's secondary CTA,
    never solid ruby, so it does not compete with the nav CTA. Tokens only
    (color-mix over var(--mox-sapphire); tokens.css has no sapphire tint).
-   The status line is always present at the button's height, on its line,
-   so a confirmation moves nothing. The sticky price dock is untouched.
+   Each action's wrapper adds no box (display: contents), so its button,
+   status and field are items of the row, ordered every button first, then
+   every status line, then every field on its own line (critique
+   S71-LAYOUT-2, S7.1d18). A confirmation grows only after the last button
+   and a refusal's field wraps under the buttons, so S6.1's "Add to list"
+   never moves. The status line is always present at the button's height, so a
+   confirmation moves nothing below. The sticky price dock is untouched.
    ───────────────────────────────────────────────────────── */
 
 .mm-rec-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
 }
 
-.mm-share {
+/* An action's wrapper: no box of its own, no semantics to lose. */
+.mm-rec-action {
+  display: contents;
+}
+
+/* Any action's polite status line: after every button. */
+.mm-rec-action-status {
+  order: 1;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  min-height: 36px;
+  margin: 0;
+  color: var(--fg-secondary);
+  font: var(--ts-body-sm);
+}
+
+/* Any action's extra panel (Share's refusal field): a line of its own. */
+.mm-rec-action-panel {
+  order: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-basis: 100%;
+  max-width: 520px;
 }
 
 .mm-share-button {
@@ -43,23 +67,6 @@
 .mm-share-button:focus-visible {
   outline: 2px solid var(--mox-sapphire-bright);
   outline-offset: 2px;
-}
-
-.mm-share-status {
-  display: flex;
-  align-items: center;
-  min-height: 36px;
-  margin: 0;
-  color: var(--fg-secondary);
-  font: var(--ts-body-sm);
-}
-
-.mm-share-manual {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex-basis: 100%;
-  max-width: 520px;
 }
 
 .mm-share-label {
@@ -87,7 +94,7 @@
 /* Phones (S2.5): 44 px targets and 16 px field text so iOS does not zoom. */
 @media (max-width: 767px) {
   .mm-share-button,
-  .mm-share-status,
+  .mm-rec-action-status,
   .mm-share-field {
     min-height: 44px;
   }

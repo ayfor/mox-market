@@ -82,10 +82,10 @@ describe("share-action.css (S7.1 T11)", () => {
 
   test("outside @media the button and the status line are 36 px; on phones 44 px, with 16 px field text", () => {
     expect(declared(".mm-share-button")["min-height"]).toBe("36px");
-    expect(declared(".mm-share-status")["min-height"]).toBe("36px");
+    expect(declared(".mm-rec-action-status")["min-height"]).toBe("36px");
     for (const selector of [
       ".mm-share-button",
-      ".mm-share-status",
+      ".mm-rec-action-status",
       ".mm-share-field",
     ]) {
       expect(declared(selector, [MOBILE])["min-height"], selector).toBe("44px");
@@ -93,16 +93,25 @@ describe("share-action.css (S7.1 T11)", () => {
     expect(declared(".mm-share-field", [MOBILE])["font-size"]).toBe("16px");
   });
 
-  test("the status line shares the button's line", () => {
-    expect(declared(".mm-share")).toMatchObject({
-      display: "flex",
-      "align-items": "center",
+  test("each action's status follows every button and its field wraps under them, so a second action never moves (critique S71-LAYOUT-2)", () => {
+    // The action's wrapper adds no box: its button, status and field are
+    // items of the row itself, ordered buttons, then statuses, then fields.
+    expect(declared(".mm-rec-action")).toMatchObject({
+      display: "contents",
     });
-    expect(declared(".mm-share-status")).toMatchObject({
+    expect(declared(".mm-rec-action-status")).toMatchObject({
+      order: "1",
       margin: "0",
+      "min-height": "36px",
+    });
+    expect(declared(".mm-rec-action-panel")).toMatchObject({
+      order: "2",
+      "flex-basis": "100%",
+    });
+    expect(declared(".mm-rec-actions")["align-items"]).toBe("center");
+    expect(declared(".mm-rec-action-status")).toMatchObject({
       color: "var(--fg-secondary)",
     });
-    expect(declared(".mm-share-manual")["flex-basis"]).toBe("100%");
   });
 
   test("the button and the field have the sapphire focus outline", () => {

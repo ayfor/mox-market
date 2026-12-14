@@ -50,14 +50,15 @@ interface ResultPageProps {
 /**
  * The link preview (S7.1d7, S7.1d8): the resolved name and the typed price,
  * or the generic title; always noindex (C1.28 = A). No evaluation, no
- * history, rate or preference read, no write.
+ * history or preference read, no write; a CAD link reads the request's
+ * cached rate, as the page's evaluation does (S7.1d16).
  */
 export async function generateMetadata({
   params,
   searchParams,
 }: ResultPageProps): Promise<Metadata> {
   const [{ card }, search] = await Promise.all([params, searchParams]);
-  return shareMetadata(card, search, namedLookup);
+  return shareMetadata(card, search, namedLookup, todaysRate);
 }
 
 type Shown = Exclude<ResultParams, { kind: "not_found" }>;

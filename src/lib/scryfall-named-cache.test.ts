@@ -208,6 +208,44 @@ describe("the named lookup's call counts (S7.1 T14, AC-7)", () => {
     expect(throttle).toHaveBeenCalledTimes(2);
   });
 
+  test("(k) a cur=cad link with no usable rate: metadata and the page make 0 named calls (critique S71-CACHE-1)", async () => {
+    const link = route("Zzqq%20Unknown", { price: "5", cur: "cad" });
+    const meta = await generateMetadata(link);
+    expect(meta.openGraph?.title).toBe("Price check | Mox Market");
+    const tree = await ResultPage(
+      route("Zzqq%20Unknown", { price: "5", cur: "cad" }),
+    );
+    const panel = elementsIn(tree).find((e) => e.type === ResultPanel)!;
+    await ResultPanel(panel.props as Parameters<typeof ResultPanel>[0]);
+    expect(namedCalls()).toHaveLength(0);
+  });
+
+  test("(i) fuzzy hits under a non-canonical spelling are returned but never stored (critique S71-URLSEC-1)", async () => {
+    for (const spelling of [
+      "esper sentinal",
+      "esper sentine",
+      "esperr sentinel",
+    ]) {
+      const card = await namedLookup(spelling);
+      expect(card).toMatchObject({ id: MH2_12_ID, name: "Esper Sentinel" });
+    }
+    expect(namedCalls()).toHaveLength(3);
+    expect(store.entries.size).toBe(0);
+    // The canonical name, as every shared link carries it, is stored once.
+    await namedLookup("Esper Sentinel");
+    await namedLookup("Esper Sentinel");
+    expect(namedCalls()).toHaveLength(4);
+    expect(store.entries.size).toBe(1);
+  });
+
+  test("(j) a malformed named result is never stored", async () => {
+    fetchMock.mockImplementation(async () => Response.json({ object: "card" }));
+    await namedLookup("Esper Sentinel");
+    await namedLookup("Esper Sentinel");
+    expect(namedCalls()).toHaveLength(2);
+    expect(store.entries.size).toBe(0);
+  });
+
   test("(h) keyed by scryfall-named v1, revalidated after an hour", async () => {
     expect(NAMED_LOOKUP_KEY_PARTS).toEqual(["scryfall-named", "v1"]);
     expect(NAMED_LOOKUP_REVALIDATE_SECONDS).toBe(3600);

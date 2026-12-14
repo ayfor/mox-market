@@ -51,6 +51,19 @@ describe("clipboard success (S7.1 T7, AC-4)", () => {
     expect(regions[0].textContent).toBe("");
   });
 
+  test("the status region and the field carry the row's shared classes, so the row orders them after every button (critique S71-LAYOUT-2)", async () => {
+    setClipboard(undefined);
+    renderShare();
+    expect(screen.getByRole("status")).toHaveClass("mm-rec-action-status");
+    expect(screen.getByRole("status").parentElement).toHaveClass(
+      "mm-rec-action",
+    );
+    await act(async () => fireEvent.click(shareButton()));
+    expect(
+      screen.getByLabelText(SHARE_COPY.manualLabel).parentElement,
+    ).toHaveClass("mm-rec-action-panel");
+  });
+
   test("writes the canonical absolute URL once, announces Link copied., keeps focus on Share and shows no field", async () => {
     const writeText = vi.fn(async () => {});
     setClipboard({ writeText });
@@ -123,6 +136,24 @@ describe("clipboard refusal (S7.1 T8, AC-4)", () => {
       }
     },
   );
+
+  test("(c) a second refused press, after focus moved away, focuses and selects the field again (critique S71-A11Y-1)", async () => {
+    setClipboard(undefined);
+    renderShare();
+    await act(async () => fireEvent.click(shareButton()));
+    const input = screen.getByLabelText(
+      SHARE_COPY.manualLabel,
+    ) as HTMLInputElement;
+    // Away: focus back on Share, the selection collapsed.
+    shareButton().focus();
+    input.setSelectionRange(0, 0);
+    expect(document.activeElement).toBe(shareButton());
+    await act(async () => fireEvent.click(shareButton()));
+    expect(screen.getByLabelText(SHARE_COPY.manualLabel)).toBe(input);
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe(absolute().length);
+  });
 
   test("a later successful press removes the field and shows Link copied.", async () => {
     setClipboard(undefined);
