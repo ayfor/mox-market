@@ -27,8 +27,14 @@ vi.mock("next/font/local", () => ({
   }),
 }));
 
+// S2.9: the pages read the currency preference before rendering.
+vi.mock("./currency-rate", () => ({
+  readPreference: async () => null,
+  todaysRate: async () => null,
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 const footerQuotes = readSpecBlockquotes(readSpec(), FOOTER_HEADING);
@@ -101,9 +107,13 @@ describe("RootLayout renders SiteFooter (T8)", () => {
   });
 });
 
+// S2.9: both pages are async (they read the currency preference first).
+const landingPage = await LandingPage();
+const evaluatePage = await EvaluatePage();
+
 describe.each([
-  ["/", <LandingPage key="landing" />],
-  ["/evaluate", <EvaluatePage key="evaluate" />],
+  ["/", landingPage],
+  ["/evaluate", evaluatePage],
 ])("route %s inside RootLayout (T9)", (_route, page) => {
   const { html, doc } = renderInLayout(page);
 

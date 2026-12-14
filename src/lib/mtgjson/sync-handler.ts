@@ -21,11 +21,25 @@
 // (500, ADV.4). Each refusal logs one fixed line. Error text is sanitized (no URL, no user:password@host, 1,000
 // characters) and the secret's value is redacted from it; the secret and the
 // request's headers are never logged or returned.
+//
+// S2.9 (S2.9d7): once the database is loaded, the reference-rate step
+// (syncReferenceRate, the Bank of Canada FXUSDCAD observations) runs
+// concurrently with the MTGJson sync, with its own 8 s fetch budget, so
+// neither delays the other. Its outcome joins the body as `referenceRate`
+// and logs its own line, but never sets the HTTP status: the MTGJson
+// outcome decides it, as before. A rate failure alone is not a failed run.
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { hostsOf } from "../../../prisma/migrate-guard";
 import { checkCronSecret, type CronSecretProblem } from "../cron-auth";
+import { RATE_STEP_TIMEOUT_MS } from "../currency/consts";
+import {
+  syncReferenceRate,
+  type RateSyncResult,
+  type SyncReferenceRateDeps,
+} from "../currency/rate-sync";
+import { HistoryTimeoutError, withTimeout } from "../evaluation/with-timeout";
 import { prismaDb } from "./prisma-db";
 import { createHttpSource, type MtgjsonSource } from "./source";
 import { errorText, sanitizeErrorMessage, type Db } from "./store";
@@ -122,6 +136,39 @@ export interface SyncHandlerDeps {
   readonly clock?: () => number;
   readonly log?: SyncHandlerLog;
   readonly runSync?: (deps: SyncDeps) => Promise<SyncResult>;
+  /** S2.9's rate step (default: syncReferenceRate). */
+  readonly syncRate?: (deps: SyncReferenceRateDeps) => Promise<RateSyncResult>;
+  /** The rate step's fetch (default: the global fetch). */
+  readonly fetch?: typeof fetch;
+  /** The whole rate step's budget (default RATE_STEP_TIMEOUT_MS). */
+  readonly rateTimeoutMs?: number;
+}
+
+/**
+ * The rate step's outcome when it threw (a bug: it resolves on every
+ * outcome) or overran its budget (a stalled write).
+ */
+const RATE_STEP_FAILED: RateSyncResult = Object.freeze({
+  status: "provider_failed",
+  latestDate: null,
+  latestRateE4: null,
+  written: 0,
+});
+
+/** The body plus the rate step's outcome (S2.9d7). */
+function withRate(
+  body: Record<string, unknown>,
+  rate: RateSyncResult,
+): Record<string, unknown> {
+  return {
+    ...body,
+    referenceRate: {
+      status: rate.status,
+      latestDate: rate.latestDate,
+      latestRateE4: rate.latestRateE4,
+      written: rate.written,
+    },
+  };
 }
 
 /** The shared runtime client (verified TLS, pg's default pool; S0.3d5). */
@@ -231,6 +278,7 @@ export function createSyncHandler(
   const makeTempDir = deps.makeTempDir ?? defaultMakeTempDir;
   const removeTempDir = deps.removeTempDir ?? defaultRemoveTempDir;
   const runSync = deps.runSync ?? runDailySync;
+  const syncRate = deps.syncRate ?? syncReferenceRate;
 
   return async function GET(request: Request): Promise<Response> {
     const secret = readSecret();
@@ -260,13 +308,37 @@ export function createSyncHandler(
       return json(responseBody(failed), 500);
     }
 
+    // Started before the sync and awaited after it (S2.9d7): concurrent, and
+    // a throw is caught here, so it never rejects the handler. Bounded as a
+    // whole (Codex review of PR #38): a stalled upsert has no timeout of its
+    // own, so without the bound it could hold the response past the sync's
+    // deadline.
+    const rateTimeoutMs = deps.rateTimeoutMs ?? RATE_STEP_TIMEOUT_MS;
+    const ratePromise: Promise<RateSyncResult> = withTimeout(
+      () =>
+        syncRate({
+          db,
+          fetch: deps.fetch,
+          log: { info: log.info, warn: log.warn },
+          redact,
+        }),
+      rateTimeoutMs,
+    ).catch((error: unknown) => {
+      log.warn(
+        error instanceof HistoryTimeoutError
+          ? `[sync-mtgjson] reference_rate step exceeded ${rateTimeoutMs} ms; the stored rate is unchanged`
+          : `[sync-mtgjson] reference_rate step threw: ${clean(error)}`,
+      );
+      return RATE_STEP_FAILED;
+    });
+
     let dir: string;
     try {
       dir = await makeTempDir();
     } catch (error) {
       const failed = noRunResult(clean(error));
       log.error(summaryLine(failed));
-      return json(responseBody(failed), 500);
+      return json(withRate(responseBody(failed), await ratePromise), 500);
     }
 
     let result: SyncResult;
@@ -297,6 +369,7 @@ export function createSyncHandler(
     if (failed) log.error(line);
     else if (result.status === "budget_stop") log.warn(line);
     else log.info(line);
-    return json(responseBody(result), failed ? 500 : 200);
+    const rate = await ratePromise;
+    return json(withRate(responseBody(result), rate), failed ? 500 : 200);
   };
 }

@@ -20,6 +20,7 @@
 // are looked up once on mount when it is a valid name (UI-3). The price
 // field keeps a "$" before its text (CurrencyPrefix; Josh, 2026-12-13),
 // outside its value, so the validator sees the same text as before.
+import { CURRENCY_COPY } from "@/lib/copy/currency";
 import { FORM_LABELS } from "@/lib/copy/result-labels";
 import {
   checkEntry,
@@ -38,6 +39,7 @@ import {
 } from "react";
 import { CardCombobox } from "./card-combobox";
 import { CurrencyPrefix, withoutTypedSign } from "./currency-prefix";
+import { useCurrency } from "./currency-provider";
 import "./entry-form.css";
 import { useResultField } from "./result-field";
 import { useResultNavigation } from "./result-navigation";
@@ -86,6 +88,10 @@ export function EntryForm({
   autoFocus = false,
 }: EntryFormProps) {
   const navigation = useResultNavigation();
+  // The price's currency: the page's, which a submit writes as `cur`
+  // (S2.9d9). Outside a CurrencyProvider no `cur` is written (USD).
+  const { currency, selectable, rateNotice } = useCurrency();
+  const submitCurrency = selectable ? currency : undefined;
   const { setCardStale, miss } = useResultField();
   const [card, setCard] = useState(initialCard);
   const [price, setPrice] = useState(initialPrice);
@@ -196,7 +202,7 @@ export function EntryForm({
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const entry = checkEntry(card, price, printing);
+    const entry = checkEntry(card, price, printing, submitCurrency);
     if (entry.status === "empty") return;
     if (entry.status === "bad_card") {
       setCardError(true);
@@ -266,7 +272,7 @@ export function EntryForm({
               aria-invalid={error}
               aria-describedby={error ? errorId : undefined}
               onChange={(event) => {
-                setPrice(withoutTypedSign(event.target.value));
+                setPrice(withoutTypedSign(event.target.value, currency));
                 setError(false);
               }}
             />
@@ -299,6 +305,10 @@ export function EntryForm({
         <p className="mm-form-hint" id={helperId}>
           {UI_COPY.submitHelper}
         </p>
+      )}
+      {/* A CAD preference with no usable rate: amounts are USD (AC-5). */}
+      {rateNotice && (
+        <p className="mm-form-hint">{CURRENCY_COPY.unavailable}</p>
       )}
     </form>
   );

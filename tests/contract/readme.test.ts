@@ -226,9 +226,9 @@ describe("README 0002 production steps (S5.1 T16)", () => {
   const run = (cwd: string) =>
     execFileSync("sh", ["-c", check!], { cwd, encoding: "utf8" }).trim();
 
-  test("the Database and migrations paragraph lists three migrations and says 0002 creates F5's table", () => {
+  test("the Database and migrations paragraph lists the migrations and says 0002 creates F5's table", () => {
     expect(database).toMatch(
-      /`0000_baseline` \(S1\.1\), `0001_price_history` \(S0\.1\), `0002_recommendation_log` \(S5\.1\): three migrations/,
+      /`0000_baseline` \(S1\.1\), `0001_price_history` \(S0\.1\), `0002_recommendation_log` \(S5\.1\), `0003_reference_rates` \(S2\.9\): four migrations/,
     );
     expect(database).toMatch(/`0002` creates F5's `recommendation_log` table/);
   });
@@ -267,20 +267,39 @@ describe("README 0002 production steps (S5.1 T16)", () => {
     );
   });
 
-  test("the (c0) check passes on this checkout and stops on a planted 0003", () => {
-    expect(run(ROOT)).toBe("migrations: OK");
+  // S2.9 T15: this checkout now holds 0003 too, so the S5.1 check runs on
+  // an S5.1-era copy (its three migrations), as S5.1 did for S0.1.
+  const withS51Checkout = (fn: (dir: string) => void, extra?: string) => {
     const dir = mkdtempSync(path.join(tmpdir(), "mox-readme-"));
     try {
-      cpSync(
-        path.join(ROOT, "prisma", "migrations"),
-        path.join(dir, "prisma", "migrations"),
-        { recursive: true },
-      );
-      mkdirSync(path.join(dir, "prisma", "migrations", "0003_share_links"));
-      expect(run(dir)).toBe("STOP: this checkout has other migrations");
+      for (const name of [
+        "0000_baseline",
+        "0001_price_history",
+        "0002_recommendation_log",
+      ]) {
+        cpSync(
+          path.join(ROOT, "prisma", "migrations", name),
+          path.join(dir, "prisma", "migrations", name),
+          { recursive: true },
+        );
+      }
+      if (extra !== undefined) {
+        mkdirSync(path.join(dir, "prisma", "migrations", extra));
+      }
+      fn(dir);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  };
+
+  test("the (c0) check passes on an S5.1-era checkout, and stops on this one (0003) and on a planted later migration", () => {
+    withS51Checkout((dir) => expect(run(dir)).toBe("migrations: OK"));
+    expect(run(ROOT)).toBe("STOP: this checkout has other migrations");
+    withS51Checkout(
+      (dir) =>
+        expect(run(dir)).toBe("STOP: this checkout has other migrations"),
+      "0003_share_links",
+    );
   });
 
   test("says 0002 is additive, needs no pg_dump, and is applied before the S5.1 PR merges", () => {
@@ -555,5 +574,84 @@ describe("README Daily price sync (S0.3 T18)", () => {
     const curl = sync.split("\n").filter((l) => l.startsWith("curl "));
     expect(curl).toHaveLength(1);
     expect(curl[0]).toContain("http://localhost:3000/api/prices/sync-mtgjson");
+  });
+});
+
+// S2.9 T15 (Rollout; S2.9d4): four migrations, and Josh's 0003 steps,
+// (c0) pre-check, (c) deploy, (d) status and diff; either order is safe.
+describe("README 0003 production steps (S2.9 T15)", () => {
+  const database = section(readme, "Database and migrations", 2);
+  const production = section(
+    readme,
+    "Production: `0003_reference_rates` (Josh only, before the S2.9 merge)",
+    3,
+  );
+  const commands = production
+    .split("\n")
+    .filter((l) => /^\S.*npx prisma /.test(l));
+  const check = production
+    .split("\n")
+    .find((l) => l.startsWith('test "$(ls -1 prisma/migrations'));
+  const run = (cwd: string) =>
+    execFileSync("sh", ["-c", check!], { cwd, encoding: "utf8" }).trim();
+
+  test("the Database and migrations paragraph says 0003 creates the reference-rate table", () => {
+    expect(database).toMatch(/four migrations/);
+    expect(database).toMatch(
+      /`0003` creates the reference-rate table `reference_rates`/,
+    );
+  });
+
+  test("lists (c0) status, (c) deploy, (d) status then diff, in order, each with the inline flag", () => {
+    expect(commands).toHaveLength(4);
+    expect(commands[0]).toMatch(/migrate status$/);
+    expect(commands[1]).toMatch(/migrate deploy$/);
+    expect(commands[2]).toMatch(/migrate status$/);
+    expect(commands[3]).toMatch(
+      /migrate diff --from-config-datasource --to-schema prisma\/schema\.prisma$/,
+    );
+    for (const line of commands) {
+      expect(line).toMatch(
+        /^POSTGRES_URL_NON_POOLING="\$PROD_DB_URL" ALLOW_PROD_MIGRATE=1 npx prisma /,
+      );
+    }
+    expect(production).toMatch(/^read -rs 'PROD_DB_URL\?/m);
+    expect(production).toMatch(/^unset PROD_DB_URL$/m);
+    const at = (text: string) => production.indexOf(text);
+    expect(at("(c0)")).toBeLessThan(at(check!));
+    expect(at(check!)).toBeLessThan(at(commands[0]));
+    expect(at("(c) Apply")).toBeLessThan(at(commands[1]));
+    expect(production.indexOf(commands[2], at("(d) Confirm"))).toBeGreaterThan(
+      at("(d) Confirm"),
+    );
+  });
+
+  test("(c0) names only 0003 pending, and its check passes on this checkout and stops on a planted 0004", () => {
+    expect(production).toMatch(
+      /status naming 0003_reference_rates as the only migration not yet applied/,
+    );
+    expect(run(ROOT)).toBe("migrations: OK");
+    const dir = mkdtempSync(path.join(tmpdir(), "mox-readme-"));
+    try {
+      cpSync(
+        path.join(ROOT, "prisma", "migrations"),
+        path.join(dir, "prisma", "migrations"),
+        { recursive: true },
+      );
+      mkdirSync(path.join(dir, "prisma", "migrations", "0004_later"));
+      expect(run(dir)).toBe("STOP: this checkout has other migrations");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("says 0003 is additive, needs no pg_dump, runs in one transaction, and either order is safe", () => {
+    expect(production).toMatch(/`0003` is additive/);
+    expect(production).toMatch(/so `0003` needs no `pg_dump`/);
+    expect(production).toMatch(/one transaction/);
+    expect(production).toMatch(/Either order is safe/);
+    expect(production).toMatch(
+      /`migrate resolve --rolled-back 0003_reference_rates`/,
+    );
   });
 });

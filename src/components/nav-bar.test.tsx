@@ -8,6 +8,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { CurrencyProvider } from "./currency-provider";
 import { NavBar } from "./nav-bar";
 
 const router = vi.hoisted(() => ({
@@ -19,6 +20,7 @@ const router = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
   usePathname: () => "/evaluate",
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 beforeEach(() => {
@@ -252,5 +254,40 @@ describe("the mobile top bar and menu (S2.5 T8, AC-7)", () => {
     expect(
       [...container.querySelectorAll("a")].map((a) => a.getAttribute("href")),
     ).toEqual(["/", "/evaluate", "/"]);
+  });
+});
+
+// S2.9 T20's markup half (AC-1; S2.9d14): the selector sits in the bar's
+// right group, before the CTA; the sheet carries the Currency group; outside
+// a provider the bar is today's.
+describe("the currency selector in the bar (S2.9)", () => {
+  const RATE = { rateE4: 14371, date: "2026-12-11" };
+
+  test("in a provider: the right group holds the selector, then the CTA", () => {
+    const { container } = render(
+      <CurrencyProvider currency="cad" rate={RATE}>
+        <NavBar active="evaluate" />
+      </CurrencyProvider>,
+    );
+    const end = container.querySelector(".mm-nav > .mm-nav-end")!;
+    expect([...end.children].map((c) => c.className.split(" ")[0])).toEqual([
+      "mm-currency-select",
+      "mm-nav-cta",
+    ]);
+    expect(
+      within(end as HTMLElement).getByRole("button", { name: /^Currency/ }),
+    ).toHaveTextContent("CAD");
+    // The sheet renders its Currency group once the menu opens.
+    act(() => {
+      fireEvent.click(container.querySelector(".mm-nav-menu-btn")!);
+    });
+    expect(screen.getByRole("group", { name: "Currency" })).toBeInTheDocument();
+  });
+
+  test("outside a provider: no selector and no sheet group", () => {
+    const { container } = render(<NavBar active="evaluate" />);
+    const end = container.querySelector(".mm-nav > .mm-nav-end")!;
+    expect([...end.children].map((c) => c.className)).toEqual(["mm-nav-cta"]);
+    expect(container.querySelector(".mm-currency-sheet")).toBeNull();
   });
 });

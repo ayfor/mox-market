@@ -1,0 +1,165 @@
+/* ─────────────────────────────────────────────────────────
+   Mox Market V2 — the currency selector (S2.9d14, S2.9d15). From 768 px a
+   compact glass Listbox in the top bar's right group, before the CTA: glass
+   with tint, a state indicator (design grammar), on the selectors' tokens.
+   Below 768 px the Listbox hides and the menu sheet's "Currency" group of
+   two 48 px toggles shows. Tokens only: no literal colour.
+   ───────────────────────────────────────────────────────── */
+.mm-currency-select {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mm-currency-label {
+  font: 500 12px/1 var(--font-sans);
+  color: var(--fg-secondary);
+  white-space: nowrap;
+}
+/* Below 1200 px the bar's 1fr columns are too narrow for the visible label
+   (critique S29-A11Y-1): it stays the button's accessible name, visually
+   hidden. */
+@media (min-width: 768px) and (max-width: 1199px) {
+  .mm-currency-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+.mm-currency-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px 0 12px;
+  border-radius: 6px;
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-stroke-strong);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  color: var(--fg-primary);
+  font: 600 13px/1 var(--font-sans);
+  cursor: pointer;
+}
+.mm-currency-button[data-hover] {
+  background: var(--glass-surface-hover);
+}
+.mm-currency-button[data-focus] {
+  outline: 2px solid var(--mox-sapphire-bright);
+  outline-offset: 2px;
+}
+.mm-currency-button .mm-selector-chevron {
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+}
+.mm-currency-options {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  min-width: 100%;
+  width: max-content;
+  max-width: 260px;
+  padding: 4px;
+  background: var(--bg-base);
+  border: 1px solid var(--glass-stroke-strong);
+  border-radius: var(--mox-radius-md);
+  box-shadow: var(--shadow-panel);
+  outline: none;
+}
+.mm-currency-option {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: var(--mox-radius-sm);
+  font: var(--ts-body);
+  color: var(--fg-primary);
+  cursor: pointer;
+}
+.mm-currency-option[data-focus] {
+  background: var(--glass-fill-strong);
+}
+.mm-currency-option[data-selected] {
+  background: var(--bg-amethyst-15);
+  font-weight: var(--fw-semibold);
+}
+.mm-currency-option[data-disabled] {
+  cursor: not-allowed;
+  color: var(--fg-secondary);
+}
+.mm-currency-reason,
+.mm-currency-sheet-reason {
+  font: 400 12px/1.35 var(--font-sans);
+  color: var(--fg-secondary);
+  white-space: normal;
+}
+
+/* The sheet's group: hidden from 768 px, where the Listbox shows. */
+.mm-currency-sheet {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .mm-currency-select {
+    display: none;
+  }
+  .mm-currency-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+    padding: 12px 16px 0;
+    border-top: 1px solid var(--glass-stroke);
+  }
+  .mm-currency-sheet-heading {
+    margin: 0;
+    font: 500 13px/1 var(--font-sans);
+    color: var(--fg-secondary);
+  }
+  .mm-currency-toggles {
+    display: flex;
+    gap: 8px;
+  }
+  .mm-currency-toggle {
+    flex: 1 1 0;
+    min-height: 48px;
+    padding: 0 16px;
+    border-radius: var(--mox-radius-md);
+    background: var(--glass-surface);
+    border: 1px solid var(--glass-stroke);
+    color: var(--fg-primary);
+    font: 500 16px/1 var(--font-sans);
+    cursor: pointer;
+  }
+  /* The finish toggles' pressed state (S2.6 critique A11Y-3): the tint
+     plus a bright ring, at least 3:1. */
+  .mm-currency-toggle[aria-pressed="true"] {
+    background: var(--bg-ruby-soft);
+    box-shadow: inset 0 0 0 2px var(--mox-ruby-bright);
+    font-weight: var(--fw-semibold);
+  }
+  .mm-currency-toggle:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+  .mm-currency-toggle:focus-visible {
+    outline: 2px solid var(--mox-sapphire-bright);
+    outline-offset: 2px;
+  }
+}
+
+@media (forced-colors: active) {
+  .mm-currency-toggle[aria-pressed="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}

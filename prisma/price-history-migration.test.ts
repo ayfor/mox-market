@@ -141,7 +141,7 @@ describe("0001_price_history (T1)", () => {
   });
 
   // S5.1 T1: 0002_recommendation_log follows 0001.
-  test("migration directories are exactly 0000_baseline, 0001_price_history, 0002_recommendation_log, one per prefix", () => {
+  test("migration directories are exactly 0000_baseline, 0001_price_history, 0002_recommendation_log, 0003_reference_rates, one per prefix", () => {
     const dirs = readdirSync(MIGRATIONS, { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .map((d) => d.name)
@@ -150,6 +150,7 @@ describe("0001_price_history (T1)", () => {
       "0000_baseline",
       "0001_price_history",
       "0002_recommendation_log",
+      "0003_reference_rates",
     ]);
     const prefixes = dirs.map((d) => d.slice(0, 4));
     expect(new Set(prefixes).size).toBe(prefixes.length);

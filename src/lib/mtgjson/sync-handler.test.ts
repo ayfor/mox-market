@@ -10,8 +10,10 @@ import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, test, vi, type Mock } from "vitest";
+import { RATE_STEP_TIMEOUT_MS } from "../currency/consts";
 import { fixtureFiles, STANDARD_IDENTIFIERS } from "./__fixtures__/build";
 import { FakeDb, type FakeDbOptions } from "./__fixtures__/fake-db";
+import { SYNC_DEADLINE_MS } from "./consts";
 import { createFixtureSource, type MtgjsonSource } from "./source";
 import type { SyncDeps, SyncResult } from "./sync";
 import {
@@ -74,6 +76,7 @@ function handlerWith(
     makeTempDir: temp.makeTempDir,
     now: () => NOW,
     log,
+    syncRate: fakeSyncRate,
     ...overrides,
   });
   return { handler, db, log, temp, sources };
@@ -84,6 +87,15 @@ const linesOf = (log: { info: Mock; warn: Mock; error: Mock }) => [
   ...log.warn.mock.calls.map((c) => String(c[0])),
   ...log.error.mock.calls.map((c) => String(c[0])),
 ];
+
+/** S2.9: the rate step's outcome in these runs (a fake; the real step is T16's). */
+const RATE_OK = Object.freeze({
+  status: "ok",
+  latestDate: "2026-10-02",
+  latestRateE4: 13900,
+  written: 1,
+} as const);
+const fakeSyncRate = async () => RATE_OK;
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -108,6 +120,7 @@ describe("status to HTTP and the body (T3)", () => {
       dbBytes: 100_000_000,
       staleRunsMarked: 0,
       phasesMs: expect.any(Object),
+      referenceRate: RATE_OK,
     });
     expect(typeof body.dbBytes).toBe("number");
     for (const value of Object.values(body.phasesMs)) {
@@ -216,6 +229,7 @@ describe("the database fails first (T3)", () => {
       status: "error",
       runId: null,
       error: expect.any(String),
+      referenceRate: RATE_OK,
     });
     expect(db.matching(/INSERT INTO "price_sync_runs"/)).toHaveLength(0);
     expect(log.error).toHaveBeenCalledTimes(1);
@@ -293,6 +307,7 @@ describe("the per-run download directory (T3, S0.3d6)", () => {
       const db = new FakeDb({ identifiers: STANDARD_IDENTIFIERS });
       const handler = createSyncHandler({
         secret: () => SECRET,
+        syncRate: fakeSyncRate,
         env: () => LOCAL_ENV,
         loadDb: async () => db,
         createSource: (dir) => {
@@ -336,6 +351,7 @@ describe("the per-run download directory (T3, S0.3d6)", () => {
       status: "error",
       runId: null,
       error: "Error: unexpected",
+      referenceRate: RATE_OK,
     });
     expect(temp.made).toHaveLength(1);
     expect(existsSync(temp.made[0])).toBe(false);
@@ -398,6 +414,7 @@ describe("the guard runs first (T3, AC-1)", () => {
       const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
       const handler = createSyncHandler({
         secret: () => secret,
+        syncRate: fakeSyncRate,
         env: () => LOCAL_ENV,
         loadDb,
         createSource,
@@ -448,6 +465,7 @@ describe("the guard runs first (T3, AC-1)", () => {
       const loadDb = vi.fn(async () => new FakeDb());
       const handler = createSyncHandler({
         secret: () => secret,
+        syncRate: fakeSyncRate,
         env: () => LOCAL_ENV,
         loadDb,
         log,
@@ -506,6 +524,7 @@ describe("a non-local database outside Vercel Production (T3, ADV.7)", () => {
       const fetchSpy = vi.spyOn(globalThis, "fetch");
       const handler = createSyncHandler({
         secret: () => SECRET,
+        syncRate: fakeSyncRate,
         env: () => ({ VERCEL_ENV: vercelEnv, POSTGRES_PRISMA_URL: url }),
         loadDb,
         createSource,
@@ -613,5 +632,208 @@ describe("redactSecret", () => {
     );
     expect(redactSecret("nothing here", "SECRET")).toBe("nothing here");
     expect(redactSecret("text", "")).toBe("text");
+  });
+});
+
+// --- S2.9 T16 (Cron; S2.9d7): the reference-rate step ----------------------
+describe("reference rate (S2.9)", () => {
+  const syncResult = (status: SyncResult["status"]): SyncResult => ({
+    status,
+    runId: 9,
+    sourceDate: "2026-10-05",
+    sourceVersion: "5.3.0",
+    rowsWritten: 0,
+    rowsPruned: 0,
+    unmappedUuids: 0,
+    dbBytes: status === "error" ? null : 123,
+    staleRunsMarked: 0,
+    phasesMs: {
+      fetch: 1,
+      identifiers: 1,
+      parse: 1,
+      upserts: 1,
+      prune: 1,
+      total: 5,
+    },
+    error: status === "error" ? "SyncRefusedError: nope" : null,
+    priceStats: null,
+  });
+  const PROVIDER_FAILED = {
+    status: "provider_failed",
+    latestDate: null,
+    latestRateE4: null,
+    written: 0,
+  } as const;
+
+  test.each([
+    ["no header (401)", null],
+    ["a wrong secret (401)", "Bearer nope"],
+  ])("%s: the rate step never runs", async (_n, header) => {
+    const syncRate = vi.fn(fakeSyncRate);
+    const { handler } = handlerWith(undefined, { syncRate });
+    const res = await handler(
+      new Request("http://localhost/api/prices/sync-mtgjson", {
+        headers: header === null ? {} : { Authorization: header },
+      }),
+    );
+    expect(res.status).toBe(401);
+    expect(syncRate).not.toHaveBeenCalled();
+  });
+
+  test("an unusable secret (500) and the non-local refusal: the rate step never runs", async () => {
+    const syncRate = vi.fn(fakeSyncRate);
+    const unset = handlerWith(undefined, { syncRate, secret: () => undefined });
+    expect((await unset.handler(authorized())).status).toBe(500);
+    const remote = handlerWith(undefined, {
+      syncRate,
+      env: () => ({
+        POSTGRES_PRISMA_URL: "postgresql://u:p@db.example.invalid/x",
+      }),
+    });
+    expect((await remote.handler(authorized())).status).toBe(500);
+    expect(syncRate).not.toHaveBeenCalled();
+  });
+
+  test("runs concurrently with runSync: a slow sync does not delay the rate's start", async () => {
+    const order: string[] = [];
+    let releaseSync!: () => void;
+    const syncRate = vi.fn(async () => {
+      order.push("rate started");
+      return RATE_OK;
+    });
+    const runSync = vi.fn(async () => {
+      order.push("sync started");
+      await new Promise<void>((resolve) => (releaseSync = resolve));
+      order.push("sync finished");
+      return syncResult("ok");
+    });
+    const { handler } = handlerWith(undefined, { syncRate, runSync });
+    const pending = handler(authorized());
+    await vi.waitFor(() => expect(runSync).toHaveBeenCalled());
+    expect(order).toContain("rate started");
+    expect(order).not.toContain("sync finished");
+    releaseSync();
+    const res = await pending;
+    expect(res.status).toBe(200);
+    expect(order.indexOf("rate started")).toBeLessThan(
+      order.indexOf("sync finished"),
+    );
+  });
+
+  test("the rate step gets the handler's db, never the MTGJson source", async () => {
+    const syncRate = vi.fn(fakeSyncRate);
+    const { handler, db } = handlerWith(undefined, {
+      syncRate,
+      runSync: async () => syncResult("ok"),
+    });
+    await handler(authorized());
+    expect(syncRate).toHaveBeenCalledTimes(1);
+    expect(syncRate.mock.calls[0][0].db).toBe(db);
+  });
+
+  test("the body carries referenceRate", async () => {
+    const { handler } = handlerWith(undefined, {
+      runSync: async () => syncResult("ok"),
+    });
+    const body = await (await handler(authorized())).json();
+    expect(body.referenceRate).toEqual(RATE_OK);
+  });
+
+  test("MTGJson ok with the rate provider_failed answers 200", async () => {
+    const { handler } = handlerWith(undefined, {
+      runSync: async () => syncResult("ok"),
+      syncRate: async () => PROVIDER_FAILED,
+    });
+    const res = await handler(authorized());
+    expect(res.status).toBe(200);
+    expect((await res.json()).referenceRate).toEqual(PROVIDER_FAILED);
+  });
+
+  test("MTGJson error with the rate ok answers 500", async () => {
+    const { handler } = handlerWith(undefined, {
+      runSync: async () => syncResult("error"),
+    });
+    const res = await handler(authorized());
+    expect(res.status).toBe(500);
+    expect((await res.json()).referenceRate).toEqual(RATE_OK);
+  });
+
+  test("a throwing rate step is caught: 200, provider_failed, one warn line", async () => {
+    const { handler, log } = handlerWith(undefined, {
+      runSync: async () => syncResult("ok"),
+      syncRate: async () => {
+        throw new Error(`boom ${SECRET}`);
+      },
+    });
+    const res = await handler(authorized());
+    expect(res.status).toBe(200);
+    expect((await res.json()).referenceRate).toEqual(PROVIDER_FAILED);
+    const warned = log.warn.mock.calls.map((c) => String(c[0]));
+    expect(warned.some((l) => l.includes("reference_rate step threw"))).toBe(
+      true,
+    );
+    for (const line of linesOf(log)) expect(line).not.toContain(SECRET);
+  });
+
+  test("a stalled rate write is bounded (Codex, PR #38): the response does not wait for it", async () => {
+    vi.useFakeTimers();
+    try {
+      const { handler, log } = handlerWith(undefined, {
+        runSync: async () => syncResult("ok"),
+        // An upsert that never settles: a held lock or a dead connection.
+        syncRate: () => new Promise<never>(() => {}),
+        rateTimeoutMs: 30_000,
+      });
+      let settled = false;
+      const pending = handler(authorized()).then((res) => {
+        settled = true;
+        return res;
+      });
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      const res = await pending;
+      expect(res.status).toBe(200);
+      expect((await res.json()).referenceRate).toEqual(PROVIDER_FAILED);
+      const warned = log.warn.mock.calls.map((c) => String(c[0]));
+      expect(warned).toContain(
+        "[sync-mtgjson] reference_rate step exceeded 30000 ms; the stored rate is unchanged",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("the default rate budget is 30 s, well inside the 270 s deadline", () => {
+    expect(RATE_STEP_TIMEOUT_MS).toBe(30_000);
+    expect(RATE_STEP_TIMEOUT_MS).toBeLessThan(SYNC_DEADLINE_MS);
+  });
+
+  test("a throwing runSync still awaits the rate: 500 with referenceRate", async () => {
+    const { handler } = handlerWith(undefined, {
+      runSync: async () => {
+        throw new Error("unexpected");
+      },
+    });
+    const res = await handler(authorized());
+    expect(res.status).toBe(500);
+    expect((await res.json()).referenceRate).toEqual(RATE_OK);
+  });
+
+  test("by default the step uses the injected fetch, once, for the Bank of Canada URL", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(
+      async () => new Response("{}"),
+    );
+    const { handler } = handlerWith(undefined, {
+      runSync: async () => syncResult("ok"),
+      syncRate: undefined,
+      fetch,
+    });
+    const body = await (await handler(authorized())).json();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(String(fetch.mock.calls[0][0])).toMatch(
+      /^https:\/\/www\.bankofcanada\.ca\/valet\/observations\/FXUSDCAD\/json\?recent=10$/,
+    );
+    expect(body.referenceRate.status).toBe("invalid");
   });
 });

@@ -15,6 +15,10 @@
 // The panel remounts per query, so the field always starts at the URL price.
 // The field keeps a "$" before its text (CurrencyPrefix; Josh, 2026-12-13),
 // outside its value, so the href is built from the same text as before.
+// S2.9 (S2.9d9): the field starts at the amount the page shows, which the
+// server passes in (the typed amount, or a USD price converted for a CAD
+// display), and a new price writes the page's currency as `cur`. That
+// amount unchanged navigates nowhere.
 import { FORM_LABELS } from "@/lib/copy/result-labels";
 import { markSubmit } from "@/lib/entry-submit";
 import {
@@ -26,6 +30,7 @@ import { selectionHref } from "@/lib/selection-href";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { CurrencyPrefix, withoutTypedSign } from "./currency-prefix";
+import { useCurrency } from "./currency-provider";
 import "./price-dock.css";
 import { useResultNavigation } from "./result-navigation";
 
@@ -34,12 +39,19 @@ export interface PriceDockProps {
   readonly printing: string;
   /** The requested finish, as the selectors show it. */
   readonly finish: ShownFinish;
+  /**
+   * The amount the field starts at, in the page's currency (S2.9d9);
+   * absent is the URL's price, normalised.
+   */
+  readonly shownPrice?: string;
 }
 
-export function PriceDock({ printing, finish }: PriceDockProps) {
+export function PriceDock({ printing, finish, shownPrice }: PriceDockProps) {
   const navigation = useResultNavigation();
   const searchParams = useSearchParams();
-  const urlPrice = normalisePrice(searchParams.get("price") ?? "");
+  const { currency, selectable } = useCurrency();
+  const urlPrice =
+    shownPrice ?? normalisePrice(searchParams.get("price") ?? "");
   const [price, setPrice] = useState(urlPrice);
   const [error, setError] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -64,7 +76,12 @@ export function PriceDock({ printing, finish }: PriceDockProps) {
     const next = normalisePrice(price);
     // Nothing to recompute: the URL already evaluates this price.
     if (next === urlPrice) return;
-    const href = selectionHref(searchParams, { printing, finish }, next);
+    const href = selectionHref(
+      searchParams,
+      { printing, finish },
+      next,
+      selectable ? currency : undefined,
+    );
     // The marker first, under the key the page it lands on reads.
     markSubmit(window.location.pathname + href);
     navigation.navigate(href, { focus: "dock" });
@@ -87,7 +104,7 @@ export function PriceDock({ printing, finish }: PriceDockProps) {
             aria-invalid={error || undefined}
             aria-describedby={error ? errorId : undefined}
             onChange={(event) => {
-              setPrice(withoutTypedSign(event.target.value));
+              setPrice(withoutTypedSign(event.target.value, currency));
               setError(false);
             }}
           />

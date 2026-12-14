@@ -324,6 +324,7 @@
   border-top: 1px solid var(--glass-stroke);
 }
 .mm-data-source,
+.mm-data-rate,
 .mm-data-history {
   margin: 0;
   font: var(--ts-caption);

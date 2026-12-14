@@ -22,6 +22,11 @@ const MOBILE = "@media (max-width: 767px)";
 const LANDING_STACK = "@media (max-width: 768px)";
 const SHORT_LANDSCAPE = "@media (max-width: 767px) and (max-height: 500px)";
 const WRAP_960 = "@media (max-width: 960px)";
+// S2.9 (critique S29-A11Y-1, Deviation 17): with the currency selector in the
+// right group, 768 to 1023 px shows the CTA's short text, so the group fits
+// its 1fr column and never draws over the tablist. Desktop-only, so the
+// phone layout keeps its one breakpoint.
+const NAV_SELECTOR_NARROW = "@media (min-width: 768px) and (max-width: 1023px)";
 
 const FILES = {
   landing: "src/app/landing.css",
@@ -67,12 +72,13 @@ const landing = (selector: string) =>
 describe("one breakpoint (T1, AC-1)", () => {
   // S2.11 (T5) removed S2.10's (min-width: 1024px) art centring, so the
   // result route is back to MOBILE and the short-landscape dock.
-  test("every width query in the eleven stylesheets is (max-width: 767px), but the 960 px wrap and the short-landscape dock", () => {
+  test("every width query in the eleven stylesheets is (max-width: 767px), but the 960 px wrap, the short-landscape dock and the selector's narrow-desktop CTA", () => {
     const allowed: Record<string, string[]> = {
       [FILES.entry]: [WRAP_960],
       [FILES.landing]: [LANDING_STACK],
       [FILES.result]: [SHORT_LANDSCAPE],
       [FILES.dock]: [SHORT_LANDSCAPE],
+      [FILES.nav]: [NAV_SELECTOR_NARROW],
     };
     for (const [key, file] of Object.entries(FILES)) {
       const widthQueries = extractAtRules(CSS[key as keyof typeof FILES])
@@ -86,10 +92,12 @@ describe("one breakpoint (T1, AC-1)", () => {
     }
   });
 
-  test("no stylesheet keeps a 760, 768 or 480 px at-rule, but the landing's stack (RL-1)", () => {
+  test("no stylesheet keeps a 760, 768 or 480 px at-rule, but the landing's stack (RL-1) and the selector's narrow-desktop CTA (S29-A11Y-1)", () => {
     for (const [key, file] of Object.entries(FILES)) {
       for (const at of extractAtRules(CSS[key as keyof typeof FILES])) {
         if (key === "landing" && at.replace(/\s+/g, " ") === LANDING_STACK)
+          continue;
+        if (key === "nav" && at.replace(/\s+/g, " ") === NAV_SELECTOR_NARROW)
           continue;
         expect(at, file).not.toMatch(/\b(760|768|480)px\b/);
       }

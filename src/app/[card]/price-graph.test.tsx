@@ -439,3 +439,96 @@ function formatCentsOriginal(cents: number): string {
     .replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   return `$${dollars}.${(abs % 100).toString().padStart(2, "0")}`;
 }
+
+// --- S2.9 T10 (AC-2; S2.8d8): the graph in CAD, geometry unchanged ---------
+describe("the graph in CAD (S2.9 T10)", () => {
+  const RATE = { rateE4: 14371, date: "2026-10-09" };
+  const withCurrency = (
+    evaluation: OkEvaluation,
+    price: "usd" | "cad",
+    askingAmountCents: number,
+  ): OkEvaluation =>
+    ({
+      ...evaluation,
+      currency: {
+        price,
+        display: "cad",
+        rate: RATE,
+        askingAmountCents,
+        rateUnavailable: false,
+      },
+    }) as OkEvaluation;
+  const paths = (container: HTMLElement) =>
+    [...container.querySelectorAll("path, line")].map(
+      (p) =>
+        p.getAttribute("d") ??
+        `${p.getAttribute("y1")} ${p.getAttribute("y2")}`,
+    );
+
+  test("typed CA$77.60 (engine 5400): name, labels and legend in CA$; every path as in USD", () => {
+    const cad = render(
+      <PriceGraph
+        evaluation={withCurrency(okWith(RISING, 5400), "cad", 7760)}
+      />,
+    );
+    expect(
+      screen.getByRole("img", {
+        name: "Price history, Sep 10 to Oct 9: low CA$71.86, high CA$92.69, latest CA$92.69. Your price CA$77.60.",
+      }),
+    ).toBeInTheDocument();
+    const labels = [
+      ...cad.container.querySelectorAll(".mm-price-graph-label"),
+    ].map((l) => l.textContent);
+    expect(labels).toEqual(["CA$92.69", "CA$71.86"]);
+    expect(
+      cad.container.querySelector(".mm-price-graph-legend"),
+    ).toHaveTextContent("Your price CA$77.60");
+    const cadPaths = paths(cad.container);
+    cad.unmount();
+    const usd = render(<PriceGraph evaluation={okWith(RISING, 5400)} />);
+    expect(cadPaths).toEqual(paths(usd.container));
+  });
+
+  test("typed CA$100.00 (engine 6958) echoes CA$100.00, never 6958 converted back (CA$99.99)", () => {
+    const { container } = render(
+      <PriceGraph
+        evaluation={withCurrency(okWith(RISING, 6958), "cad", 10000)}
+      />,
+    );
+    expect(container.querySelector(".mm-price-graph-legend")).toHaveTextContent(
+      "Your price CA$100.00",
+    );
+    expect(
+      container.querySelector("svg[role=img]")!.getAttribute("aria-label"),
+    ).toMatch(/Your price CA\$100\.00\.$/);
+  });
+
+  test("a USD price shown in CAD: the legend is 5400 converted (7760.34 → CA$77.60)", () => {
+    const { container } = render(
+      <PriceGraph
+        evaluation={withCurrency(okWith(RISING, 5400), "usd", 5400)}
+      />,
+    );
+    expect(container.querySelector(".mm-price-graph-legend")).toHaveTextContent(
+      "Your price CA$77.60",
+    );
+  });
+
+  test("money() is still the only formatting call site", () => {
+    const source = readFileSync(
+      path.join(__dirname, "price-graph.tsx"),
+      "utf8",
+    );
+    const code = source
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\/\/.*$/gm, "");
+    expect(code.match(/formatCents\(/g)).toHaveLength(1);
+    expect(code.match(/formatMoney\(/g)).toHaveLength(2);
+    const body = code.slice(
+      code.indexOf("function money("),
+      code.indexOf("function askingAmount("),
+    );
+    expect(body.match(/formatCents\(|formatMoney\(/g)).toHaveLength(3);
+    expect(code.match(/\bmoney\(/g)!.length).toBeGreaterThan(3);
+  });
+});

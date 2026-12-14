@@ -3,6 +3,7 @@
 // with the helper; a rejected card or price shows its message and never
 // navigates. The shared fixture table also drives T7 (/evaluate), so the two
 // forms are proven to produce the same URLs.
+import { CurrencyProvider } from "@/components/currency-provider";
 import {
   ENTRY_SUBMISSIONS,
   REJECTED_ENTRIES,
@@ -518,5 +519,48 @@ describe("autocomplete and the optional Set picker (UI patch 2026-10-30)", () =>
     expect(cardInput()).toHaveAccessibleDescription(UI_COPY.cardNotFound);
     fireEvent.change(cardInput(), { target: { value: "Esper" } });
     expect(cardInput()).not.toHaveAttribute("aria-describedby");
+  });
+});
+
+// S2.9 T11 (AC-2, AC-4): the landing form in CAD.
+describe("the landing form in CAD (S2.9 T11)", () => {
+  const RATE = { rateE4: 14371, date: "2026-12-11" };
+
+  test('draws "CA$", keeps "5" from "CA$5", and a submit writes cur=cad', () => {
+    render(
+      <CurrencyProvider currency="cad" rate={RATE}>
+        <LandingForm />
+      </CurrencyProvider>,
+    );
+    expect(
+      priceInput().parentElement!.querySelector(".mm-currency-prefix"),
+    ).toHaveTextContent(/^CA\$$/);
+    fireEvent.change(priceInput(), { target: { value: "CA$5" } });
+    expect(priceInput()).toHaveValue("5");
+    fill("Esper Sentinel", "100");
+    send();
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(
+      "/Esper%20Sentinel?price=100&cur=cad",
+    );
+  });
+
+  test("a USD provider writes cur=usd; no provider writes no cur", () => {
+    const usd = render(
+      <CurrencyProvider currency="usd" rate={RATE}>
+        <LandingForm />
+      </CurrencyProvider>,
+    );
+    fill("Esper Sentinel", "74.99");
+    send();
+    expect(router.push).toHaveBeenLastCalledWith(
+      "/Esper%20Sentinel?price=74.99&cur=usd",
+    );
+    usd.unmount();
+    render(<LandingForm />);
+    fill("Esper Sentinel", "75.99");
+    send();
+    expect(router.push).toHaveBeenLastCalledWith(
+      "/Esper%20Sentinel?price=75.99",
+    );
   });
 });

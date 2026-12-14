@@ -220,8 +220,8 @@ describe.skipIf(!server.reachable)(
         expect(next).toBeGreaterThan(base);
       });
 
-      // S5.1: the chain now ends with 0002_recommendation_log.
-      test("_prisma_migrations holds exactly the three, finished and not rolled back, in order", async () => {
+      // S5.1, then S2.9: the chain now ends with 0003_reference_rates.
+      test("_prisma_migrations holds exactly the four, finished and not rolled back, in order", async () => {
         const { rows } = await client.query(
           `SELECT migration_name, finished_at IS NOT NULL AS finished,
                   rolled_back_at IS NOT NULL AS rolled_back
@@ -243,17 +243,27 @@ describe.skipIf(!server.reachable)(
             finished: true,
             rolled_back: false,
           },
+          {
+            migration_name: "0003_reference_rates",
+            finished: true,
+            rolled_back: false,
+          },
         ]);
       });
 
-      test("the three F0 tables exist in public beside V1's two (and S5.1's log)", async () => {
+      test("the three F0 tables exist in public beside V1's two (and S5.1's log, S2.9's rates)", async () => {
         const { rows } = await client.query<{ table_name: string }>(
           `SELECT table_name FROM information_schema.tables
             WHERE table_schema = 'public' AND table_name <> '_prisma_migrations'
             ORDER BY table_name`,
         );
         expect(rows.map((r) => r.table_name)).toEqual(
-          [...NEW_TABLES, ...V1_TABLES, "recommendation_log"].sort(),
+          [
+            ...NEW_TABLES,
+            ...V1_TABLES,
+            "recommendation_log",
+            "reference_rates",
+          ].sort(),
         );
       });
 

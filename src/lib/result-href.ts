@@ -2,6 +2,7 @@
 // Both entry forms, the miss-state form and the retired demo route use it, so
 // identical input always yields the identical URL. Client-safe: it imports
 // the pure price normaliser only.
+import type { Currency } from "@/lib/currency/consts";
 import { normalisePrice } from "@/lib/evaluation/result-params";
 
 /**
@@ -10,15 +11,20 @@ import { normalisePrice } from "@/lib/evaluation/result-params";
  * `finish`, so the route defaults to normal, or to the finish a chosen
  * printing offers when it has no normal. A non-empty `printing` (the Set
  * picker's Scryfall id, UI patch 2026-10-30) adds `&printing={id}`, which
- * the result route already reads (S2.3d2). It validates nothing: callers
- * run checkEntry first, so it never sees an empty or dot-segment card.
+ * the result route already reads (S2.3d2). A `currency` adds `&cur=usd` or
+ * `&cur=cad`, the price's currency (S2.9d9): the entry forms always pass
+ * it, so a shared link evaluates the same for every viewer; without it the
+ * link is the pre-S2.9 USD link. It validates nothing: callers run
+ * checkEntry first, so it never sees an empty or dot-segment card.
  */
 export function resultHref(
   card: string,
   price: string,
   printing?: string,
+  currency?: Currency,
 ): string {
-  const href = `/${encodeURIComponent(card.trim())}?price=${encodeURIComponent(normalisePrice(price))}`;
+  let href = `/${encodeURIComponent(card.trim())}?price=${encodeURIComponent(normalisePrice(price))}`;
+  if (currency !== undefined) href += `&cur=${currency}`;
   return printing ? `${href}&printing=${encodeURIComponent(printing)}` : href;
 }
 

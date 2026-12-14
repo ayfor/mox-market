@@ -3,9 +3,17 @@
 // result route (C1.06 = A). Every visible string comes from LANDING_COPY
 // (C1.54). No title of its own: the root layout's title.default is the
 // landing title, with one home.
+//
+// S2.9 (Deviation 4): the landing has no top bar, so no selector; its price
+// field follows the visitor's mm_currency preference, read before
+// rendering (no flash), and its submit writes that currency as `cur`. CAD
+// needs a usable rate, so the rate is read only when the preference is CAD,
+// and the field says when it fell back to USD (AC-5, critique S29-SPEC-2).
+import { CurrencyProvider } from "@/components/currency-provider";
 import { LANDING_COPY } from "@/lib/copy/entry-points";
 import type { Metadata } from "next";
 import { Fragment } from "react";
+import { readPreference, todaysRate } from "./currency-rate";
 import { LandingForm } from "./landing-form";
 import "./landing.css";
 
@@ -57,7 +65,9 @@ function Lines({ lines }: { lines: readonly string[] }) {
   ));
 }
 
-export default function LandingPage() {
+export default async function LandingPage() {
+  const preference = await readPreference();
+  const rate = preference === "cad" ? await todaysRate() : null;
   return (
     <main className="landing-page">
       <div className="landing-grid">
@@ -141,7 +151,13 @@ export default function LandingPage() {
               <Lines lines={LANDING_COPY.prompt} />
             </p>
 
-            <LandingForm />
+            <CurrencyProvider
+              currency={rate !== null ? "cad" : "usd"}
+              rate={rate}
+              rateNotice={preference === "cad" && rate === null}
+            >
+              <LandingForm />
+            </CurrencyProvider>
           </div>
         </section>
       </div>

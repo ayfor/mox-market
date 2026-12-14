@@ -21,6 +21,7 @@
 // the placeholder is the rest of "$ Price".
 import { CardCombobox } from "@/components/card-combobox";
 import { CurrencyPrefix, withoutTypedSign } from "@/components/currency-prefix";
+import { useCurrency } from "@/components/currency-provider";
 import { useResultNavigation } from "@/components/result-navigation";
 import {
   ANY_SET,
@@ -30,6 +31,7 @@ import {
   useCardPrintings,
   type SetChoice,
 } from "@/components/set-select";
+import { CURRENCY_COPY } from "@/lib/copy/currency";
 import { LANDING_COPY } from "@/lib/copy/entry-points";
 import { FORM_LABELS } from "@/lib/copy/result-labels";
 import {
@@ -44,6 +46,10 @@ import { useId, useRef, useState, type FormEvent } from "react";
 
 export function LandingForm() {
   const navigation = useResultNavigation();
+  // The price's currency: the page's, which a submit writes as `cur`
+  // (S2.9d9). Outside a CurrencyProvider no `cur` is written (USD).
+  const { currency, selectable, rateNotice } = useCurrency();
+  const submitCurrency = selectable ? currency : undefined;
   const [card, setCard] = useState("");
   const [price, setPrice] = useState("");
   const [cardError, setCardError] = useState(false);
@@ -63,7 +69,7 @@ export function LandingForm() {
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const entry = checkEntry(card, price, printing);
+    const entry = checkEntry(card, price, printing, submitCurrency);
     if (entry.status === "empty") return;
     if (entry.status === "bad_card") {
       setCardError(true);
@@ -130,7 +136,7 @@ export function LandingForm() {
           aria-invalid={priceError || undefined}
           aria-describedby={priceError ? priceErrorId : undefined}
           onChange={(event) => {
-            setPrice(withoutTypedSign(event.target.value));
+            setPrice(withoutTypedSign(event.target.value, currency));
             setPriceError(false);
           }}
         />
@@ -164,6 +170,10 @@ export function LandingForm() {
           <p className="landing-form-hint" id={helperId}>
             {UI_COPY.submitHelper}
           </p>
+        )}
+        {/* A CAD preference with no usable rate: amounts are USD (AC-5). */}
+        {rateNotice && (
+          <p className="landing-form-hint">{CURRENCY_COPY.unavailable}</p>
         )}
       </div>
     </Field>

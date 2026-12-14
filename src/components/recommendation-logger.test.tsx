@@ -12,6 +12,8 @@ import type { LogRequest, LogResult } from "@/lib/recommendation-log/types";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode, useEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { CurrencyProvider } from "./currency-provider";
+import { CurrencyToggles } from "./currency-select";
 import { PriceDock } from "./price-dock";
 import {
   LogTriggerHandoff,
@@ -504,5 +506,50 @@ describe("the price dock's submit (S2.5d9 with S5.1d9)", () => {
     rerender(<Docked show="logger" action={action} />);
     await settle();
     expect(action).toHaveBeenCalledOnce();
+  });
+});
+
+// --- S2.9 T19 (S2.9d12): a currency switch logs nothing ---------------------
+describe("a currency switch (S2.9 T19)", () => {
+  const RATE = { rateE4: 14371, date: "2026-12-11" };
+  const CAD_HREF = "/Esper%20Sentinel?price=107.77&cur=cad";
+  const markers = () =>
+    Array.from({ length: window.sessionStorage.length }, (_, i) =>
+      window.sessionStorage.key(i),
+    ).filter((k) => k?.startsWith("mm:submit:"));
+
+  function SwitchPage({ action, show }: { action: LogAction; show: boolean }) {
+    return (
+      <CurrencyProvider currency="usd" rate={RATE} resultSwitch>
+        <ResultNavigationProvider>
+          <CurrencyToggles />
+          {show && (
+            <RecommendationLogger request={REQUEST} action={action}>
+              {PANEL}
+            </RecommendationLogger>
+          )}
+        </ResultNavigationProvider>
+      </CurrencyProvider>
+    );
+  }
+
+  test("writes no submit or switch marker and posts no log, on this page or the one it lands on", async () => {
+    const action = vi.fn(async () => ({ rowId: null }));
+    const { rerender } = render(<SwitchPage action={action} show />);
+    await settle();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "CAD" }));
+    });
+    expect(router.push).toHaveBeenCalledWith("?price=107.77&cur=cad", {
+      scroll: false,
+    });
+    expect(markers()).toEqual([]);
+    // The browser lands on the converted URL and the new panel mounts.
+    rerender(<SwitchPage action={action} show={false} />);
+    window.history.replaceState(null, "", CAD_HREF);
+    rerender(<SwitchPage action={action} show />);
+    await settle();
+    expect(action).not.toHaveBeenCalled();
+    expect(markers()).toEqual([]);
   });
 });

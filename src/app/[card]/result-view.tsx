@@ -3,6 +3,11 @@
 // Every string comes from a copy module (C1.54). An ok panel, the
 // insufficient_data one included, carries the printing and finish selectors
 // (S2.3, AC-10); their option labels are built here, on the server.
+//
+// S2.9: in CAD every money value converts at the stored rate (tile captions,
+// the graph, the dock's starting amount) and the data footer names the rate
+// and its date once; percentages never change. A CAD price with no usable
+// rate is a message panel (currency_unavailable, Deviation 2).
 import { CategoryChips } from "@/components/category-chips";
 import { DisagreeControl } from "@/components/disagree-control";
 import { PriceDock } from "@/components/price-dock";
@@ -14,16 +19,22 @@ import {
   SelectionControls,
   type SelectionOption,
 } from "@/components/selection-controls";
+import { CURRENCY_COPY } from "@/lib/copy/currency";
 import { RECOMMENDATION_DISCLAIMER, SOURCE_LABEL } from "@/lib/copy/legal";
 import {
   CONFIDENCE_LABELS,
   KIND_LABELS,
   SHOCK_ICON,
 } from "@/lib/copy/result-labels";
-import type {
-  EvaluatedPrinting,
-  Evaluation,
-  EvaluationQuery,
+import { centsToAmount } from "@/lib/currency/amount";
+import { usdToCadCents } from "@/lib/currency/convert";
+import { rateNote, usdFormatter } from "@/lib/currency/format";
+import {
+  usdCurrency,
+  type EvaluatedPrinting,
+  type Evaluation,
+  type EvaluationCurrency,
+  type EvaluationQuery,
 } from "@/lib/evaluation/build-evaluation";
 import { STALENESS_FLAG_HOURS } from "@/lib/evaluation/consts";
 import { printingLine } from "@/lib/evaluation/printing-line";
@@ -48,6 +59,37 @@ const CARD_IMAGE_HEIGHT = 680;
 type OkEvaluation = Extract<Evaluation, { status: "ok" }>;
 
 export { printingLine };
+
+/** The panel's currencies; absent reads as USD (S2.9). */
+const currencyOf = (evaluation: OkEvaluation): EvaluationCurrency =>
+  evaluation.currency ?? usdCurrency(evaluation.askingPriceCents);
+
+/**
+ * The rate line under the source label (S2.9): the filled rate note when
+ * amounts show in CAD, the unavailable note when CAD was asked for and no
+ * rate is usable (AC-5), else nothing.
+ */
+function currencyLine(currency: EvaluationCurrency): string | null {
+  if (currency.display === "cad" && currency.rate !== null) {
+    return rateNote(currency.rate);
+  }
+  return currency.rateUnavailable ? CURRENCY_COPY.unavailable : null;
+}
+
+/**
+ * The dock's starting amount when it is not the URL's own (S2.9d9): a USD
+ * price shown in CAD starts at its CAD amount, so the field and its "CA$"
+ * agree. Otherwise undefined: the dock reads the URL.
+ */
+function dockPrice(
+  currency: EvaluationCurrency,
+  askingPriceCents: number,
+): string | undefined {
+  if (currency.price === "usd" && currency.display === "cad" && currency.rate) {
+    return centsToAmount(usdToCadCents(askingPriceCents, currency.rate.rateE4));
+  }
+  return undefined;
+}
 
 /** The D2 card header's image, beside the glass panel, never under it (R3, R4). */
 function CardArt({ printing }: { printing: EvaluatedPrinting }) {
@@ -92,9 +134,11 @@ function DataFooter({ evaluation }: { evaluation: OkEvaluation }) {
       });
     }
   }
+  const rateLine = currencyLine(currencyOf(evaluation));
   return (
     <div className="mm-data-footer">
       <p className="mm-data-source">{SOURCE_LABEL}</p>
+      {rateLine !== null && <p className="mm-data-rate">{rateLine}</p>}
       {historyLine !== null && (
         <p className="mm-data-history">
           {historyLine}
@@ -154,6 +198,8 @@ function OkView({ evaluation }: { evaluation: OkEvaluation }) {
     evaluation;
   const { kind, confidence, reason, signals } = recommendation;
   const insufficient = kind === "insufficient_data";
+  const currency = currencyOf(evaluation);
+  const money = usdFormatter(currency.display, currency.rate);
   const reasonText =
     insufficient && historyUnavailable ? UI_COPY.historyUnavailable : reason;
 
@@ -213,7 +259,7 @@ function OkView({ evaluation }: { evaluation: OkEvaluation }) {
             )}
             {!insufficient && (
               <ul className="mm-rec-tiles">
-                {signalTiles(signals).map((tile) => (
+                {signalTiles(signals, money).map((tile) => (
                   <li key={tile.id} className="mm-rec-tile" data-tile={tile.id}>
                     <span className="mm-rec-tile-label">{tile.label}</span>
                     <span className="mm-rec-tile-value">{tile.value}</span>
@@ -242,16 +288,25 @@ function OkView({ evaluation }: { evaluation: OkEvaluation }) {
       <PriceDock
         printing={evaluation.selection.printingId}
         finish={requestedFinish}
+        shownPrice={dockPrice(currency, evaluation.askingPriceCents)}
       />
     </div>
   );
 }
 
-/** The panel's query as F5's LogRequest (S5.1d9): no kind, price or category. */
-function logRequestOf(query: EvaluationQuery): LogRequest {
+/**
+ * The panel's query as F5's LogRequest (S5.1d9): no kind, price or
+ * category. The asking price is the evaluation's USD cents, the engine's
+ * input, so the server's recompute reads no rate and stores the same cents
+ * for a CAD price (S2.9d12).
+ */
+export function logRequestOf(
+  query: EvaluationQuery,
+  evaluation: OkEvaluation,
+): LogRequest {
   return {
     card: query.card,
-    askingPriceCents: query.askingPriceCents,
+    askingPriceCents: evaluation.askingPriceCents,
     finish: query.finish,
     finishFromUrl: query.finishFromUrl ?? true,
     printing: query.printing ?? null,
@@ -278,7 +333,7 @@ export function ResultView({
         <OkView evaluation={evaluation} />
       ) : (
         <RecommendationLogger
-          request={logRequestOf(query)}
+          request={logRequestOf(query, evaluation)}
           action={logRecommendation}
         >
           <OkView evaluation={evaluation} />
@@ -303,6 +358,17 @@ export function ResultView({
           <LookupMiss status={evaluation.status} />
           <LogTriggerHandoff retryable={false} />
         </>
+      );
+    case "currency_unavailable":
+      return (
+        <div
+          className="mm-result mm-result-message"
+          data-status="currency_unavailable"
+          role="alert"
+        >
+          <p className="mm-result-message-text">{CURRENCY_COPY.unavailable}</p>
+          <LogTriggerHandoff retryable={false} />
+        </div>
       );
     case "invalid":
       return (

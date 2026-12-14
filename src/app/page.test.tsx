@@ -2,6 +2,7 @@
 // takes every visible string from LANDING_COPY; it defines no title of its
 // own, so the root layout's title.default applies, and its description is
 // the copy module's.
+import { CURRENCY_COPY } from "@/lib/copy/currency";
 import { LANDING_COPY } from "@/lib/copy/entry-points";
 import { FORM_LABELS, SET_PICKER_LABELS } from "@/lib/copy/result-labels";
 import { UI_COPY } from "@/lib/recommendation/ui-copy";
@@ -12,6 +13,14 @@ import { LandingForm } from "./landing-form";
 import { metadata as layoutMetadata } from "./layout";
 import LandingPage, { metadata } from "./page";
 
+// S2.9: the page reads the currency preference before rendering.
+const currencyState = vi.hoisted(() => ({
+  preference: null as "usd" | "cad" | null,
+}));
+vi.mock("./currency-rate", () => ({
+  readPreference: async () => currencyState.preference,
+  todaysRate: async () => null,
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
 }));
@@ -43,17 +52,17 @@ const linesOf = (element: Element) =>
     .map((line) => line.trimEnd());
 
 describe("the landing page (T6, AC-2, AC-10)", () => {
-  test("renders LandingForm, and no element carries an action", () => {
-    expect(elementsIn(LandingPage()).some((e) => e.type === LandingForm)).toBe(
-      true,
-    );
-    const { container } = render(<LandingPage />);
+  test("renders LandingForm, and no element carries an action", async () => {
+    expect(
+      elementsIn(await LandingPage()).some((e) => e.type === LandingForm),
+    ).toBe(true);
+    const { container } = render(await LandingPage());
     expect(container.querySelector("[action]")).toBeNull();
     expect(container.querySelectorAll("form")).toHaveLength(1);
   });
 
-  test("every visible string is its LANDING_COPY constant", () => {
-    const { container } = render(<LandingPage />);
+  test("every visible string is its LANDING_COPY constant", async () => {
+    const { container } = render(await LandingPage());
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
       LANDING_COPY.wordmarkTop,
     );
@@ -110,8 +119,8 @@ describe("the landing page (T6, AC-2, AC-10)", () => {
 // S2.5 T5 (AC-4, S2.5d4) and T8 (AC-7): below 768 px Landing A is the DOM
 // order itself, and the designed breaks reflow with real spaces.
 describe("the landing page on phones (S2.5 T5, T8)", () => {
-  test("DOM order: logo, Mox, Market, tagline, the question, the prompt, the form", () => {
-    const { container } = render(<LandingPage />);
+  test("DOM order: logo, Mox, Market, tagline, the question, the prompt, the form", async () => {
+    const { container } = render(await LandingPage());
     const parts = [
       container.querySelector("img.landing-hex-gem"),
       screen.getByRole("heading", { level: 1 }),
@@ -131,8 +140,8 @@ describe("the landing page on phones (S2.5 T5, T8)", () => {
     }
   });
 
-  test("the prompt and the question read with single spaces once the breaks hide", () => {
-    const { container } = render(<LandingPage />);
+  test("the prompt and the question read with single spaces once the breaks hide", async () => {
+    const { container } = render(await LandingPage());
     expect(container.querySelector(".landing-prompt")!.textContent).toBe(
       "Enter a Card and a Price. We'll Tell You.",
     );
@@ -145,9 +154,23 @@ describe("the landing page on phones (S2.5 T5, T8)", () => {
     }
   });
 
-  test("the landing renders no top bar (AC-7)", () => {
-    const { container } = render(<LandingPage />);
+  test("the landing renders no top bar (AC-7)", async () => {
+    const { container } = render(await LandingPage());
     expect(container.querySelector("nav")).toBeNull();
     expect(container.querySelector(".mm-nav")).toBeNull();
+  });
+});
+
+// AC-5, critique S29-SPEC-2: a CAD preference with no usable rate falls back
+// to USD and says so once, beside the price field.
+describe("the landing with a CAD preference and no rate (S2.9 critique)", () => {
+  test("shows CURRENCY_COPY.unavailable once; a USD visitor sees none", async () => {
+    currencyState.preference = "cad";
+    const cad = render(await LandingPage());
+    expect(screen.getAllByText(CURRENCY_COPY.unavailable)).toHaveLength(1);
+    cad.unmount();
+    currencyState.preference = null;
+    render(await LandingPage());
+    expect(screen.queryByText(CURRENCY_COPY.unavailable)).toBeNull();
   });
 });

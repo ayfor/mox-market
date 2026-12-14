@@ -138,7 +138,7 @@ If `initdb` and `pg_ctl` are not on your `PATH`, use their full paths (EDB insta
 
 ## Database and migrations
 
-Prisma Migrate is the only schema tool (ruling C1.01 = A). Migrations live in `prisma/migrations/` and are numbered `0000_baseline` (S1.1), `0001_price_history` (S0.1), `0002_recommendation_log` (S5.1): three migrations. `0002` creates F5's `recommendation_log` table, which the result page's `logRecommendation` Server Action writes. Apply them locally with:
+Prisma Migrate is the only schema tool (ruling C1.01 = A). Migrations live in `prisma/migrations/` and are numbered `0000_baseline` (S1.1), `0001_price_history` (S0.1), `0002_recommendation_log` (S5.1), `0003_reference_rates` (S2.9): four migrations. `0002` creates F5's `recommendation_log` table, which the result page's `logRecommendation` Server Action writes. `0003` creates the reference-rate table `reference_rates`, which the daily cron's rate step writes and the result page reads for its CAD amounts. Apply them locally with:
 
 ```bash
 npx prisma migrate deploy
@@ -201,6 +201,29 @@ unset PROD_DB_URL
 **After step (d)**, in the Supabase dashboard: the Security Advisor lists no `rls_disabled_in_public` finding for `recommendation_log`.
 
 **If step (c) fails:** stop. Because `0002` is one transaction, nothing is left behind; Prisma marks it failed and a second deploy refuses with P3009. With the same inline prefix, run `migrate status` to confirm, then `migrate resolve --rolled-back 0002_recommendation_log`, find the cause with Bitey, and only then re-run step (c).
+
+### Production: `0003_reference_rates` (Josh only, before the S2.9 merge)
+
+`0003` is additive: it creates the `reference_rates` table with its primary key and a CHECK on the rate, turns on row level security for it, and touches no other table, so `0003` needs no `pg_dump`. It runs in one transaction, so it applies completely or not at all. Either order is safe: S2.9's code treats a missing table as no rate (USD as before, CAD shown disabled with its reason, and the cron's rate step reports `db_failed` without changing its status), so code reaching production first breaks nothing. The recommended order is still migration first: Josh runs the steps below from a checkout of the S2.9 PR head (`git switch --detach <the S2.9 PR head commit>`), then Bitey merges, and the next 17:00 UTC cron fills the table. Run from Josh's laptop; the URL is typed at a hidden prompt, and `ALLOW_PROD_MIGRATE=1` is set inline on each command:
+
+```bash
+read -rs 'PROD_DB_URL?Production session-pooler URL (host *.pooler.supabase.com, port 5432): '; echo
+# (c0) Pre-check: this checkout holds exactly the four migrations, and production has only 0003 pending.
+test "$(ls -1 prisma/migrations | grep -E '^[0-9]{4}_' | tr '\n' ' ')" = "0000_baseline 0001_price_history 0002_recommendation_log 0003_reference_rates " && echo "migrations: OK" || echo "STOP: this checkout has other migrations"
+POSTGRES_URL_NON_POOLING="$PROD_DB_URL" ALLOW_PROD_MIGRATE=1 npx prisma migrate status
+# expect "migrations: OK", and status naming 0003_reference_rates as the only migration not yet applied. Anything else: stop, apply nothing, ask Bitey.
+# (c) Apply 0003_reference_rates (additive, one transaction).
+POSTGRES_URL_NON_POOLING="$PROD_DB_URL" ALLOW_PROD_MIGRATE=1 npx prisma migrate deploy
+# (d) Confirm: all four migrations applied, and production matches the schema.
+POSTGRES_URL_NON_POOLING="$PROD_DB_URL" ALLOW_PROD_MIGRATE=1 npx prisma migrate status
+POSTGRES_URL_NON_POOLING="$PROD_DB_URL" ALLOW_PROD_MIGRATE=1 npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma
+# expect "No difference detected."
+unset PROD_DB_URL
+```
+
+**After step (d)**, in the Supabase dashboard: the Security Advisor lists no `rls_disabled_in_public` finding for `reference_rates`.
+
+**If step (c) fails:** stop. Because `0003` is one transaction, nothing is left behind; Prisma marks it failed and a second deploy refuses with P3009. With the same inline prefix, run `migrate status` to confirm, then `migrate resolve --rolled-back 0003_reference_rates`, find the cause with Bitey, and only then re-run step (c).
 
 ## MTGJson price history
 

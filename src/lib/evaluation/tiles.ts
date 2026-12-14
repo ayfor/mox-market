@@ -44,8 +44,15 @@ export function signedPct(value: number): string {
   return `${tenths > 0 ? "+" : MINUS}${text}%`;
 }
 
-/** The four tiles for a buy, fair or wait result, in F2's order. */
-export function signalTiles(signals: RecommendationSignals): Tile[] {
+/**
+ * The four tiles for a buy, fair or wait result, in F2's order. `money`
+ * formats the market price and the range's low and high (S2.9: the page's
+ * display currency); percentages never change.
+ */
+export function signalTiles(
+  signals: RecommendationSignals,
+  money: (usdCents: number) => string = formatCents,
+): Tile[] {
   const params = RECOMMENDATION_PARAMS;
   const count = signals.snapshotCount30d;
   const range = signals.range30dCents;
@@ -60,7 +67,7 @@ export function signalTiles(signals: RecommendationSignals): Tile[] {
     caption:
       signals.marketPriceCents === null
         ? null
-        : `${TILE_CAPTIONS.market} ${formatCents(signals.marketPriceCents)}`,
+        : `${TILE_CAPTIONS.market} ${money(signals.marketPriceCents)}`,
     thinData: false,
   };
 
@@ -87,7 +94,7 @@ export function signalTiles(signals: RecommendationSignals): Tile[] {
     caption:
       range === null
         ? null
-        : `${TILE_CAPTIONS.low} ${formatCents(range.low)} · ${TILE_CAPTIONS.high} ${formatCents(range.high)}`,
+        : `${TILE_CAPTIONS.low} ${money(range.low)} · ${TILE_CAPTIONS.high} ${money(range.high)}`,
     // A flat range (high equals low) is null on a full window: not thin.
     thinData:
       signals.rangePosition === null && count < params.minSnapshotsForRange,

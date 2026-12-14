@@ -4,13 +4,17 @@
 // (AC-4; S3.2d9): F3's shock annotation as a ⚠️ beside the confidence chip.
 // S4.1 T4 (AC-4, display half; S4.1d8, S4.1d11): F4's chip row in the card
 // heading, after the set line.
+import { CurrencyProvider } from "@/components/currency-provider";
 import {
   ESPER_SENTINEL_PRINTS,
   MH2_12_ID,
   scryfallCard,
   SLD_2123_ID,
 } from "@/lib/__fixtures__/esper-sentinel-prints";
+import { CURRENCY_COPY } from "@/lib/copy/currency";
 import { RECOMMENDATION_DISCLAIMER, SOURCE_LABEL } from "@/lib/copy/legal";
+import { usdToCadCents } from "@/lib/currency/convert";
+import { formatMoney } from "@/lib/currency/format";
 import type {
   Evaluation,
   EvaluationSelection,
@@ -45,7 +49,7 @@ import { UI_COPY } from "@/lib/recommendation/ui-copy";
 import type { ScryfallCard } from "@/types/scryfall";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { printingLine, ResultView } from "./result-view";
+import { logRequestOf, printingLine, ResultView } from "./result-view";
 
 const router = vi.hoisted(() => ({
   push: vi.fn(),
@@ -1276,5 +1280,154 @@ describe("price graph (S2.8)", () => {
     expect(container.querySelector(".mm-price-graph-legend")).toHaveTextContent(
       "Your price $60.00",
     );
+  });
+});
+
+// --- S2.9 T9 (AC-2, AC-5; S2.9d12): the panel in CAD -----------------------
+describe("currency (S2.9)", () => {
+  const RATE = { rateE4: 14371, date: "2026-12-11" };
+  const RISING_ROWS = dailyHistory(
+    AS_OF,
+    Array.from({ length: 30 }, (_, d) => 5000 + 50 * d),
+  );
+  /** A buy at US$54.00 typed as CA$77.60, with RISING and a market of US$81.50. */
+  const inCad = () => ({
+    ...evaluation({
+      askingPriceCents: 5400,
+      history: RISING_ROWS,
+      currentPriceCents: 8150,
+    }),
+    currency: {
+      price: "cad" as const,
+      display: "cad" as const,
+      rate: RATE,
+      askingAmountCents: 7760,
+      rateUnavailable: false,
+    },
+  });
+  const inUsd = () =>
+    evaluation({
+      askingPriceCents: 5400,
+      history: RISING_ROWS,
+      currentPriceCents: 8150,
+    });
+  const tileTexts = (container: HTMLElement) =>
+    [...container.querySelectorAll(".mm-rec-tile")].map(
+      (t) => t.textContent ?? "",
+    );
+  const usdToCadText = (text: string) =>
+    text.replace(/\$([\d,]+)\.(\d\d)/g, (_m, whole: string, cents: string) =>
+      formatMoney(
+        usdToCadCents(
+          Number(whole.replace(/,/g, "")) * 100 + Number(cents),
+          RATE.rateE4,
+        ),
+        "cad",
+      ),
+    );
+
+  test("a buy in CAD shows the market as CA$117.12 and every tile converted, percentages identical", () => {
+    const cad = render(
+      <CurrencyProvider currency="cad" rate={RATE}>
+        <ResultView evaluation={inCad()} />
+      </CurrencyProvider>,
+    );
+    expect(cad.container.textContent).toContain("CA$117.12");
+    const cadTiles = tileTexts(cad.container);
+    cad.unmount();
+    const usd = render(<ResultView evaluation={inUsd()} />);
+    const usdTiles = tileTexts(usd.container);
+    expect(usdTiles.length).toBeGreaterThan(0);
+    expect(usdTiles.join(" ")).toContain("$81.50");
+    expect(cadTiles).toEqual(usdTiles.map(usdToCadText));
+    const percents = (texts: string[]) =>
+      texts.join(" ").match(/[+−-]?\d+(?:\.\d+)?%/g) ?? [];
+    expect(percents(cadTiles)).toEqual(percents(usdTiles));
+  });
+
+  test("the data footer carries the rate note verbatim", () => {
+    const { container } = render(
+      <CurrencyProvider currency="cad" rate={RATE}>
+        <ResultView evaluation={inCad()} />
+      </CurrencyProvider>,
+    );
+    expect(container.querySelector(".mm-data-rate")?.textContent).toBe(
+      "CAD amounts are converted from USD at the Bank of Canada daily rate for Dec 11: 1 USD = 1.4371 CAD. Indicative only.",
+    );
+    const footer = container.querySelector(".mm-data-footer")!;
+    expect(footer.firstElementChild).toHaveClass("mm-data-source");
+  });
+
+  test("in USD the panel is the pre-S2.9 render: an explicit USD currency changes no byte", () => {
+    const bare = render(<ResultView evaluation={inUsd()} />);
+    /** React's generated ids differ per render; nothing else may. */
+    const html = (el: HTMLElement) =>
+      el.innerHTML.replace(/_r_[0-9a-z]+_/g, "_r_");
+    const before = html(bare.container);
+    bare.unmount();
+    const explicit = render(
+      <ResultView
+        evaluation={{
+          ...inUsd(),
+          currency: {
+            price: "usd",
+            display: "usd",
+            rate: null,
+            askingAmountCents: 5400,
+            rateUnavailable: false,
+          },
+        }}
+      />,
+    );
+    expect(html(explicit.container)).toBe(before);
+    expect(explicit.container.querySelector(".mm-data-rate")).toBeNull();
+    expect(explicit.container.textContent).not.toContain("CA$");
+  });
+
+  test("CAD display with no rate and a USD price: USD amounts and the unavailable line", () => {
+    const { container } = render(
+      <ResultView
+        evaluation={{
+          ...inUsd(),
+          currency: {
+            price: "usd",
+            display: "usd",
+            rate: null,
+            askingAmountCents: 5400,
+            rateUnavailable: true,
+          },
+        }}
+      />,
+    );
+    expect(container.textContent).not.toContain("CA$");
+    expect(container.textContent).toContain("$81.50");
+    expect(container.querySelector(".mm-data-rate")?.textContent).toBe(
+      CURRENCY_COPY.unavailable,
+    );
+  });
+
+  test("currency_unavailable: one alert with the copy, no result grid", () => {
+    const { container } = render(
+      <ResultView evaluation={{ status: "currency_unavailable" }} />,
+    );
+    const alerts = screen.getAllByRole("alert");
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toHaveTextContent(CURRENCY_COPY.unavailable);
+    expect(container.querySelector(".mm-result-grid")).toBeNull();
+  });
+
+  test("logRequestOf sends the engine's USD cents: 6958 for a CA$100.00 query", () => {
+    const request = logRequestOf(
+      {
+        card: "Esper Sentinel",
+        askingPriceCents: 10000,
+        finish: "normal",
+        finishFromUrl: false,
+        printing: null,
+        currency: { price: "cad", display: "cad" },
+      },
+      { ...evaluation({ askingPriceCents: 6958 }) },
+    );
+    expect(request.askingPriceCents).toBe(6958);
   });
 });

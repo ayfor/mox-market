@@ -6,6 +6,7 @@
 // streamed panel awaited through the real getCardByName and fetch mocked.
 // S2.3 adds its T14 (AC-2, AC-4, AC-9, AC-10): the printing param and the
 // selectors on the settled page.
+import { CurrencyProvider } from "@/components/currency-provider";
 import { EntryForm } from "@/components/entry-form";
 import {
   ESPER_PRINTS_PAGE_1,
@@ -20,6 +21,7 @@ import {
   historyKey,
   keyedHistoryReader,
 } from "@/lib/__fixtures__/keyed-history";
+import { CURRENCY_COPY } from "@/lib/copy/currency";
 import {
   defaultEvaluationDeps,
   type EvaluationDeps,
@@ -62,6 +64,24 @@ vi.mock("next/navigation", () => ({
   redirect,
   permanentRedirect: redirect,
 }));
+// S2.9: the page reads the currency preference and the stored rate first.
+const currencyState = vi.hoisted(() => ({
+  preference: null as "usd" | "cad" | null,
+  rate: null as { rateE4: number; date: string } | null,
+  /** The rate read never settles (critique S29-SCHEMA-1). */
+  hang: false,
+}));
+vi.mock("../currency-rate", () => ({
+  readPreference: async () => currencyState.preference,
+  todaysRate: () =>
+    currencyState.hang
+      ? new Promise<never>(() => {})
+      : Promise.resolve(currencyState.rate),
+  requestRate: async () =>
+    currencyState.rate === null
+      ? { status: "unavailable", why: "missing" }
+      : { status: "ok", ...currencyState.rate },
+}));
 // The throttle spaces real requests 100 ms apart; the page is under test here.
 vi.mock("@/lib/throttle", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/throttle")>();
@@ -75,6 +95,9 @@ beforeEach(() => {
   redirect.mockReset();
   window.sessionStorage.clear();
   searchParams.current = "";
+  currencyState.preference = null;
+  currencyState.rate = null;
+  currencyState.hang = false;
   vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => {
@@ -172,7 +195,7 @@ describe("a valid query (T17, AC-8)", () => {
     const suspense = elementsIn(
       (slot!.props as { children: ReactNode }).children,
     ).find((e) => e.type === Suspense)!;
-    expect(suspense.key).toBe("Esper Sentinel|7499|foil|");
+    expect(suspense.key).toBe("Esper Sentinel|7499|usd|usd|foil|");
     const fallback = (suspense.props as { fallback: ReactElement }).fallback;
     // SlotSkeleton: PanelSkeleton with the banner the last panel showed (S2.3 ADV-1).
     expect(fallback.type).toBe(SlotSkeleton);
@@ -185,6 +208,7 @@ describe("a valid query (T17, AC-8)", () => {
       finish: "foil",
       finishFromUrl: true,
       printing: null,
+      currency: { price: "usd", display: "usd" },
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -379,8 +403,9 @@ describe("the settled miss page as the user edits (ADV-4, ADV-7)", () => {
     fireEvent.mouseDown(options[0]);
     fireEvent.click(options[0]);
     fireEvent.submit(cardInput().closest("form")!);
+    // S2.9d9: inside the page's CurrencyProvider a submit writes its cur.
     expect(router.push).toHaveBeenCalledExactlyOnceWith(
-      resultHref("Jace Beleren", "5"),
+      resultHref("Jace Beleren", "5", undefined, "usd"),
     );
   });
 });
@@ -552,6 +577,7 @@ describe("the printing param on the page (T14, AC-2, AC-4, AC-9, AC-10)", () => 
       finish: "normal",
       finishFromUrl: false,
       printing: AC9_PRINTING,
+      currency: { price: "usd", display: "usd" },
     });
   });
 
@@ -624,5 +650,96 @@ describe("the printing param on the page (T14, AC-2, AC-4, AC-9, AC-10)", () => 
       "Modern Horizons 2 (MH2) · #12",
     );
     expect(selectorButton(UI_COPY.finishLabel)).toHaveTextContent("Normal");
+  });
+});
+
+// The S2.9 adversarial review (critique M1, S29-SCHEMA-1, S29-SPEC-2).
+describe("the page's currency (S2.9 critique)", () => {
+  const RATE = { rateE4: 14371, date: "2026-12-11" };
+  const providerOf = (tree: ReactNode) =>
+    elementsIn(tree).find((e) => e.type === CurrencyProvider)!.props as {
+      currency: string;
+      rate: unknown;
+      rateNotice?: boolean;
+    };
+
+  test("M1: a USD price on the form path (bad printing) stays USD under a CAD preference", async () => {
+    currencyState.preference = "cad";
+    currencyState.rate = RATE;
+    const tree = await page("Esper%20Sentinel", {
+      price: "74.99",
+      printing: "not-an-id",
+    });
+    expect(providerOf(tree).currency).toBe("usd");
+    render(tree);
+    const field = screen.getByRole("textbox", { name: "Your price" });
+    expect(field).toHaveValue("74.99");
+    expect(
+      field.parentElement!.querySelector(".mm-currency-prefix"),
+    ).toHaveTextContent(/^\$$/);
+    expect(screen.getByText(UI_COPY.validationError)).toBeInTheDocument();
+  });
+
+  test("M1: the form path with cur=cad, or with no price, follows the URL and then the preference", async () => {
+    currencyState.preference = "cad";
+    currencyState.rate = RATE;
+    expect(
+      providerOf(
+        await page("Esper%20Sentinel", {
+          price: "74.99",
+          cur: "cad",
+          printing: "x",
+        }),
+      ).currency,
+    ).toBe("cad");
+    expect(providerOf(await page("Esper%20Sentinel", {})).currency).toBe("cad");
+  });
+
+  test("S29-SCHEMA-1: with no CAD preference the page renders while the rate read is still pending", async () => {
+    currencyState.hang = true;
+    for (const preference of [null, "usd"] as const) {
+      currencyState.preference = preference;
+      for (const search of [
+        {},
+        { price: "74.99" },
+        { price: "100", cur: "cad" },
+      ]) {
+        const settled = await Promise.race([
+          page("Esper%20Sentinel", search).then(() => "rendered"),
+          new Promise((resolve) => setTimeout(resolve, 200, "waited")),
+        ]);
+        expect(settled).toBe("rendered");
+      }
+    }
+  });
+
+  test("S29-SCHEMA-1: the selector gets the pending read; a CAD preference gets the value", async () => {
+    currencyState.rate = RATE;
+    const usd = providerOf(await page("Esper%20Sentinel", { price: "74.99" }));
+    expect(usd.rate).toBeInstanceOf(Promise);
+    await expect(usd.rate).resolves.toEqual(RATE);
+    currencyState.preference = "cad";
+    const cad = providerOf(await page("Esper%20Sentinel", { price: "74.99" }));
+    expect(cad.rate).toEqual(RATE);
+  });
+
+  test("S29-SPEC-2: a CAD preference with no rate shows the unavailable note under the form, once", async () => {
+    currencyState.preference = "cad";
+    render(await page("Esper%20Sentinel", {}));
+    expect(screen.getAllByText(CURRENCY_COPY.unavailable)).toHaveLength(1);
+  });
+
+  test("S29-SPEC-2: no note with a usable rate, or with no CAD preference", async () => {
+    currencyState.preference = "cad";
+    currencyState.rate = RATE;
+    const withRate = render(await page("Esper%20Sentinel", {}));
+    expect(screen.queryByText(CURRENCY_COPY.unavailable)).toBeNull();
+    withRate.unmount();
+    currencyState.preference = "usd";
+    currencyState.rate = null;
+    render(await page("Esper%20Sentinel", {}));
+    expect(providerOf(await page("Esper%20Sentinel", {})).rateNotice).toBe(
+      false,
+    );
   });
 });

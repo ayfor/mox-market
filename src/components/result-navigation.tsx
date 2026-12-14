@@ -63,15 +63,22 @@ export interface FocusRequest {
 export interface NavigateOptions {
   /** Return focus to this control when the selectors next mount. */
   readonly focus?: FocusTarget;
+  /**
+   * A currency switch (S2.9d11): keeps the scroll position and resets the
+   * entry form's unsubmitted edits like a selector switch (critique
+   * S29-SPEC-1), but is not a submit (no marker is tracked) and logs nothing.
+   */
+  readonly keepScroll?: boolean;
 }
 
 export interface ResultNavigation {
   /** A navigation or refresh started here has not finished. */
   readonly isPending: boolean;
   /**
-   * How many selector switches (navigations with a focus target) started
-   * here. The entry form resets its unsubmitted edits when it changes, since
-   * a switch evaluates the URL's card and price (S2.3 ADV-6).
+   * How many selector switches (navigations with a focus target) and
+   * currency switches (keepScroll) started here. The entry form resets its
+   * unsubmitted edits when it changes, since a switch evaluates the URL's
+   * card and price (S2.3 ADV-6, critique S29-SPEC-1).
    */
   readonly switches: number;
   /**
@@ -162,24 +169,32 @@ function useOwnNavigation(): ResultNavigation {
       navigate: (href: string, options?: NavigateOptions) => {
         focusRequest.current =
           options?.focus === undefined ? null : { target: options.focus, href };
-        if (options?.focus !== undefined) setSwitches((n) => n + 1);
+        // A currency switch counts too (critique S29-SPEC-1): it evaluates
+        // the URL's card and its converted price, so an unsubmitted edit is
+        // dropped rather than read in the new currency.
+        if (options?.focus !== undefined || options?.keepScroll === true) {
+          setSwitches((n) => n + 1);
+        }
         // A submit (an entry form's navigation, or the price dock's, which
         // writes a marker but returns focus like a switch, S2.5d9) drops a
         // parked switch log, since its own marker logs its page, and is
         // tracked so a Back or Forward removes its marker. The dock pushes
         // a query-only href; its marker key carries the current pathname.
-        if (options?.focus === undefined || options.focus === "dock") {
+        if (options?.keepScroll === true && options.focus === undefined) {
+          // A currency switch logs nothing: no marker, no parked log.
+          parkedLog.current = null;
+        } else if (options?.focus === undefined || options.focus === "dock") {
           parkedLog.current = null;
           trackSubmit(
             href.startsWith("?") ? window.location.pathname + href : href,
           );
         }
-        // A selector switch re-evaluates the card in place, so it keeps the
-        // scroll position instead of jumping to the top (S2.3 Deviation 3).
+        // A selector or currency switch re-evaluates the card in place, so
+        // it keeps the scroll position instead of jumping to the top (S2.3
+        // Deviation 3).
+        const keep = options?.focus !== undefined || options?.keepScroll;
         startTransition(() =>
-          options?.focus === undefined
-            ? router.push(href)
-            : router.push(href, { scroll: false }),
+          keep ? router.push(href, { scroll: false }) : router.push(href),
         );
       },
       refresh: () => {

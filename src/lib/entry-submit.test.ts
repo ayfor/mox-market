@@ -432,3 +432,24 @@ describe("the submit marker key round-trips through the URL (S5.1 T12)", () => {
     expect(submitMarkerKey(check.href)).toBe(consumerMarkerKey(landed));
   });
 });
+
+// --- S2.9: checkEntry passes the form's currency (T4; S2.9d9) ----------------
+describe("checkEntry with a currency (S2.9)", () => {
+  test("the form's currency joins the href as cur", () => {
+    expect(checkEntry("Esper Sentinel", "100", undefined, "cad")).toEqual({
+      status: "ok",
+      href: "/Esper%20Sentinel?price=100&cur=cad",
+    });
+    expect(checkEntry("Esper Sentinel", "74.99", "", "usd")).toEqual({
+      status: "ok",
+      href: "/Esper%20Sentinel?price=74.99&cur=usd",
+    });
+  });
+
+  test("no currency is the pre-S2.9 href", () => {
+    expect(checkEntry("Esper Sentinel", "74.99")).toEqual({
+      status: "ok",
+      href: "/Esper%20Sentinel?price=74.99",
+    });
+  });
+});

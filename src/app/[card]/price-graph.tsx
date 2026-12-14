@@ -9,9 +9,20 @@
 // A11Y-LAYOUT-1, S2.8d16): the low and high prices take a gutter to its
 // left, and the asking price a legend in the heading row with a dashed
 // swatch, so no label hides a stored row.
+//
+// S2.9: in CAD every amount converts in money(), still the one formatting
+// boundary; the model and its geometry stay in USD cents (a linear scale
+// moves no point). The asking legend shows a CAD-typed price as typed, never
+// converted back (S2.9d3).
 import { MONTH_LABELS, PRICE_GRAPH_COPY } from "@/lib/copy/price-graph";
 import { FORM_LABELS } from "@/lib/copy/result-labels";
-import type { Evaluation } from "@/lib/evaluation/build-evaluation";
+import { usdToCadCents } from "@/lib/currency/convert";
+import { formatMoney } from "@/lib/currency/format";
+import {
+  usdCurrency,
+  type Evaluation,
+  type EvaluationCurrency,
+} from "@/lib/evaluation/build-evaluation";
 import {
   buildPriceGraph,
   type PriceGraphPoint,
@@ -35,12 +46,33 @@ export const ASK_DASH = "6 4";
 /** The legend swatch's length in px: two and a half dashes. */
 const SWATCH = 24;
 
+/** An amount to show: USD cents from the model, or a CAD amount as typed. */
+type Amount = { readonly usdCents: number } | { readonly cadCents: number };
+
 /**
  * The one money formatting boundary (S2.8d8): cents become text only here.
- * S2.9's currency switch converts in this function.
+ * S2.9: USD cents convert to CAD cents once, half up, when the display is
+ * CAD with a rate; a CAD amount as typed is formatted as is.
  */
-function money(cents: number): string {
-  return formatCents(cents);
+function money(amount: Amount, currency: EvaluationCurrency): string {
+  if ("cadCents" in amount) return formatMoney(amount.cadCents, "cad");
+  if (currency.display === "cad" && currency.rate !== null) {
+    return formatMoney(
+      usdToCadCents(amount.usdCents, currency.rate.rateE4),
+      "cad",
+    );
+  }
+  return formatCents(amount.usdCents);
+}
+
+/** The asking line's amount: as typed when CAD, else the engine's USD cents. */
+function askingAmount(
+  currency: EvaluationCurrency,
+  askingPriceCents: number,
+): Amount {
+  return currency.price === "cad"
+    ? { cadCents: currency.askingAmountCents }
+    : { usdCents: askingPriceCents };
 }
 
 /** "2026-09-10" as "Sep 10". */
@@ -76,6 +108,7 @@ const gutterStyle = (...labels: string[]) =>
 
 export function PriceGraph({ evaluation }: { evaluation: OkEvaluation }) {
   const { priceHistory, askingPriceCents, historyUnavailable } = evaluation;
+  const currency = evaluation.currency ?? usdCurrency(askingPriceCents);
   const model = historyUnavailable
     ? ({ kind: "empty" } as const)
     : buildPriceGraph({
@@ -106,7 +139,8 @@ export function PriceGraph({ evaluation }: { evaluation: OkEvaluation }) {
                 strokeDasharray={ASK_DASH}
               />
             </svg>
-            {FORM_LABELS.price} {money(model.askingPriceCents)}
+            {FORM_LABELS.price}{" "}
+            {money(askingAmount(currency, model.askingPriceCents), currency)}
           </p>
         )}
       </div>
@@ -117,7 +151,7 @@ export function PriceGraph({ evaluation }: { evaluation: OkEvaluation }) {
             : PRICE_GRAPH_COPY.empty}
         </p>
       ) : (
-        <GraphFigure model={model} />
+        <GraphFigure model={model} currency={currency} />
       )}
     </section>
   );
@@ -125,13 +159,18 @@ export function PriceGraph({ evaluation }: { evaluation: OkEvaluation }) {
 
 function GraphFigure({
   model,
+  currency,
 }: {
   model: Extract<ReturnType<typeof buildPriceGraph>, { kind: "graph" }>;
+  currency: EvaluationCurrency;
 }) {
-  const low = money(model.lowCents);
-  const high = money(model.highCents);
-  const latest = money(model.latestCents);
-  const asking = money(model.askingPriceCents);
+  const low = money({ usdCents: model.lowCents }, currency);
+  const high = money({ usdCents: model.highCents }, currency);
+  const latest = money({ usdCents: model.latestCents }, currency);
+  const asking = money(
+    askingAmount(currency, model.askingPriceCents),
+    currency,
+  );
   const name = fillTemplate(PRICE_GRAPH_COPY.summary, {
     start: dateLabel(model.firstDate),
     end: dateLabel(model.lastDate),

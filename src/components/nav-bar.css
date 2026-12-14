@@ -20,8 +20,28 @@
 .mm-nav > .mm-nav-links {
   justify-self: center;
 }
-.mm-nav > .mm-nav-cta {
+/* The right group (S2.9d14): the currency selector, when the page has one,
+   then the CTA, 8 px apart. No min-width: 0, so the 1fr column never
+   shrinks below the group and the group can never draw over the tablist
+   (critique S29-A11Y-1); the tiers below keep it inside its column. */
+.mm-nav > .mm-nav-end {
   justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 768 to 1023 px with the selector (critique S29-A11Y-1): the CTA shows its
+   short text, as on phones, so the group (selector button and CTA) fits its
+   1fr column at 768 px with the label hidden (currency-select.css). The
+   CTA's accessible name is unchanged. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .mm-nav-end:has(.mm-currency-select) .mm-nav-cta-long {
+    display: none;
+  }
+  .mm-nav-end:has(.mm-currency-select) .mm-nav-cta-short {
+    display: inline;
+  }
 }
 
 .mm-brand {
@@ -243,6 +263,11 @@
   }
   .mm-nav > .mm-brand {
     margin-right: auto;
+  }
+  /* The selector lives in the menu sheet on phones; the group holds only
+     the CTA, so the bar's children and widths are as before. */
+  .mm-nav > .mm-nav-end {
+    display: contents;
   }
   .mm-brand {
     gap: 10px;
