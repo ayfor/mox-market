@@ -3,8 +3,12 @@
 // engine's signals; a null signal is "—", with the thin-data note only when
 // the window holds fewer snapshots than that signal's minimum.
 import { TILE_CAPTIONS, TILE_LABELS } from "@/lib/copy/result-labels";
+import { formatCents } from "@/lib/currency/money";
 import { RECOMMENDATION_PARAMS } from "@/lib/recommendation/params";
 import type { RecommendationSignals } from "@/lib/recommendation/types";
+
+// S6.1 (Deviation 5): formatCents lives in the client-safe money module.
+export { formatCents };
 
 /** A null signal's value (F2 §UI, F1 UI strings: the tile "renders —"). */
 export const EMPTY_TILE_VALUE = "—";
@@ -23,17 +27,6 @@ export interface Tile {
   readonly caption: string | null;
   /** Show UI_COPY.thinDataNote: the value is null on a thin window. */
   readonly thinData: boolean;
-}
-
-/** Integer cents as dollars, "$1,234.50"; integer math, no Intl. */
-export function formatCents(cents: number): string {
-  const sign = cents < 0 ? MINUS : "";
-  const abs = Math.abs(Math.round(cents));
-  const dollars = Math.floor(abs / 100)
-    .toString()
-    .replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const rest = (abs % 100).toString().padStart(2, "0");
-  return `${sign}$${dollars}.${rest}`;
 }
 
 /** A percentage with one decimal and a sign: "+5.0%", "−8.7%", "0.0%". */

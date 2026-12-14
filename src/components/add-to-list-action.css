@@ -1,0 +1,50 @@
+/* ─────────────────────────────────────────────────────────
+   Mox Market V2: F6's "Add to list" in F7's actions row (S6.1d10). A
+   secondary action like Share: the same sapphire-tinted fill, stroke and
+   text, never solid ruby. Tokens only. It relies on S7.1d18's row rules
+   (.mm-rec-actions, .mm-rec-action, .mm-rec-action-status) and changes
+   none of them, so the second button sits on Share's line from the first
+   HTML and no status line moves either button. 36 px from 768 px, 44 px
+   targets on phones (S2.5). The sticky price dock is untouched.
+   ───────────────────────────────────────────────────────── */
+
+.mm-list-add-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--mox-sapphire) 50%, transparent);
+  border-radius: var(--mox-radius-md);
+  background: color-mix(in srgb, var(--mox-sapphire) 20%, transparent);
+  color: var(--fg-primary);
+  font: var(--ts-body-sm);
+  cursor: pointer;
+}
+
+.mm-list-add-button:hover {
+  border-color: var(--mox-sapphire-bright);
+}
+
+.mm-list-add-button:focus-visible {
+  outline: 2px solid var(--mox-sapphire-bright);
+  outline-offset: 2px;
+}
+
+/* The status line's link to /list. */
+.mm-list-view-link {
+  margin-left: 0.35em;
+  color: var(--mox-sapphire-bright);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.mm-list-view-link:focus-visible {
+  outline: 2px solid var(--mox-sapphire-bright);
+  outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+  .mm-list-add-button {
+    min-height: 44px;
+  }
+}

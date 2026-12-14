@@ -1,23 +1,17 @@
 // Money as text in either currency (S2.9d5). USD is formatCents unchanged,
 // so a USD page is byte-identical to main; CAD is the same digits after
 // CURRENCY_SIGNS.cad ("CA$1,234.50"). formatCents stays the one digit
-// formatter. Server side: it reaches the engine's params through tiles.ts
-// and its templates through fillTemplate; client modules use amount.ts.
-import { CURRENCY_COPY, CURRENCY_SIGNS } from "@/lib/copy/currency";
+// formatter, now in money.ts (S6.1). Server side: it reaches the engine's
+// templates through fillTemplate; client modules use amount.ts and money.ts.
+import { CURRENCY_COPY } from "@/lib/copy/currency";
 import { MONTH_LABELS } from "@/lib/copy/price-graph";
-import { FORM_LABELS } from "@/lib/copy/result-labels";
-import { formatCents } from "@/lib/evaluation/tiles";
 import { fillTemplate } from "@/lib/recommendation/copy";
 import type { Currency, UsableRate } from "./consts";
 import { usdToCadCents } from "./convert";
+import { formatCents, formatMoney } from "./money";
 
-/** `cents` of `currency` as text: "$1,234.50" or "CA$1,234.50". */
-export function formatMoney(cents: number, currency: Currency): string {
-  const usd = formatCents(cents);
-  if (currency === "usd") return usd;
-  // formatCents writes "$" after an optional minus sign.
-  return usd.replace(FORM_LABELS.pricePrefix, CURRENCY_SIGNS.cad);
-}
+// S6.1 (Deviation 5): formatMoney moved to the client-safe money module.
+export { formatMoney };
 
 export type { UsableRate } from "./consts";
 

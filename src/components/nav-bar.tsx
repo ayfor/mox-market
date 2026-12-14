@@ -1,15 +1,21 @@
 "use client";
 
 import { NAV_LABELS } from "@/lib/copy/entry-points";
+import { LIST_COPY } from "@/lib/copy/list";
 import { UI_COPY } from "@/lib/recommendation/ui-copy";
 import { CloseButton } from "@headlessui/react";
 import Link from "next/link";
 import { CurrencySelect, CurrencyToggles } from "./currency-select";
 import "./nav-bar.css";
+import { ListCount } from "./nav-count";
 import { NavMenu } from "./nav-menu";
 
-/** The one section with a page today; Import and About are "soon" (C1.45 = B). */
-type NavSection = "evaluate";
+/**
+ * The sections with a page: Evaluate and, since S6.1, the list (F6, C4
+ * ruling 7 = A: "List" takes the "Import soon" slot). About is "soon"
+ * (C1.45 = B).
+ */
+export type NavSection = "evaluate" | "list";
 
 type NavBarProps = {
   /** Which top-level section this page belongs to. Drives the active-tab highlight. */
@@ -48,9 +54,10 @@ function SoonTab({
  *
  * Layout (full-width banner with internal padding, 1fr/auto/1fr grid):
  *   - Brand mark (logo + wordmark) on the left, links to /
- *   - Segmented `Evaluate / Import / About` pill in the center,
+ *   - Segmented `Evaluate / List / About` pill in the center,
  *     active section gets a Ruby-tinted glass background (state indicator);
- *     Import and About are disabled "soon" segments until they exist
+ *     About is a disabled "soon" segment until it exists. List (S6.1d11)
+ *     carries the list's count, filled after hydration only
  *   - Solid Ruby `+ New Listing Analysis` CTA on the right (action)
  *
  * Below 768 px (S2.5 AC-7, S2.5d6) CSS makes it a 56 px top bar: the
@@ -89,7 +96,14 @@ export function NavBar({ active = "evaluate" }: NavBarProps) {
         >
           {NAV_LABELS.evaluate}
         </Link>
-        <SoonTab label={NAV_LABELS.import} />
+        <Link
+          className={active === "list" ? "mm-nav-link on" : "mm-nav-link"}
+          href="/list"
+          role="tab"
+          aria-selected={active === "list"}
+        >
+          {LIST_COPY.navTab} <ListCount />
+        </Link>
         <SoonTab label={NAV_LABELS.about} />
       </div>
 
@@ -130,7 +144,16 @@ export function NavBar({ active = "evaluate" }: NavBarProps) {
             </CloseButton>
           </li>
           <li>
-            <SoonTab label={NAV_LABELS.import} inTablist={false} />
+            <CloseButton
+              as={Link}
+              className={
+                active === "list" ? "mm-nav-sheet-link on" : "mm-nav-sheet-link"
+              }
+              href="/list"
+              aria-current={active === "list" ? "page" : undefined}
+            >
+              {LIST_COPY.navTab} <ListCount />
+            </CloseButton>
           </li>
           <li>
             <SoonTab label={NAV_LABELS.about} inTablist={false} />

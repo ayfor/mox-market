@@ -1,13 +1,20 @@
-// T19 (AC-14; C1.45 = B; S2.4d11): Evaluate is a link tab; Import and About
-// are disabled "soon" tabs that are not links, take no focus and never
-// navigate; the brand and the CTA keep their hrefs; every label comes from
-// the copy modules.
+// T19 (AC-14; C1.45 = B; S2.4d11): Evaluate is a link tab; About is a
+// disabled "soon" tab that is not a link, takes no focus and never
+// navigates; the brand and the CTA keep their hrefs; every label comes from
+// the copy modules. S6.1 (T11, T12; Deviation 2): "List" takes the "Import
+// soon" slot as a link tab to /list with its count.
+import { entryFixture, storedList } from "@/lib/__fixtures__/list-entries";
 import { NAV_LABELS } from "@/lib/copy/entry-points";
+import { LIST_COPY } from "@/lib/copy/list";
+import { LIST_STORAGE_KEY } from "@/lib/list/consts";
+import { listStore } from "@/lib/list/store";
 import { UI_COPY } from "@/lib/recommendation/ui-copy";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CurrencyProvider } from "./currency-provider";
 import { NavBar } from "./nav-bar";
 
@@ -41,10 +48,7 @@ describe("the nav tabs (T19, AC-14)", () => {
     expect(evaluate).toHaveTextContent(NAV_LABELS.evaluate);
   });
 
-  test.each([
-    ["Import", NAV_LABELS.import],
-    ["About", NAV_LABELS.about],
-  ])(
+  test.each([["About", NAV_LABELS.about]])(
     "%s: an aria-disabled soon tab, not a link, not focusable",
     (_name, label) => {
       render(<NavBar />);
@@ -76,12 +80,13 @@ describe("the nav tabs (T19, AC-14)", () => {
     },
   );
 
-  test("classes (ADV-1): Evaluate keeps the base class and gets the .on glass; the soon tabs never do", () => {
+  test("classes (ADV-1): Evaluate keeps the base class and gets the .on glass; the soon tab never does", () => {
     render(<NavBar active="evaluate" />);
     const tabs = within(tablist()).getAllByRole("tab");
-    const [evaluate, ...soon] = tabs;
+    const [evaluate, list, ...soon] = tabs;
     expect([...evaluate.classList].sort()).toEqual(["mm-nav-link", "on"]);
-    expect(soon).toHaveLength(2);
+    expect([...list.classList]).toEqual(["mm-nav-link"]);
+    expect(soon).toHaveLength(1);
     for (const tab of soon) {
       expect([...tab.classList].sort()).toEqual([
         "mm-nav-link",
@@ -99,7 +104,7 @@ describe("the nav tabs (T19, AC-14)", () => {
     const hrefs = [...container.querySelectorAll("a")].map((a) =>
       a.getAttribute("href"),
     );
-    expect(hrefs).toEqual(["/", "/evaluate", "/"]);
+    expect(hrefs).toEqual(["/", "/evaluate", "/list", "/"]);
     expect(
       container.querySelector('[href="/import"], [href="/about"]'),
     ).toBeNull();
@@ -146,7 +151,6 @@ describe("the mobile top bar and menu (S2.5 T8, AC-7)", () => {
       brand: "Mox Market",
       brandHome: "Mox Market home",
       evaluate: "Evaluate",
-      import: "Import",
       about: "About",
       cta: "New Listing Analysis",
       ctaName: "New listing analysis",
@@ -164,7 +168,7 @@ describe("the mobile top bar and menu (S2.5 T8, AC-7)", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
-  test("the sheet holds Evaluate as a link to /evaluate, and Import and About as soon items that never navigate or take focus", () => {
+  test("the sheet holds Evaluate and List as links, and About as a soon item that never navigates or takes focus", () => {
     render(<NavBar />);
     fireEvent.click(menuButton());
     const sheet = screen.getByRole("dialog");
@@ -172,7 +176,7 @@ describe("the mobile top bar and menu (S2.5 T8, AC-7)", () => {
       name: NAV_LABELS.evaluate,
     });
     expect(evaluate).toHaveAttribute("href", "/evaluate");
-    for (const label of [NAV_LABELS.import, NAV_LABELS.about]) {
+    for (const label of [NAV_LABELS.about]) {
       const item = [...sheet.querySelectorAll(".mm-nav-link--soon")].find(
         (el) => el.textContent?.startsWith(label),
       ) as HTMLElement | undefined;
@@ -192,10 +196,10 @@ describe("the mobile top bar and menu (S2.5 T8, AC-7)", () => {
       expect(router.push).not.toHaveBeenCalled();
       expect(router.prefetch).not.toHaveBeenCalled();
     }
-    // Only the one link: no /import or /about anywhere in the sheet.
+    // Evaluate and List only: no /import or /about anywhere in the sheet.
     expect(
       [...sheet.querySelectorAll("a")].map((a) => a.getAttribute("href")),
-    ).toEqual(["/evaluate"]);
+    ).toEqual(["/evaluate", "/list"]);
   });
 
   test("Escape closes the sheet and focus returns to the menu button", async () => {
@@ -249,11 +253,11 @@ describe("the mobile top bar and menu (S2.5 T8, AC-7)", () => {
     expect(document.activeElement).toBe(menuButton());
   });
 
-  test("closed, the menu adds no link to the bar (the S2.4 href list holds)", () => {
+  test("closed, the menu adds no link to the bar (the S2.4 href list, with S6.1's List)", () => {
     const { container } = render(<NavBar />);
     expect(
       [...container.querySelectorAll("a")].map((a) => a.getAttribute("href")),
-    ).toEqual(["/", "/evaluate", "/"]);
+    ).toEqual(["/", "/evaluate", "/list", "/"]);
   });
 });
 
@@ -289,5 +293,125 @@ describe("the currency selector in the bar (S2.9)", () => {
     const end = container.querySelector(".mm-nav > .mm-nav-end")!;
     expect([...end.children].map((c) => c.className)).toEqual(["mm-nav-cta"]);
     expect(container.querySelector(".mm-currency-sheet")).toBeNull();
+  });
+});
+
+// --- S6.1 T11, T12 (AC-2, AC-7; S6.1d11; Deviation 2, Deviation 4) ---------
+describe("the List tab and its count (S6.1 T11, T12)", () => {
+  const three = () =>
+    storedList([entryFixture(0), entryFixture(1), entryFixture(2)]);
+
+  beforeEach(() => window.localStorage.clear());
+  afterEach(() => window.localStorage.clear());
+
+  const listTab = () =>
+    within(tablist())
+      .getAllByRole("tab")
+      .find((t) => t.getAttribute("href") === "/list")!;
+
+  test("the tablist holds Evaluate, List and About soon; no Import", () => {
+    render(<NavBar active="evaluate" />);
+    const tabs = within(tablist()).getAllByRole("tab");
+    expect(tabs.map((t) => t.firstChild?.textContent)).toEqual([
+      NAV_LABELS.evaluate,
+      LIST_COPY.navTab,
+      NAV_LABELS.about,
+    ]);
+    // The name reads "List" then the count, a space apart.
+    expect(listTab().textContent).toBe(`${LIST_COPY.navTab} `);
+    expect(tablist().textContent).not.toMatch(/Import/);
+    const list = listTab();
+    expect(list.tagName).toBe("A");
+    expect(list).toHaveAttribute("role", "tab");
+  });
+
+  test.each([
+    ["list", "true", "false"],
+    ["evaluate", "false", "true"],
+  ] as const)(
+    "active=%s: List aria-selected %s, Evaluate %s",
+    (active, listSelected, evaluateSelected) => {
+      render(<NavBar active={active} />);
+      const [evaluate] = within(tablist()).getAllByRole("tab");
+      expect(listTab()).toHaveAttribute("aria-selected", listSelected);
+      expect(evaluate).toHaveAttribute("aria-selected", evaluateSelected);
+      expect(listTab().classList.contains("on")).toBe(active === "list");
+    },
+  );
+
+  test("the sheet's List is a link to /list, the current page on /list", () => {
+    render(<NavBar active="list" />);
+    fireEvent.click(
+      screen
+        .getAllByRole("button", { name: NAV_LABELS.menu, hidden: true })
+        .find((b) => b.classList.contains("mm-nav-menu-btn"))!,
+    );
+    const sheet = screen.getByRole("dialog");
+    const items = within(sheet)
+      .getAllByRole("link")
+      .filter((a) => a.hasAttribute("href"));
+    expect(items.map((a) => a.getAttribute("href"))).toEqual([
+      "/evaluate",
+      "/list",
+    ]);
+    expect(items[1]).toHaveAttribute("aria-current", "page");
+    expect(items[0]).not.toHaveAttribute("aria-current");
+    expect(items[1].querySelector(".mm-nav-count")).not.toBeNull();
+    expect(sheet.querySelector('[href="/import"]')).toBeNull();
+  });
+
+  test("the count reads 3 with three stored entries, in the tab and in the sheet", () => {
+    window.localStorage.setItem(LIST_STORAGE_KEY, three());
+    render(<NavBar active="evaluate" />);
+    expect(listTab().querySelector(".mm-nav-count")?.textContent).toBe("3");
+    fireEvent.click(document.querySelector(".mm-nav-menu-btn")!);
+    const sheetCount = screen
+      .getByRole("dialog")
+      .querySelector('[href="/list"] .mm-nav-count');
+    expect(sheetCount?.textContent).toBe("3");
+  });
+
+  test("an empty list leaves the slot empty (Deviation 4)", () => {
+    render(<NavBar />);
+    expect(listTab().querySelector(".mm-nav-count")?.textContent).toBe("");
+  });
+
+  test("an add in this tab and a storage event from another both move the count", () => {
+    window.localStorage.setItem(LIST_STORAGE_KEY, three());
+    render(<NavBar />);
+    act(() => {
+      listStore.add(entryFixture(3));
+    });
+    expect(listTab().querySelector(".mm-nav-count")?.textContent).toBe("4");
+    act(() => {
+      window.localStorage.setItem(
+        LIST_STORAGE_KEY,
+        storedList([entryFixture(0), entryFixture(1)]),
+      );
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: LIST_STORAGE_KEY }),
+      );
+    });
+    expect(listTab().querySelector(".mm-nav-count")?.textContent).toBe("2");
+  });
+
+  test("hydration (T12): the server HTML has an empty count; hydration logs nothing, then reads 3", async () => {
+    window.localStorage.setItem(LIST_STORAGE_KEY, three());
+    const html = renderToString(<NavBar active="list" />);
+    const container = document.createElement("div");
+    container.innerHTML = html;
+    document.body.appendChild(container);
+    const slots = container.querySelectorAll(".mm-nav-count");
+    expect(slots).toHaveLength(1);
+    expect(slots[0].textContent).toBe("");
+    expect(html).not.toMatch(/mm-nav-count">\d/);
+    const error = vi.spyOn(console, "error");
+    await act(async () => {
+      hydrateRoot(container, <NavBar active="list" />);
+    });
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+    expect(container.querySelector(".mm-nav-count")?.textContent).toBe("3");
+    container.remove();
   });
 });

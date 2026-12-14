@@ -151,6 +151,15 @@ const PRICE_GRAPH_SERVER = [
   "src/lib/copy/price-graph.ts",
 ];
 
+/**
+ * S6.1 (Deviation 7): the /list rows show each stored entry's kind in the
+ * shipped badge palette. The kind was computed on the server when the entry
+ * was added (listEntryOf) and is only read back here; nothing in the module
+ * computes one, which the engine-closure checks below still prove. It is the
+ * one client module that may name a badge class.
+ */
+const STORED_VERDICT_VIEWS = ["src/app/list/list-view.tsx"];
+
 /** Every way a client module's static import closure crosses the boundary. */
 function boundaryViolations(files: string[], fs: SourceFs): string[] {
   const violations: string[] = [];
@@ -172,7 +181,10 @@ function boundaryViolations(files: string[], fs: SourceFs): string[] {
       }
       const text = fs.read(file);
       if (text === undefined || !isCode(file)) continue;
-      if (/mm-rec-badge|mm-pill/.test(text)) {
+      if (
+        /mm-rec-badge|mm-pill/.test(text) &&
+        !STORED_VERDICT_VIEWS.includes(file)
+      ) {
         violations.push(`${chain}: names a verdict badge class in client code`);
       }
       for (const spec of runtimeSpecifiers(parse(file, text))) {
@@ -260,8 +272,77 @@ describe("client modules never reach the engine or a server-only module (T24)", 
         // S2.5 (T15): the price dock and the mobile menu.
         "src/components/price-dock.tsx",
         "src/components/nav-menu.tsx",
+        // S6.1 (T20): the Add action, the list view, the tab count, the hook.
+        "src/components/add-to-list-action.tsx",
+        "src/app/list/list-view.tsx",
+        "src/components/nav-count.tsx",
+        "src/lib/list/use-list.ts",
       ]),
     );
+  });
+
+  test("S6.1's client closures and the list modules reach no engine, copy.ts or server-only module (T20)", () => {
+    const closure = (entry: string) => {
+      const seen = new Set<string>();
+      const queue = [entry];
+      const serverOnly: string[] = [];
+      while (queue.length > 0) {
+        const file = queue.shift()!;
+        if (seen.has(file)) continue;
+        seen.add(file);
+        const text = diskFs.read(file);
+        if (text === undefined || !isCode(file)) continue;
+        for (const spec of runtimeSpecifiers(parse(file, text))) {
+          if (spec === "server-only") serverOnly.push(file);
+          const target = resolve(file, spec, diskFs);
+          if (target !== null) queue.push(target);
+        }
+      }
+      return { files: [...seen], serverOnly };
+    };
+    // entry.ts is the server half: it runs in the result panel's render.
+    const listModules = SRC_CODE.filter(
+      (f) => f.startsWith("src/lib/list/") && f !== "src/lib/list/entry.ts",
+    );
+    expect(listModules).toEqual(
+      expect.arrayContaining([
+        "src/lib/list/store.ts",
+        "src/lib/list/parse.ts",
+        "src/lib/list/money.ts",
+        "src/lib/list/fill.ts",
+      ]),
+    );
+    for (const entry of [
+      "src/lib/currency/money.ts",
+      ...listModules,
+      "src/components/add-to-list-action.tsx",
+      "src/app/list/list-view.tsx",
+      "src/components/nav-count.tsx",
+      "src/components/nav-bar.tsx",
+    ]) {
+      const { files, serverOnly } = closure(entry);
+      expect(
+        files.filter((f) => ENGINE_LOGIC.includes(f)),
+        entry,
+      ).toEqual([]);
+      expect(files, entry).not.toContain("src/lib/recommendation/copy.ts");
+      expect(files, entry).not.toContain(
+        "src/lib/evaluation/build-evaluation.ts",
+      );
+      expect(files, entry).not.toContain("src/lib/list/entry.ts");
+      expect(serverOnly, entry).toEqual([]);
+    }
+  });
+
+  test("only the list view may name a badge class (S6.1 Deviation 7)", () => {
+    const planted = {
+      "src/components/other.tsx":
+        '"use client";\nexport const B = () => <span className="mm-rec-badge--buy" />;',
+    };
+    expect(boundaryViolations(Object.keys(planted), memoryFs(planted))).toEqual(
+      ["src/components/other.tsx: names a verdict badge class in client code"],
+    );
+    expect(diskFs.read(STORED_VERDICT_VIEWS[0])).toMatch(/mm-rec-badge/);
   });
 
   test("the price dock's import closure holds no engine, copy.ts or server evaluation module (S2.5 T15)", () => {

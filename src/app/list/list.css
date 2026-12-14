@@ -1,0 +1,222 @@
+/* ─────────────────────────────────────────────────────────
+   Mox Market V2: the /list page (S6.1d12, S6.1d13; F6 §UI). The page shell
+   and the badge palette come from the result route's stylesheet (the same
+   .mm-app, .mm-stage and .mm-rec-badge--{kind}); this file adds the head,
+   the compact glass rows, the status line, the banner and the empty state.
+   Tokens only, no new design language.
+   ───────────────────────────────────────────────────────── */
+
+.mm-list-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 40px;
+}
+
+.mm-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mm-list-heading {
+  margin: 0;
+  font: var(--ts-h2);
+  color: var(--fg-primary);
+}
+
+.mm-list-heading:focus {
+  outline: none;
+}
+
+.mm-list-heading:focus-visible {
+  outline: 2px solid var(--mox-sapphire-bright);
+  outline-offset: 4px;
+}
+
+.mm-list-check-another,
+.mm-list-empty-cta,
+.mm-list-check-again,
+.mm-list-name {
+  color: var(--mox-sapphire-bright);
+  text-underline-offset: 2px;
+}
+
+.mm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mm-list-banner {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--glass-stroke-strong);
+  border-radius: var(--mox-radius-md);
+  background: var(--glass-fill-strong);
+  color: var(--fg-primary);
+  font: var(--ts-body-sm);
+}
+
+/* The one polite region and the Undo button beside it. */
+.mm-list-status-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+
+.mm-list-status {
+  margin: 0;
+  color: var(--fg-secondary);
+  font: var(--ts-body-sm);
+}
+
+.mm-list-undo {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--mox-sapphire) 50%, transparent);
+  border-radius: var(--mox-radius-md);
+  background: color-mix(in srgb, var(--mox-sapphire) 20%, transparent);
+  color: var(--fg-primary);
+  font: var(--ts-body-sm);
+  cursor: pointer;
+}
+
+.mm-list-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A compact glass row: card, price, verdict, remove; markers under them. */
+.mm-list-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-stroke);
+  border-radius: var(--mox-radius-lg);
+}
+
+.mm-list-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.mm-list-name {
+  font: var(--ts-body-md);
+}
+
+.mm-list-printing,
+.mm-list-finish {
+  color: var(--fg-secondary);
+  font: var(--ts-caption);
+}
+
+.mm-list-price {
+  font: var(--ts-body-md);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-primary);
+}
+
+.mm-list-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 120px;
+}
+
+.mm-list-row .mm-rec-badge {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+
+.mm-list-delta {
+  font: var(--ts-body-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-secondary);
+}
+
+.mm-list-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--glass-stroke-strong);
+  border-radius: var(--mox-radius-md);
+  background: transparent;
+  color: var(--fg-secondary);
+  cursor: pointer;
+}
+
+.mm-list-remove svg {
+  width: 16px;
+  height: 16px;
+}
+
+.mm-list-remove:hover {
+  color: var(--fg-primary);
+}
+
+.mm-list-remove:focus-visible,
+.mm-list-undo:focus-visible {
+  outline: 2px solid var(--mox-sapphire-bright);
+  outline-offset: 2px;
+}
+
+.mm-list-markers {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--fg-secondary);
+  font: var(--ts-caption);
+}
+
+.mm-list-empty {
+  margin: 0;
+  color: var(--fg-secondary);
+  font: var(--ts-body);
+}
+
+.mm-list-disclaimer {
+  margin: 8px 0 0;
+  color: var(--fg-muted);
+  font: var(--ts-caption);
+}
+
+/* Phones (S2.5): one column per row, 44 px targets. */
+@media (max-width: 767px) {
+  .mm-list-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .mm-list-verdict {
+    min-width: 0;
+  }
+
+  .mm-list-remove,
+  .mm-list-undo,
+  .mm-list-status-line {
+    min-height: 44px;
+  }
+
+  .mm-list-remove {
+    width: 44px;
+    height: 44px;
+  }
+}

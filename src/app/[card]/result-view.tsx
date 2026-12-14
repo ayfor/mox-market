@@ -12,6 +12,10 @@
 // S7.1: every ok panel (Buy, Fair, Wait, insufficient data) carries the
 // actions row with Share, after the Disagree line and before the
 // disclaimer; the message panels carry none.
+//
+// S6.1: "Add to list" joins Share in that row, its F6 entry built here from
+// the rendered evaluation (listEntryOf), so it is in the first HTML.
+import { AddToListAction } from "@/components/add-to-list-action";
 import { CategoryChips } from "@/components/category-chips";
 import { DisagreeControl } from "@/components/disagree-control";
 import { PriceDock } from "@/components/price-dock";
@@ -47,6 +51,7 @@ import { printingLine } from "@/lib/evaluation/printing-line";
 import { shockTooltip } from "@/lib/evaluation/shock-tooltip";
 import { isHistoryStale, relativeTime } from "@/lib/evaluation/staleness";
 import { signalTiles } from "@/lib/evaluation/tiles";
+import { listEntryOf } from "@/lib/list/entry";
 import type { LogRequest } from "@/lib/recommendation-log/types";
 import { FALLBACK_NOTICE, fillTemplate } from "@/lib/recommendation/copy";
 import type { ShockAnnotation } from "@/lib/recommendation/types";
@@ -266,6 +271,8 @@ function OkView({
             {/* F7 (S7.1d4): after the Disagree line, before the disclaimer. */}
             <ResultActions>
               <ShareAction href={shareHref(evaluation, typedCard)} />
+              {/* F6 (S6.1d8): beside Share, its entry from this render. */}
+              <AddToListAction entry={listEntryOf(evaluation, typedCard)} />
             </ResultActions>
             <p className="mm-rec-disclaimer">{RECOMMENDATION_DISCLAIMER}</p>
             {signals.fallbackNotice && (

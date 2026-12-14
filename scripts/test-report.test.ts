@@ -150,6 +150,24 @@ const S71_TEST_FILES = [
   "src/components/share-action-css.test.ts",
 ] as const;
 
+/** S6.1 T21: every test file S6.1 adds, all F6's. */
+const S61_TEST_FILES = [
+  "src/lib/list/entry.test.ts",
+  "src/lib/list/entry.test-d.ts",
+  "src/lib/list/parse.test.ts",
+  "src/lib/list/store.test.ts",
+  "src/lib/list/money.test.ts",
+  "src/lib/list/consts.test.ts",
+  "src/lib/list/no-row-id.test.ts",
+  "src/lib/copy/list.test.ts",
+  "src/lib/currency/money.test.ts",
+  "src/app/list/page.test.tsx",
+  "src/app/list/list-view.test.tsx",
+  "src/components/add-to-list-action.test.tsx",
+  "src/components/add-to-list-action-css.test.ts",
+  "src/components/nav-count-css.test.ts",
+] as const;
+
 describe("featureOf", () => {
   test.each<readonly [string, string]>([
     ["src/lib/price-history/reader.test.ts", "F0 · Price History"],
@@ -187,6 +205,11 @@ describe("featureOf", () => {
     // src/components/ and scryfall patterns; the page and panel tests it
     // edits stay F2's.
     ...S71_TEST_FILES.map((file) => [file, "F7 · Sharing"] as const),
+    // S6.1 T21: this story's new test files map to F6; the nav and result
+    // view tests it edits stay F2's.
+    ...S61_TEST_FILES.map((file) => [file, "F6 · List Mode"] as const),
+    ["src/components/nav-bar.test.tsx", "F2 · Live Evaluation"],
+    ["src/lib/currency/format.test.ts", "F2 · Live Evaluation"],
     ["src/components/result-actions.test.tsx", "F7 · Sharing"],
     ["src/app/[card]/result-view.test.tsx", "F2 · Live Evaluation"],
     ["src/app/[card]/page.test.tsx", "F2 · Live Evaluation"],
@@ -422,6 +445,17 @@ describe("featureOf", () => {
     }
   });
 
+  test("the committed docs/test-report.md lists S6.1's test files under F6 (S6.1 T21)", () => {
+    const report = readFileSync(
+      path.join(__dirname, "..", "docs", "test-report.md"),
+      "utf8",
+    );
+    expect(report).not.toMatch(/\|\s*Unmapped\s*\|/);
+    for (const file of S61_TEST_FILES) {
+      expect(report, file).toContain(`| \`${file}\` | F6 · List Mode |`);
+    }
+  });
+
   test("an unknown path is Unmapped", () => {
     expect(featureOf("src/lib/throttle.test.ts")).toBe("Unmapped");
     expect(featureOf("")).toBe("Unmapped");
@@ -447,7 +481,7 @@ describe("typeOf", () => {
 });
 
 describe("renderReport", () => {
-  test("lists features in the order F0, F1, F2, F3, F4, F5, F7, Unmapped", () => {
+  test("lists features in the order F0, F1, F2, F3, F4, F5, F6, F7, Unmapped", () => {
     expect(FEATURE_ORDER).toEqual([
       "F0 · Price History",
       "F1 · Recommendation Engine",
@@ -455,12 +489,14 @@ describe("renderReport", () => {
       "F3 · Market Adjustments",
       "F4 · Card Classification",
       "F5 · Recommendation Log",
+      "F6 · List Mode",
       "F7 · Sharing",
       "Unmapped",
     ]);
     const files = [
       "src/lib/throttle.test.ts",
       "src/components/share-action.test.tsx",
+      "src/lib/list/store.test.ts",
       "src/lib/recommendation-log/a.test.ts",
       "src/lib/classification/a.test.ts",
       "src/lib/recommendation/trend.test.ts",
