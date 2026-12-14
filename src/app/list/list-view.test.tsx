@@ -295,6 +295,64 @@ describe("remove, Undo and focus (T17, AC-9)", () => {
     expect(document.activeElement).toBe(removeButton("B"));
   });
 
+  test("two same-named rows (mh2 #12 and #328): each removal is announced (PR #41 review A11Y-1)", () => {
+    seed([BUY_12, BUY_328, A]);
+    render(<Page />);
+    const region = status();
+    const observer = new MutationObserver(() => {});
+    observer.observe(region, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Remove Esper Sentinel" })[0],
+    );
+    expect(observer.takeRecords().length).toBeGreaterThan(0);
+    expect(region.textContent).toBe("Removed Esper Sentinel.");
+    fireEvent.click(removeButton("Esper Sentinel"));
+    expect(observer.takeRecords().length).toBeGreaterThan(0);
+    expect(region.textContent).toBe("Removed Esper Sentinel.");
+    observer.disconnect();
+    expect(names()).toEqual(["A"]);
+  });
+
+  test("Undo refused at the cap keeps focus on the list, not the body (PR #41 review A11Y-4)", () => {
+    seed([A, B, C]);
+    render(<Page />);
+    fireEvent.click(removeButton("B"));
+    const full = Array.from({ length: 100 }, (_, i) => entryFixture(i + 10));
+    act(() => {
+      seed(full);
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: LIST_STORAGE_KEY }),
+      );
+    });
+    const undo = screen.getByRole("button", { name: LIST_COPY.undo });
+    undo.focus();
+    fireEvent.click(undo);
+    expect(status().textContent).toBe(LIST_COPY.full);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(
+      rows()[1].querySelector(".mm-list-remove"),
+    );
+  });
+
+  test("same-named rows: each remove button is described by its own printing and finish (PR #41 review A11Y-6)", () => {
+    seed([BUY_12, BUY_328]);
+    render(<Page />);
+    const [first, second] = screen.getAllByRole("button", {
+      name: "Remove Esper Sentinel",
+    });
+    expect(first).toHaveAccessibleDescription(
+      "Modern Horizons 2 (MH2) · #12 Normal",
+    );
+    expect(second).toHaveAccessibleDescription(
+      "Modern Horizons 2 (MH2) · #328 Normal",
+    );
+    expect(first).toHaveAccessibleName("Remove Esper Sentinel");
+  });
+
   test("exactly one status region on the page", () => {
     seed([A, B, C]);
     render(<Page />);
@@ -336,6 +394,36 @@ describe("banners and dropped entries (T18, AC-6)", () => {
     expect(
       screen.getAllByText("2 saved cards could not be read and were removed."),
     ).toHaveLength(1);
+  });
+
+  test("dropped, then remove, then Undo: the dropped message is not announced again (PR #41 review LP-1, A11Y-2)", () => {
+    const A = entryFixture(0, { cardName: "A" });
+    seed([A, BUY_12, { junk: 1 }, { ...BUY_328, kind: "great" }]);
+    render(<Page />);
+    const region = screen.getByRole("status");
+    expect(region.textContent).toBe(
+      "2 saved cards could not be read and were removed.",
+    );
+    fireEvent.click(removeButton("A"));
+    expect(region.textContent).toBe("Removed A.");
+    fireEvent.click(screen.getByRole("button", { name: LIST_COPY.undo }));
+    expect(region.textContent).toBe("");
+  });
+
+  test("the dropped entries are purged once shown, so a revisit does not announce them again (PR #41 review LP-2)", () => {
+    seed([BUY_12, { junk: 1 }, { ...BUY_328, kind: "great" }]);
+    const { unmount } = render(<Page />);
+    expect(screen.getByRole("status").textContent).toBe(
+      "2 saved cards could not be read and were removed.",
+    );
+    expect(JSON.parse(storedNow()!)).toEqual({
+      version: 1,
+      entries: [BUY_12],
+    });
+    unmount();
+    render(<Page />);
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByRole("status").textContent).toBe("");
   });
 
   test("an unknown version: the empty state, no banner, no dropped message, storage unchanged", () => {

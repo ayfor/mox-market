@@ -80,6 +80,13 @@ describe("add-to-list-action.css (T10)", () => {
     );
   });
 
+  test("the status line's View list link is a 44 px target on phones (PR #41 review A11Y-3)", () => {
+    const link = declared(CSS, ".mm-list-view-link", [MOBILE]);
+    expect(link["min-height"]).toBe("44px");
+    expect(link.display).toBe("inline-flex");
+    expect(link["align-items"]).toBe("center");
+  });
+
   test("it styles none of S7.1d18's row classes", () => {
     const selectors = extractRules(CSS).flatMap((r) =>
       r.selector.split(",").map((s) => s.trim()),

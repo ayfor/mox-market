@@ -37,7 +37,16 @@ import {
 import { useListSnapshot } from "@/lib/list/use-list";
 import { FINISH_LABELS } from "@/lib/recommendation/ui-copy";
 import Link from "next/link";
-import { Suspense, use, useLayoutEffect, useRef, useState } from "react";
+import {
+  Suspense,
+  use,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { flushSync } from "react-dom";
 
 const HOUR_MS = 3_600_000;
 
@@ -75,14 +84,19 @@ function Row({
 }) {
   const priced = entry.kind !== "insufficient_data";
   const stale = isStale(entry.evaluatedAt, now);
+  // Rows of one card (two printings or finishes) share the ruled remove
+  // name; the description names this row's printing and finish (WCAG 2.4.6).
+  const id = useId();
   return (
     <li className="mm-list-row" data-kind={entry.kind}>
       <div className="mm-list-card">
         <Link className="mm-list-name" href={entry.href} prefetch={false}>
           {entry.cardName}
         </Link>
-        <span className="mm-list-printing">{printingLineOf(entry)}</span>
-        <span className="mm-list-finish">
+        <span className="mm-list-printing" id={`${id}-printing`}>
+          {printingLineOf(entry)}
+        </span>
+        <span className="mm-list-finish" id={`${id}-finish`}>
           {FINISH_LABELS[entry.requestedFinish]}
         </span>
       </div>
@@ -105,6 +119,7 @@ function Row({
         type="button"
         className="mm-list-remove"
         aria-label={fillListCopy(LIST_COPY.remove, { card: entry.cardName })}
+        aria-describedby={`${id}-printing ${id}-finish`}
         onClick={() => onRemove(entry)}
       >
         <svg
@@ -199,6 +214,19 @@ export function ListView({ store = listStore }: ListViewProps) {
   const pendingFocus = useRef<FocusRequest | null>(null);
   const { entries } = snapshot;
 
+  // A read never writes (store.ts), so once the dropped entries have been
+  // counted for the message, purge them: the message says they "were
+  // removed", and a revisit must not announce them again (PR #41 review
+  // LP-2). Never for an unknown version (compact writes nothing then).
+  useEffect(() => {
+    if (
+      snapshot.hydrated &&
+      snapshot.mode === "storage" &&
+      snapshot.dropped > 0
+    )
+      store.compact();
+  }, [snapshot, store]);
+
   useLayoutEffect(() => {
     const request = pendingFocus.current;
     if (request === null) return;
@@ -218,6 +246,14 @@ export function ListView({ store = listStore }: ListViewProps) {
   });
 
   function remove(entry: ListEntry) {
+    // Clear the region first, so a second "Removed {card}." for a card of
+    // the same name is a change and is announced (PR #41 review A11Y-1).
+    // The dropped message is replaced for good once any line has shown, so
+    // an Undo never brings it back (PR #41 review LP-1, A11Y-2).
+    flushSync(() => {
+      setLine(null);
+      setFirstDropped(0);
+    });
     const at = store.remove(tupleOf(entry));
     if (at < 0) return;
     pendingFocus.current = { kind: "index", index: at };
@@ -232,6 +268,9 @@ export function ListView({ store = listStore }: ListViewProps) {
     const { entry, index } = line.undo;
     const result = store.restore(entry, index);
     if (result === "full") {
+      // The focused Undo button unmounts; focus the remove button at the old
+      // index, else the one before it, else the heading (PR #41 review A11Y-4).
+      pendingFocus.current = { kind: "index", index };
       setLine({ text: LIST_COPY.full, undo: null });
       return;
     }

@@ -47,4 +47,11 @@
   .mm-list-add-button {
     min-height: 44px;
   }
+
+  /* A 44 px target inside the 44 px status line (PR #41 review A11Y-3). */
+  .mm-list-view-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
 }

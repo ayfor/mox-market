@@ -219,4 +219,12 @@
     width: 44px;
     height: 44px;
   }
+
+  /* The row's links are targets too (PR #41 review A11Y-5). */
+  .mm-list-name,
+  .mm-list-check-again {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
 }

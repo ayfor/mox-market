@@ -8,7 +8,9 @@
 // loop). Every read is validated (parseListState): invalid entries are
 // dropped and counted, and an unknown version reads as empty and is never
 // written by a read, a subscribe or a no-op remove; the first add or restore
-// writes `{ version: 1, entries }` over it.
+// writes `{ version: 1, entries }` over it. A read never writes; the /list
+// page calls compact() after it announces dropped entries, so they are
+// removed from storage as the ruled message says (PR #41 review LP-2).
 //
 // Server. getServerSnapshot is a frozen `{ hydrated: false, entries: [] }`:
 // F6's "unknown". The server render and the first client render agree (no
@@ -74,6 +76,13 @@ export interface ListStore {
   remove(tuple: ListTuple): number;
   /** Put an entry back at `index` (clamped); refused at the cap. */
   restore(entry: ListEntry, index: number): RestoreResult;
+  /**
+   * Write a version-1 value back without its dropped entries, so the
+   * "could not be read and were removed" message is true and shown once.
+   * Returns how many were dropped; writes nothing for a clean list, an
+   * unknown version or memory mode.
+   */
+  compact(): number;
 }
 
 const SERVER_SNAPSHOT: ListSnapshot = Object.freeze({
@@ -216,6 +225,15 @@ export function createListStore(
       const at = Math.max(0, Math.min(index, entries.length));
       write([...entries.slice(0, at), entry, ...entries.slice(at)]);
       return "restored";
+    },
+
+    compact() {
+      const raw = readRaw();
+      if (raw === undefined) return 0;
+      const parsed = parseListState(raw);
+      if (!parsed.known || parsed.dropped === 0) return 0;
+      write(parsed.entries);
+      return parsed.dropped;
     },
   };
 }

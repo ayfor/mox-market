@@ -191,6 +191,36 @@ describe("storage unavailable and quota (T6, AC-6)", () => {
       dropped: 0,
     });
   });
+
+  test("compact (PR #41 review LP-2): writes the cleaned list once and returns the dropped count; a clean list, an unknown version and memory mode write nothing", () => {
+    const storage = fakeStorage(storedList([ENTRY_12, { junk: 1 }, "x"]));
+    const { store } = newStore(storage);
+    const listener = vi.fn();
+    store.subscribe(listener);
+    expect(store.compact()).toBe(2);
+    expect(storage.map.get(LIST_STORAGE_KEY)).toBe(
+      JSON.stringify({ version: 1, entries: [ENTRY_12] }),
+    );
+    expect(store.getSnapshot()).toMatchObject({
+      entries: [ENTRY_12],
+      dropped: 0,
+    });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(store.compact()).toBe(0);
+    expect(storage.setItem).toHaveBeenCalledTimes(1);
+
+    const raw = '{"version":2,"entries":[{"x":1}]}';
+    const unknown = fakeStorage(raw);
+    expect(newStore(unknown).store.compact()).toBe(0);
+    expect(unknown.setItem).not.toHaveBeenCalled();
+    expect(unknown.map.get(LIST_STORAGE_KEY)).toBe(raw);
+
+    const deny = () => {
+      throw new DOMException("denied", "SecurityError");
+    };
+    const memory = newStore({ getItem: deny, setItem: deny }).store;
+    expect(memory.compact()).toBe(0);
+  });
 });
 
 describe("cross-tab and snapshots (T7, AC-7)", () => {
