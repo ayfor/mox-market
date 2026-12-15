@@ -146,6 +146,50 @@ npx prisma migrate deploy
 
 Agents and CI only ever migrate a local database. `prisma.config.ts` runs a guard (`prisma/migrate-guard.ts`) that refuses every Prisma command that can connect when any host it would reach is `*.supabase.co` or `*.pooler.supabase.com`, unless `ALLOW_PROD_MIGRATE=1` is set. It checks the URL's hostname, any `?host=` parameter (which overrides the hostname), every `--url` value and, for commands that use one, the shadow database URL; a URL with `hostaddr=`, an empty host, or a `?host=` naming anything but `localhost`, `127.0.0.1` or a socket directory is refused outright, flag or not (put a remote host in the URL itself). The flag is set **inline** for one command and **never stored in any `.env*` file**; a copy in `.env` is ignored. The living ER diagram is `docs/architecture/erd.md`.
 
+### Read-only role (production, outside the migrations)
+
+Production has one database role that no migration creates: `bitey-agent-read`. Josh created it in the Supabase dashboard on 2026-12-15 so that Bitey can check production facts (for example whether `recommendation_log` receives rows, or whether the daily sync stored a rate) without the owner's credentials. `AGENTS.md` (Agent hard limits, Production reads) says who may use it and how. Prisma does not track roles, grants or policies, so `prisma migrate diff` reports no difference with or without it, and a database rebuilt from the migrations does not have it. To recreate it: add the role in the dashboard with only "User can login" enabled, set a password, then run this in the SQL editor:
+
+```sql
+grant usage on schema public to "bitey-agent-read";
+grant select on
+  public.price_history,
+  public.price_sync_runs,
+  public.mtgjson_identifiers,
+  public.reference_rates
+to "bitey-agent-read";
+-- recommendation_log by column: everything except disagree_reason, the one
+-- column of visitor-written text (S5.2: written once, never read back).
+grant select (id, created_at, card_id, set_code, finish, applied_finish,
+  asking_price_cents, market_price_cents, kind, confidence, params_version,
+  category, raw_kind, adjusted_kind, disagreed, disagreed_at)
+on public.recommendation_log to "bitey-agent-read";
+
+create policy "bitey_agent_read" on public.recommendation_log
+  for select to "bitey-agent-read" using (true);
+create policy "bitey_agent_read" on public.price_history
+  for select to "bitey-agent-read" using (true);
+create policy "bitey_agent_read" on public.price_sync_runs
+  for select to "bitey-agent-read" using (true);
+create policy "bitey_agent_read" on public.mtgjson_identifiers
+  for select to "bitey-agent-read" using (true);
+create policy "bitey_agent_read" on public.reference_rates
+  for select to "bitey-agent-read" using (true);
+
+alter role "bitey-agent-read" set default_transaction_read_only = on;
+alter role "bitey-agent-read" set statement_timeout = '10s';
+```
+
+The two role settings are defaults that the role itself could override with `SET`; what prevents writes is that the role holds only `SELECT`. The role connects through the session pooler (`*.pooler.supabase.com`, port 5432, user `bitey-agent-read.<project ref>`) over TLS. Confirm the settings once through that URL: `show default_transaction_read_only; show statement_timeout;` should print `on` and `10s`. This one-time check in the SQL editor should return false in every column:
+
+```sql
+select has_schema_privilege('bitey-agent-read','public','CREATE'), has_table_privilege('bitey-agent-read','public.tracked_cards','SELECT'),
+       rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolreplication
+  from pg_roles where rolname = 'bitey-agent-read';
+```
+
+The policies name this role only, so Supabase's `anon` and `authenticated` roles still read nothing through the Data API. `tracked_cards`, `price_snapshots` and `_prisma_migrations` are left out on purpose. So is `recommendation_log.disagree_reason`: `select *` on that table fails for this role by design, and a new column is unreadable until it is added to the grant. Because five tables now carry a policy, the Security Advisor shows three `rls_enabled_no_policy` notices in place of the eight that the `0004` section below expects. To remove the role: run `drop policy "bitey_agent_read" on public.<table>;` for each of the five tables, then `revoke all on all tables in schema public from "bitey-agent-read"` and `revoke usage on schema public from "bitey-agent-read"`, delete the role in the dashboard, delete `~/.config/mox-market/readonly.env`, and remove the Production reads bullet from `AGENTS.md`.
+
 ### Production (Josh only, after the S0.1 merge, before production deploys resume)
 
 Production's schema was created before Prisma Migrate owned it, so it is baselined once (S1.1's `0000_baseline`), and then `0001_price_history` is applied. `0001` is additive: it creates F0's three tables and their enums, turns on row level security for them, and leaves V1's tables untouched, so `0001` needs no `pg_dump`. That exemption covers `0001` only: any later migration that drops, renames or rewrites anything needs a manual `pg_dump` first (AGENTS.md, Migrations). `0001` runs in one transaction, so it applies completely or not at all. Josh runs the steps below in order, after the S0.1 merge and before production deploys resume, from a checkout of the S0.1 merge commit (`git switch --detach <the S0.1 merge commit>`), so no later migration is pending. Run from Josh's laptop; the URL is typed at a hidden prompt, so it never reaches shell history or any `.env*` file, and `ALLOW_PROD_MIGRATE=1` is set inline on each command:
