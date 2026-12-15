@@ -153,12 +153,17 @@ Production has one database role that no migration creates: `bitey-agent-read`. 
 ```sql
 grant usage on schema public to "bitey-agent-read";
 grant select on
-  public.recommendation_log,
   public.price_history,
   public.price_sync_runs,
   public.mtgjson_identifiers,
   public.reference_rates
 to "bitey-agent-read";
+-- recommendation_log by column: everything except disagree_reason, the one
+-- column of visitor-written text (S5.2: written once, never read back).
+grant select (id, created_at, card_id, set_code, finish, applied_finish,
+  asking_price_cents, market_price_cents, kind, confidence, params_version,
+  category, raw_kind, adjusted_kind, disagreed, disagreed_at)
+on public.recommendation_log to "bitey-agent-read";
 
 create policy "bitey_agent_read" on public.recommendation_log
   for select to "bitey-agent-read" using (true);
@@ -183,7 +188,7 @@ select has_schema_privilege('bitey-agent-read','public','CREATE'), has_table_pri
   from pg_roles where rolname = 'bitey-agent-read';
 ```
 
-The policies name this role only, so Supabase's `anon` and `authenticated` roles still read nothing through the Data API. `tracked_cards`, `price_snapshots` and `_prisma_migrations` are left out on purpose. Because five tables now carry a policy, the Security Advisor shows three `rls_enabled_no_policy` notices in place of the eight that the `0004` section below expects. To remove the role: run `drop policy "bitey_agent_read" on public.<table>;` for each of the five tables, then `revoke all on all tables in schema public from "bitey-agent-read"` and `revoke usage on schema public from "bitey-agent-read"`, delete the role in the dashboard, delete `~/.config/mox-market/readonly.env`, and remove the Production reads bullet from `AGENTS.md`.
+The policies name this role only, so Supabase's `anon` and `authenticated` roles still read nothing through the Data API. `tracked_cards`, `price_snapshots` and `_prisma_migrations` are left out on purpose. So is `recommendation_log.disagree_reason`: `select *` on that table fails for this role by design, and a new column is unreadable until it is added to the grant. Because five tables now carry a policy, the Security Advisor shows three `rls_enabled_no_policy` notices in place of the eight that the `0004` section below expects. To remove the role: run `drop policy "bitey_agent_read" on public.<table>;` for each of the five tables, then `revoke all on all tables in schema public from "bitey-agent-read"` and `revoke usage on schema public from "bitey-agent-read"`, delete the role in the dashboard, delete `~/.config/mox-market/readonly.env`, and remove the Production reads bullet from `AGENTS.md`.
 
 ### Production (Josh only, after the S0.1 merge, before production deploys resume)
 
