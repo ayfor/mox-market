@@ -175,7 +175,15 @@ alter role "bitey-agent-read" set default_transaction_read_only = on;
 alter role "bitey-agent-read" set statement_timeout = '10s';
 ```
 
-The policies name this role only, so Supabase's `anon` and `authenticated` roles still read nothing through the Data API. `tracked_cards`, `price_snapshots` and `_prisma_migrations` are left out on purpose. Because five tables now carry a policy, the Security Advisor shows three `rls_enabled_no_policy` notices in place of the eight that the `0004` section below expects. To remove the role: drop the five policies, `revoke all on all tables in schema public from "bitey-agent-read"`, `revoke usage on schema public from "bitey-agent-read"`, then delete the role in the dashboard.
+The two role settings are defaults that the role itself could override with `SET`; what prevents writes is that the role holds only `SELECT`. The role connects through the session pooler (`*.pooler.supabase.com`, port 5432, user `bitey-agent-read.<project ref>`) over TLS. Confirm the settings once through that URL: `show default_transaction_read_only; show statement_timeout;` should print `on` and `10s`. This one-time check in the SQL editor should return false in every column:
+
+```sql
+select has_schema_privilege('bitey-agent-read','public','CREATE'), has_table_privilege('bitey-agent-read','public.tracked_cards','SELECT'),
+       rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolreplication
+  from pg_roles where rolname = 'bitey-agent-read';
+```
+
+The policies name this role only, so Supabase's `anon` and `authenticated` roles still read nothing through the Data API. `tracked_cards`, `price_snapshots` and `_prisma_migrations` are left out on purpose. Because five tables now carry a policy, the Security Advisor shows three `rls_enabled_no_policy` notices in place of the eight that the `0004` section below expects. To remove the role: run `drop policy "bitey_agent_read" on public.<table>;` for each of the five tables, then `revoke all on all tables in schema public from "bitey-agent-read"` and `revoke usage on schema public from "bitey-agent-read"`, delete the role in the dashboard, delete `~/.config/mox-market/readonly.env`, and remove the Production reads bullet from `AGENTS.md`.
 
 ### Production (Josh only, after the S0.1 merge, before production deploys resume)
 
