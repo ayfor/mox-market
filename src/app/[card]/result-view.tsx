@@ -186,7 +186,7 @@ function ShockMark() {
 
 /**
  * F3's shock sentence as a visible line directly under the reason (S3.3d1):
- * the filled locked SHOCK_TOOLTIP, byte for byte (S3.3d2). Server-rendered,
+ * the filled locked SHOCK_NOTICE, byte for byte (S3.3d2; S3.4). Server-rendered,
  * so it shows without hover, focus or JavaScript (S3.3d5). The reason line
  * above it is untouched.
  */

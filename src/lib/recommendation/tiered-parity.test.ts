@@ -464,4 +464,26 @@ describe("the shock annotation before S3.4 (S3.4d6)", () => {
       S3_4_SHOCK_RECORDING,
     );
   });
+
+  test.each(FULL_MATRIX.map((c) => [c.name, c] as const))(
+    "%s: the annotation adds spanDays, last, and is otherwise the recorded one",
+    (name, c) => {
+      const baseline: Record<string, unknown> = JSON.parse(
+        readFileSync(path.join(__dirname, S3_4_SHOCK_RECORDING), "utf8"),
+      );
+      const shock = computeTieredRecommendation(c.input, c.market).tier1.signals
+        .shockAnnotation;
+      if (shock === null) {
+        expect(baseline[name]).toBeNull();
+        return;
+      }
+      expect(Object.keys(shock)).toEqual([
+        "detected",
+        "magnitude",
+        "window",
+        "spanDays",
+      ]);
+      expect(withoutSpan(shock)).toStrictEqual(baseline[name]);
+    },
+  );
 });

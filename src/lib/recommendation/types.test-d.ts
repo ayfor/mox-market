@@ -91,6 +91,7 @@ describe("F1 contract types", () => {
         readonly detected: true;
         readonly magnitude: number;
         readonly window: number;
+        readonly spanDays: number;
       } | null;
       category: {
         readonly reservedList: boolean;
@@ -108,6 +109,7 @@ describe("F1 contract types", () => {
       readonly detected: true;
       readonly magnitude: number;
       readonly window: number;
+      readonly spanDays: number;
     }>();
     expectTypeOf<
       RecommendationSignals["buyThresholdPct"]

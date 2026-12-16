@@ -5,6 +5,10 @@
 // compares exact integers, so a move of exactly ±shockMagnitudePct fires.
 // The annotation never feeds kind, confidence or reason (F3: verdict
 // unchanged).
+// S3.4d4: spanDays is latest.index − ref.index, the UTC days between the two
+// compared rows (window indexes are consecutive UTC dates, as latestAgeDays
+// in tier2.ts uses them). Which rows are compared and the trigger are as
+// before.
 import type { RecommendationParams } from "./params";
 import type { ShockAnnotation } from "./types";
 import type { WindowSnapshot } from "./window";
@@ -61,5 +65,6 @@ export function shockAnnotationOf(
     magnitude:
       ((latest.priceCents - ref.priceCents) * PERCENT) / ref.priceCents,
     window: params.shockWindowDays,
+    spanDays: latest.index - ref.index,
   };
 }

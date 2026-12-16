@@ -105,6 +105,7 @@ describe("S3.2's types (T15)", () => {
       readonly detected: true;
       readonly magnitude: number;
       readonly window: number;
+      readonly spanDays: number;
     }>();
   });
 

@@ -3,6 +3,10 @@
 // (AC-2), T4 (AC-3), T5 (AC-4), T6 (AC-4, AC-5, AC-8), T8 (AC-6) and T9
 // (AC-8). Every evaluation goes through the real engine; the panel is a
 // server component rendered by props (S2.1d9).
+// S3.4 (AC-2, AC-3, AC-6, AC-9): the line states the real span, spanDays,
+// as "Price moved {signedX}% over {n} days." (S3.4d1, S3.4d2). T10 is T2's
+// table, T11 the stale case in T9, T13 the server HTML in T1b, T14 the
+// one-copy scan in T3, whose pattern still catches the old wording.
 import {
   MH2_12_ID,
   scryfallCard,
@@ -10,7 +14,7 @@ import {
 import { KIND_LABELS } from "@/lib/copy/result-labels";
 import type { Evaluation } from "@/lib/evaluation/build-evaluation";
 import { shockTooltip } from "@/lib/evaluation/shock-tooltip";
-import { SHOCK_TOOLTIP } from "@/lib/recommendation/copy";
+import { SHOCK_NOTICE } from "@/lib/recommendation/copy";
 import {
   computeRecommendation,
   computeTieredRecommendation,
@@ -132,7 +136,7 @@ describe("the shock line is visible text (T1, AC-1)", () => {
     const note = panel.querySelector(NOTE);
     expect(note).not.toBeNull();
     expect(note!.tagName).toBe("P");
-    expect(note!.textContent).toBe("Price moved +45% over the last 7 days.");
+    expect(note!.textContent).toBe("Price moved +45% over 7 days.");
     for (const attr of [
       "hidden",
       "aria-hidden",
@@ -158,10 +162,11 @@ describe("the shock line is visible text (T1, AC-1)", () => {
 
 describe("the line is the locked sentence, filled (T2, AC-2)", () => {
   test.each([
-    ["SHOCK-35", `Price moved ${MINUS}35% over the last 7 days.`],
-    ["SHOCK35", "Price moved +35% over the last 7 days."],
-    ["VOL30", `Price moved ${MINUS}46% over the last 7 days.`],
-    ["SHOCK45", "Price moved +45% over the last 7 days."],
+    ["SHOCK-35", `Price moved ${MINUS}35% over 7 days.`],
+    ["SHOCK35", "Price moved +35% over 7 days."],
+    ["VOL30", `Price moved ${MINUS}46% over 7 days.`],
+    ["SHOCK45", "Price moved +45% over 7 days."],
+    ["SHOCK45-GAP", "Price moved +45% over 9 days."],
   ])("%s reads %s", (name, text) => {
     const e = fromS32(name);
     const { container } = render(<ResultView evaluation={e} />);
@@ -229,16 +234,19 @@ function literalsIn(file: string, source: string): string[] {
   return found;
 }
 
-const SENTENCE_PART = /Price moved|over the last 7 days/;
+const SENTENCE_PART = /Price moved|over the last 7 days|over \{n\} days/;
 
 describe("one copy of the sentence (T3, AC-2)", () => {
-  test("the only literal with the sentence under src/ is SHOCK_TOOLTIP in copy.ts", () => {
+  test("the only literal with the sentence under src/ is SHOCK_NOTICE in copy.ts", () => {
     const hits = sourceFiles("src").flatMap((file) =>
       literalsIn(file, readFileSync(path.join(ROOT, file), "utf8"))
         .filter((text) => SENTENCE_PART.test(text))
         .map((text) => `${file}: ${text}`),
     );
-    expect(hits).toEqual([`src/lib/recommendation/copy.ts: ${SHOCK_TOOLTIP}`]);
+    expect(hits).toEqual([`src/lib/recommendation/copy.ts: ${SHOCK_NOTICE}`]);
+    expect(hits).toEqual([
+      "src/lib/recommendation/copy.ts: Price moved {signedX}% over {n} days.",
+    ]);
   });
 
   test("self-test: literals and JSX text are caught, comments are not", () => {
@@ -248,10 +256,16 @@ describe("one copy of the sentence (T3, AC-2)", () => {
       'export const a = "Price moved +1%";',
       "export const b = `x over the last 7 days`;",
       "export const C = () => <p>Price moved</p>;",
+      'export const d = "moved {signedX}% over {n} days";',
     ].join("\n");
     expect(
       literalsIn("x.tsx", sample).filter((t) => SENTENCE_PART.test(t)),
-    ).toEqual(["Price moved +1%", "x over the last 7 days", "Price moved"]);
+    ).toEqual([
+      "Price moved +1%",
+      "x over the last 7 days",
+      "Price moved",
+      "moved {signedX}% over {n} days",
+    ]);
   });
 });
 
@@ -379,9 +393,9 @@ describe("announced once (T8, AC-6)", () => {
     const { container } = render(
       <ResultView evaluation={fromS32("SHOCK45")} />,
     );
-    expect(
-      screen.getAllByText("Price moved +45% over the last 7 days."),
-    ).toHaveLength(1);
+    expect(screen.getAllByText("Price moved +45% over 7 days.")).toHaveLength(
+      1,
+    );
     expect(screen.queryByRole("img", { name: /Price moved/ })).toBeNull();
     const icon = container.querySelector(".mm-rec-shock")!;
     expect(icon).toHaveAttribute("aria-hidden", "true");
@@ -403,20 +417,38 @@ describe("announced once (T8, AC-6)", () => {
 });
 
 describe("flag parity (T9, AC-8)", () => {
+  // S3.4 T11 (AC-3; S3.4d5): VOL30-STALE8's newest row is asOf − 8, so the
+  // compared rows are 2026-09-25 and 2026-10-02. "over 7 days." is that
+  // span, and nothing says the move is recent.
   test.each([
-    ["flag off: Tier 1 buy, medium", undefined, "Buy", "Medium confidence"],
-    ["flag on: Tier 2 fair, low", TIER2_ON, "Fair", "Low confidence"],
+    [
+      "flag off: Tier 1 buy, medium",
+      undefined,
+      "Buy",
+      "Medium confidence",
+      "12% below market.",
+    ],
+    [
+      "flag on: Tier 2 fair, low",
+      TIER2_ON,
+      "Fair",
+      "Low confidence",
+      "12% below market; latest price data is 8 days old.",
+    ],
   ] as const)(
     "VOL30-STALE8, %s: the line and the icon render",
-    (_n, params, badge, chip) => {
+    (_n, params, badge, chip, reason) => {
       const e = fromS32("VOL30-STALE8", params);
       const { container } = render(<ResultView evaluation={e} />);
       const panel = panelOf(container);
       expect(panel.querySelector(".mm-rec-badge")).toHaveTextContent(badge);
       expect(panel.querySelector(".mm-rec-chip")).toHaveTextContent(chip);
-      expect(panel.querySelector(NOTE)!.textContent).toBe(
-        "Price moved +86% over the last 7 days.",
-      );
+      expect(panel.querySelector(".mm-rec-reason")!.textContent).toBe(reason);
+      const line = panel.querySelector(NOTE)!.textContent!;
+      expect(line).toBe("Price moved +86% over 7 days.");
+      expect(e.recommendation.signals.shockAnnotation?.spanDays).toBe(7);
+      expect(line).not.toContain("last");
+      expect(line).not.toContain("today");
       expect(panel.querySelector(".mm-rec-shock")).toHaveTextContent("⚠️");
     },
   );
@@ -431,9 +463,18 @@ describe("the line is in the server HTML, before any script (T1b, AC-1, AC-7)", 
       <ResultView evaluation={fromS32("SHOCK45")} />,
     );
     expect(html).toContain(
-      '<p class="mm-rec-reason">At market price.</p><p class="mm-rec-shock-note">Price moved +45% over the last 7 days.</p>',
+      '<p class="mm-rec-reason">At market price.</p><p class="mm-rec-shock-note">Price moved +45% over 7 days.</p>',
     );
     expect(html.split("mm-rec-shock-note").length - 1).toBe(1);
+  });
+
+  test("SHOCK45-GAP: the server HTML states the 9-day span", () => {
+    const html = renderToStaticMarkup(
+      <ResultView evaluation={fromS32("SHOCK45-GAP")} />,
+    );
+    expect(html).toContain(
+      '<p class="mm-rec-shock-note">Price moved +45% over 9 days.</p>',
+    );
   });
 
   test("SHOCK34.99: no line in the server HTML", () => {
