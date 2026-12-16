@@ -46,10 +46,11 @@ export const FALLBACK_NOTICE =
   "This printing has no {finish} price — showing Normal pricing.";
 
 /**
- * F3 shock tooltip, signedX like "+12" or "−12" (U+2212); filled by
- * src/lib/evaluation/shock-tooltip.ts for the result page (S3.2d9).
+ * F3 shock notice (S3.4, Josh 2026-12-16), signedX like "+12" or "−12"
+ * (U+2212), n = signals.shockAnnotation.spanDays; filled by
+ * src/lib/evaluation/shock-tooltip.ts for the result page's line (S3.3).
  */
-export const SHOCK_TOOLTIP = "Price moved {signedX}% over the last 7 days.";
+export const SHOCK_NOTICE = "Price moved {signedX}% over {n} days.";
 
 /** Joins the primary clause and the caveat. */
 export const CLAUSE_SEPARATOR = "; ";

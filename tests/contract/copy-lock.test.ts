@@ -241,7 +241,8 @@ const DECLARED_PLACEHOLDERS: Record<string, string[]> = {
   "src/lib/recommendation/copy.ts → REASON_COPY.trend": ["direction", "X"],
   "src/lib/recommendation/copy.ts → REASON_COPY.volatility": ["X"],
   "src/lib/recommendation/copy.ts → FALLBACK_NOTICE": ["finish"],
-  "src/lib/recommendation/copy.ts → SHOCK_TOOLTIP": ["signedX"],
+  // S3.4, Josh 2026-12-16: "draft and complete the follow-up story to show the real span"
+  "src/lib/recommendation/copy.ts → SHOCK_NOTICE": ["signedX", "n"],
   "src/lib/recommendation/ui-copy.ts → UI_COPY.historyLine": [
     "N",
     "relativeTime",

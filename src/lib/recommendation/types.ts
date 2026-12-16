@@ -84,8 +84,13 @@ export interface ShockAnnotation {
   readonly detected: true;
   /** sevenDayMovePct: (latest − ref) × 100 / ref, signed, never −0. */
   readonly magnitude: number;
-  /** shockWindowDays, in UTC days. */
+  /** shockWindowDays, in UTC days: the parameter, not the span. */
   readonly window: number;
+  /**
+   * UTC days from ref's date to latest's date: latest.index − ref.index, an
+   * integer, at least shockWindowDays (S3.4d4).
+   */
+  readonly spanDays: number;
 }
 
 /**

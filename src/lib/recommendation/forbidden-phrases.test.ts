@@ -501,7 +501,7 @@ describe("no copy module holds a forbidden phrase (T6)", () => {
     }
     for (const name of [
       "FALLBACK_NOTICE",
-      "SHOCK_TOOLTIP",
+      "SHOCK_NOTICE",
       "CLAUSE_SEPARATOR",
       "SENTENCE_END",
     ]) {

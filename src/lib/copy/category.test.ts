@@ -2,8 +2,9 @@
 // strings are verbatim; the new strings are S4.1d9's table, open for Josh's
 // ruling. The numbers in the copy are literal, so each is tied here to its
 // RECOMMENDATION_PARAMS field: a param change fails until the copy is
-// re-ruled (as S3.2 tied "last 7 days" to shockWindowDays). copy-lock and the
-// forbidden-phrase lint cover this module through their src/lib/copy globs.
+// re-ruled (as S3.2 tied "last 7 days" to shockWindowDays, until S3.4).
+// copy-lock and the forbidden-phrase lint cover this module through their
+// src/lib/copy globs.
 import { classify } from "@/lib/recommendation/classify";
 import { classifyFixtureNamed } from "@/lib/recommendation/fixtures";
 import { RECOMMENDATION_PARAMS } from "@/lib/recommendation/params";

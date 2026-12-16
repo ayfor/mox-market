@@ -12,7 +12,7 @@ import {
   fillTemplate,
   REASON_COPY,
   SENTENCE_END,
-  SHOCK_TOOLTIP,
+  SHOCK_NOTICE,
 } from "./copy";
 import { computeRecommendation } from "./engine";
 import {
@@ -53,7 +53,8 @@ describe("REASON_COPY is F1's Locked copy table (T1)", () => {
     expect(FALLBACK_NOTICE).toBe(
       "This printing has no {finish} price — showing Normal pricing.",
     );
-    expect(SHOCK_TOOLTIP).toBe("Price moved {signedX}% over the last 7 days.");
+    // S3.4, Josh 2026-12-16: "draft and complete the follow-up story to show the real span"
+    expect(SHOCK_NOTICE).toBe("Price moved {signedX}% over {n} days.");
     expect(CLAUSE_SEPARATOR).toBe("; ");
     expect(SENTENCE_END).toBe(".");
   });
@@ -326,14 +327,14 @@ describe("Tier-1 reasons are locked (T9, AC-3)", () => {
     expect(REASON_COPY.insufficientData).toContain("don't");
   });
 
-  test("the F3 strings have callers (S3.2 T16): reason.ts fills stale and volatility, the result page fills SHOCK_TOOLTIP", () => {
+  test("the F3 strings have callers (S3.2 T16): reason.ts fills stale and volatility, the result page fills SHOCK_NOTICE", () => {
     const read = (rel: string) =>
       readFileSync(path.resolve(ENGINE_DIR, "..", "..", "..", rel), "utf8");
     const reason = read("src/lib/recommendation/reason.ts");
     expect(reason).toContain("REASON_COPY.stale");
     expect(reason).toContain("REASON_COPY.volatility");
     const tooltip = read("src/lib/evaluation/shock-tooltip.ts");
-    expect(tooltip).toMatch(/fillTemplate\(SHOCK_TOOLTIP,/);
+    expect(tooltip).toMatch(/fillTemplate\(SHOCK_NOTICE,/);
     expect(read("src/app/[card]/result-view.tsx")).toContain("shockTooltip(");
     // The S1.3 placeholder comments are gone from the copy module.
     expect(read("src/lib/recommendation/copy.ts")).not.toMatch(
@@ -476,7 +477,7 @@ describe("fillTemplate never prints a bad value (ADV-8; S1.3d7)", () => {
   const TEMPLATES = [
     ...Object.values(REASON_COPY),
     FALLBACK_NOTICE,
-    SHOCK_TOOLTIP,
+    SHOCK_NOTICE,
     ...Object.values(UI_COPY),
   ].filter((t) => /\{\w+\}/.test(t));
 

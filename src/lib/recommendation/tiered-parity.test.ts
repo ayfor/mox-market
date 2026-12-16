@@ -23,6 +23,12 @@
 // no recording is rewritten. The engine's own category is always null, and
 // withCategory changes nothing but the category, for every case and every
 // classification fixture.
+// S3.4 T4 (AC-4; S3.4d6): the shock annotation gains spanDays. A fourth
+// recording, __snapshots__/shock-annotations.s3.4-base.json, maps every
+// matrix case to its Tier 1 signals.shockAnnotation (or null), written once
+// from the engine at 8606faa before any S3.4 engine edit. The current
+// annotations, spanDays removed, must equal it; the three recordings above
+// stay untouched.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -56,6 +62,7 @@ const RECORDING = "./__snapshots__/tiered-parity.s1.2.json";
 const DATA_EDGE_RECORDING =
   "./__snapshots__/tiered-parity.s1.2-data-edges.json";
 const S3_2_RECORDING = "./__snapshots__/tiered-parity.s3.2-fixtures.json";
+const S3_4_SHOCK_RECORDING = "./__snapshots__/shock-annotations.s3.4-base.json";
 
 /** S1.2 T2's band edges (bands.test.ts EDGES): [asking, market], 30 flat rows. */
 const BAND_EDGES = [
@@ -422,6 +429,61 @@ describe("classification changes nothing else (S4.1 T7; S4.1d6, S4.1d7)", () => 
         );
       }
       expect(tiers).toStrictEqual(before);
+    },
+  );
+});
+
+/**
+ * An annotation without spanDays, the field S3.4 adds (S3.4d6); every other
+ * key, in order.
+ */
+function withoutSpan(
+  annotation: Recommendation["signals"]["shockAnnotation"],
+): Record<string, unknown> | null {
+  if (annotation === null) return null;
+  const rest: Record<string, unknown> = { ...annotation };
+  delete rest.spanDays;
+  return rest;
+}
+
+describe("the shock annotation before S3.4 (S3.4d6)", () => {
+  test("Tier 1's annotations over the full matrix, spanDays removed, match the 8606faa recording", async () => {
+    const current = Object.fromEntries(
+      FULL_MATRIX.map((c) => [
+        c.name,
+        withoutSpan(
+          computeTieredRecommendation(c.input, c.market).tier1.signals
+            .shockAnnotation,
+        ),
+      ]),
+    );
+    expect(Object.keys(current).sort()).toEqual(
+      FULL_MATRIX.map((c) => c.name).sort(),
+    );
+    await expect(`${JSON.stringify(current, null, 2)}\n`).toMatchFileSnapshot(
+      S3_4_SHOCK_RECORDING,
+    );
+  });
+
+  test.each(FULL_MATRIX.map((c) => [c.name, c] as const))(
+    "%s: the annotation adds spanDays, last, and is otherwise the recorded one",
+    (name, c) => {
+      const baseline: Record<string, unknown> = JSON.parse(
+        readFileSync(path.join(__dirname, S3_4_SHOCK_RECORDING), "utf8"),
+      );
+      const shock = computeTieredRecommendation(c.input, c.market).tier1.signals
+        .shockAnnotation;
+      if (shock === null) {
+        expect(baseline[name]).toBeNull();
+        return;
+      }
+      expect(Object.keys(shock)).toEqual([
+        "detected",
+        "magnitude",
+        "window",
+        "spanDays",
+      ]);
+      expect(withoutSpan(shock)).toStrictEqual(baseline[name]);
     },
   );
 });

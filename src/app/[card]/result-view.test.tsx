@@ -737,7 +737,7 @@ describe("F3's shock annotation (S3.2 T5, AC-4; S3.2d9)", () => {
       expect(icon).not.toHaveAttribute("title");
       expect(chip?.nextElementSibling).toBe(icon);
       expect(container.querySelector(".mm-rec-shock-note")).toHaveTextContent(
-        "Price moved +86% over the last 7 days.",
+        "Price moved +86% over 7 days.",
       );
     },
   );
@@ -749,6 +749,7 @@ describe("F3's shock annotation (S3.2 T5, AC-4; S3.2d9)", () => {
       detected: true,
       magnitude: 45,
       window: 7,
+      spanDays: 7,
     });
     const { container } = render(<ResultView evaluation={e} />);
     const icon = container.querySelector(".mm-rec-shock") as HTMLElement;
@@ -774,7 +775,7 @@ describe("F3's shock annotation (S3.2 T5, AC-4; S3.2d9)", () => {
       <ResultView evaluation={fromFixture("VOL30")} />,
     );
     expect(container.querySelector(".mm-rec-shock-note")?.textContent).toBe(
-      "Price moved \u221246% over the last 7 days.",
+      "Price moved \u221246% over 7 days.",
     );
   });
 
