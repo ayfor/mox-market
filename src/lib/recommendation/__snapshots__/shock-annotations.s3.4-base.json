@@ -1,0 +1,129 @@
+{
+  "canonical:A": null,
+  "canonical:A-rising": null,
+  "canonical:B": null,
+  "canonical:C": null,
+  "canonical:D": null,
+  "canonical:D-buy": null,
+  "canonical:D0": null,
+  "canonical:E": null,
+  "canonical:F": null,
+  "canonical:G": null,
+  "tier2:C": null,
+  "tier2:A-rising": null,
+  "tier2:D0": null,
+  "tier2:E": null,
+  "tier2:D": null,
+  "tier2:D-buy": null,
+  "tier2:Z10": null,
+  "tier2:D-7": null,
+  "tier2:D-13": null,
+  "tier2:D-14": null,
+  "tier2:D-wide-4500": null,
+  "tier2:D-wide-4515": null,
+  "tier2:D-wide-4516": null,
+  "tier2:D-wide-3675": null,
+  "tier2:D-wide-3674": null,
+  "tier2:D-rising-7600": null,
+  "tier2:D-rising-7599": null,
+  "tier2:C7": null,
+  "tier2:C-30000-26000": null,
+  "tier2:C-30000-25999": null,
+  "tier2:M": null,
+  "tier2:Z30": null,
+  "tier2:Z30-falling": null,
+  "tier2:R41": null,
+  "tier2:A-rising-8560": null,
+  "tier2:C-8150": null,
+  "tier2:C-8151": null,
+  "edge:9167@10000": null,
+  "edge:9166@10000": null,
+  "edge:9160@10000": null,
+  "edge:10500@10000": null,
+  "edge:10501@10000": null,
+  "edge:10510@10000": null,
+  "edge:18333@20000": null,
+  "edge:18332@20000": null,
+  "edge:21000@20000": null,
+  "edge:21001@20000": null,
+  "edge:52502@50000": null,
+  "data:fallback-foil-A": null,
+  "data:fallback-foil-C": null,
+  "data:fallback-etched-A-rising": null,
+  "data:fallback-foil-D": null,
+  "data:applied-foil-C": null,
+  "data:unusable-etched-for-foil": null,
+  "data:gap-falling-14": null,
+  "data:gap-C-sparse-20": null,
+  "data:window-C-duplicates-outside": null,
+  "data:crash-ramp-30": {
+    "detected": true,
+    "magnitude": -68.23899371069183,
+    "window": 7
+  },
+  "data:crash-step-30": null,
+  "data:crash-ramp-7": null,
+  "data:surge-ramp-30": null,
+  "s3.2:VOL30": {
+    "detected": true,
+    "magnitude": -46.15384615384615,
+    "window": 7
+  },
+  "s3.2:VOL30-low-first": {
+    "detected": true,
+    "magnitude": 85.71428571428571,
+    "window": 7
+  },
+  "s3.2:CALM5": null,
+  "s3.2:STALE8-20": null,
+  "s3.2:STALE7-20": null,
+  "s3.2:STALE8-14": null,
+  "s3.2:D-STALE8": null,
+  "s3.2:D-STALE15": null,
+  "s3.2:VOL30-STALE8": {
+    "detected": true,
+    "magnitude": 85.71428571428571,
+    "window": 7
+  },
+  "s3.2:C-STALE8": null,
+  "s3.2:SHOCK45": {
+    "detected": true,
+    "magnitude": 45,
+    "window": 7
+  },
+  "s3.2:SHOCK35": {
+    "detected": true,
+    "magnitude": 35,
+    "window": 7
+  },
+  "s3.2:SHOCK34.99": null,
+  "s3.2:SHOCK-35": {
+    "detected": true,
+    "magnitude": -35,
+    "window": 7
+  },
+  "s3.2:SHOCK-34.99": null,
+  "s3.2:SHOCK45-GAP": {
+    "detected": true,
+    "magnitude": 45,
+    "window": 7
+  },
+  "s3.2:SHOCK45-no-market": null,
+  "s3.2:SHOCK-6-rows": null,
+  "s3.2:CV15": null,
+  "s3.2:VOL30-90000-74993": {
+    "detected": true,
+    "magnitude": -46.15384615384615,
+    "window": 7
+  },
+  "s3.2:VOL30-90000-74992": {
+    "detected": true,
+    "magnitude": -46.15384615384615,
+    "window": 7
+  },
+  "s3.2:V-UNCLAMPED": {
+    "detected": true,
+    "magnitude": 155.52907530981886,
+    "window": 7
+  }
+}
