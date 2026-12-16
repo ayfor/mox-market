@@ -15,6 +15,10 @@
 //
 // S6.1: "Add to list" joins Share in that row, its F6 entry built here from
 // the rendered evaluation (listEntryOf), so it is in the first HTML.
+//
+// S3.3: when the served result carries F3's shock annotation, its filled
+// locked sentence is a visible line directly under the reason, and the ⚠️
+// beside the chip is decorative (aria-hidden, no tooltip, no focus stop).
 import { AddToListAction } from "@/components/add-to-list-action";
 import { CategoryChips } from "@/components/category-chips";
 import { DisagreeControl } from "@/components/disagree-control";
@@ -167,25 +171,27 @@ function DataFooter({ evaluation }: { evaluation: OkEvaluation }) {
 }
 
 /**
- * F3's shock annotation beside the confidence chip (S3.2d9): a focusable
- * glyph whose accessible name and tooltip are the filled SHOCK_TOOLTIP. The
- * tooltip is the title attribute plus a CSS bubble on hover and keyboard
- * focus, so no client JavaScript is added. The verdict never changes.
+ * F3's shock annotation beside the confidence chip (S3.2d9): since S3.3 a
+ * decorative glyph only (S3.3d3). It has no tooltip and no focus stop, and
+ * is hidden from assistive technology, because ShockNote shows the sentence
+ * as text, so it is announced once. The verdict never changes.
  */
-function ShockMark({ annotation }: { annotation: ShockAnnotation }) {
-  const text = shockTooltip(annotation);
+function ShockMark() {
   return (
-    <span
-      className="mm-rec-shock"
-      role="img"
-      aria-label={text}
-      title={text}
-      tabIndex={0}
-      data-tooltip={text}
-    >
-      <span aria-hidden="true">{SHOCK_ICON}</span>
+    <span className="mm-rec-shock" aria-hidden="true">
+      {SHOCK_ICON}
     </span>
   );
+}
+
+/**
+ * F3's shock sentence as a visible line directly under the reason (S3.3d1):
+ * the filled locked SHOCK_TOOLTIP, byte for byte (S3.3d2). Server-rendered,
+ * so it shows without hover, focus or JavaScript (S3.3d5). The reason line
+ * above it is untouched.
+ */
+function ShockNote({ annotation }: { annotation: ShockAnnotation }) {
+  return <p className="mm-rec-shock-note">{shockTooltip(annotation)}</p>;
 }
 
 /** PrintingSelect's options with their labels, in the selection's order (S2.3d6). */
@@ -261,12 +267,14 @@ function OkView({
                 <span className="mm-rec-chip">
                   {CONFIDENCE_LABELS[confidence]}
                 </span>
-                {signals.shockAnnotation !== null && (
-                  <ShockMark annotation={signals.shockAnnotation} />
-                )}
+                {signals.shockAnnotation !== null && <ShockMark />}
               </div>
             )}
             <p className="mm-rec-reason">{reasonText}</p>
+            {/* S3.3d1: the shock sentence as text, under the reason. */}
+            {signals.shockAnnotation !== null && (
+              <ShockNote annotation={signals.shockAnnotation} />
+            )}
             <DisagreeControl />
             {/* F7 (S7.1d4): after the Disagree line, before the disclaimer. */}
             <ResultActions>

@@ -193,6 +193,8 @@ describe("featureOf", () => {
       "F3 · Market Adjustments",
     ],
     ["src/lib/evaluation/shock-tooltip.test.ts", "F2 · Live Evaluation"],
+    // S3.3d6 (T14): the visible shock line's test file maps to F3.
+    ["src/app/[card]/shock-notice.test.tsx", "F3 · Market Adjustments"],
     ["src/lib/classification/rules.test.ts", "F4 · Card Classification"],
     // S4.1 T14: this story's new test files map to F4 by the existing rules.
     ["src/lib/recommendation/classify.test.ts", "F4 · Card Classification"],
