@@ -1,6 +1,7 @@
-// S3.2 T5 (AC-4; S3.2d9, S3.2d11): the shock tooltip's signedX and the
-// locked string's "7" tied to shockWindowDays. T16: every filled tooltip in
-// the fixture matrix passes the forbidden-phrase lint.
+// S3.2 T5 (AC-4; S3.2d9, S3.2d11): the shock tooltip's signedX. Until S3.4
+// the locked string's "7" was tied to shockWindowDays; S3.4 replaced that tie
+// with the T9 plural guard. T16: every filled tooltip in the fixture matrix
+// passes the forbidden-phrase lint.
 // S3.4 T7 to T9 (AC-2, AC-3, AC-7; S3.4d1, S3.4d2, S3.4d8): the sentence
 // prints the annotation's spanDays, never the window parameter, and says
 // nothing about when ("last", "today").
