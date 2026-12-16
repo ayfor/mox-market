@@ -2,6 +2,9 @@
 // T15 (AC-6), T16 (AC-7, AC-14), T20 (AC-11, C1.02) and T25 (AC-17, D2).
 // S2.3 adds its T13 (AC-8, AC-10): the selectors in every ok panel. S3.2 T5
 // (AC-4; S3.2d9): F3's shock annotation as a ⚠️ beside the confidence chip.
+// S3.3 (T15; S3.3d1, S3.3d3): the ⚠️ is decorative and hidden from assistive
+// technology; the sentence is a visible line under the reason
+// (shock-notice.test.tsx holds the story's own tests).
 // S4.1 T4 (AC-4, display half; S4.1d8, S4.1d11): F4's chip row in the card
 // heading, after the set line.
 import { CurrencyProvider } from "@/components/currency-provider";
@@ -21,6 +24,7 @@ import type {
   Evaluation,
   EvaluationSelection,
 } from "@/lib/evaluation/build-evaluation";
+import { shockTooltip } from "@/lib/evaluation/shock-tooltip";
 import { EMPTY_TILE_VALUE } from "@/lib/evaluation/tiles";
 import { LIST_STORAGE_KEY } from "@/lib/list/consts";
 import { listEntryOf } from "@/lib/list/entry";
@@ -715,7 +719,7 @@ describe("F3's shock annotation (S3.2 T5, AC-4; S3.2d9)", () => {
       "Low confidence",
     ],
   ] as const)(
-    "VOL30-STALE8, %s: the icon renders beside the chip with the locked tooltip",
+    "VOL30-STALE8, %s: the icon renders beside the chip, the sentence under the reason",
     (_name, params, badge, chipText) => {
       const e = fromFixture("VOL30-STALE8", params);
       if (params === undefined) {
@@ -727,18 +731,18 @@ describe("F3's shock annotation (S3.2 T5, AC-4; S3.2d9)", () => {
       expect(container.querySelector(".mm-rec-badge")).toHaveTextContent(badge);
       const chip = container.querySelector(".mm-rec-chip");
       expect(chip).toHaveTextContent(chipText);
-      const icon = screen.getByRole("img", {
-        name: "Price moved +86% over the last 7 days.",
-      });
-      expect(icon).toHaveAttribute(
-        "title",
+      const icon = container.querySelector(".mm-rec-shock");
+      expect(icon).not.toBeNull();
+      expect(icon).toHaveAttribute("aria-hidden", "true");
+      expect(icon).not.toHaveAttribute("title");
+      expect(chip?.nextElementSibling).toBe(icon);
+      expect(container.querySelector(".mm-rec-shock-note")).toHaveTextContent(
         "Price moved +86% over the last 7 days.",
       );
-      expect(chip?.nextElementSibling).toBe(icon);
     },
   );
 
-  test("SHOCK45: the icon sits beside the confidence chip, named and titled by the locked tooltip", () => {
+  test("SHOCK45: the icon sits beside the confidence chip, hidden from assistive technology", () => {
     const e = fromFixture("SHOCK45");
     expect(e.recommendation).toBe(e.tiers.tier1);
     expect(e.recommendation.signals.shockAnnotation).toStrictEqual({
@@ -747,18 +751,13 @@ describe("F3's shock annotation (S3.2 T5, AC-4; S3.2d9)", () => {
       window: 7,
     });
     const { container } = render(<ResultView evaluation={e} />);
-    const icon = screen.getByRole("img", {
-      name: "Price moved +45% over the last 7 days.",
-    });
-    expect(icon).toHaveAttribute(
-      "title",
-      "Price moved +45% over the last 7 days.",
-    );
-    expect(icon).toHaveAttribute(
-      "data-tooltip",
-      "Price moved +45% over the last 7 days.",
-    );
-    expect(icon).toHaveAttribute("tabindex", "0");
+    const icon = container.querySelector(".mm-rec-shock") as HTMLElement;
+    expect(icon).not.toBeNull();
+    expect(icon).toHaveAttribute("aria-hidden", "true");
+    for (const attr of ["role", "aria-label", "title", "data-tooltip"]) {
+      expect(icon).not.toHaveAttribute(attr);
+    }
+    expect(icon).not.toHaveAttribute("tabindex");
     expect(icon).toHaveTextContent("⚠️");
     const chip = container.querySelector(".mm-rec-chip");
     expect(chip?.nextElementSibling).toBe(icon);
@@ -771,21 +770,24 @@ describe("F3's shock annotation (S3.2 T5, AC-4; S3.2d9)", () => {
   });
 
   test("VOL30: a fall reads with U+2212, rounded: −46%", () => {
-    render(<ResultView evaluation={fromFixture("VOL30")} />);
-    const icon = screen.getByRole("img", {
-      name: "Price moved \u221246% over the last 7 days.",
-    });
-    expect(icon.getAttribute("title")).toBe(
+    const { container } = render(
+      <ResultView evaluation={fromFixture("VOL30")} />,
+    );
+    expect(container.querySelector(".mm-rec-shock-note")?.textContent).toBe(
       "Price moved \u221246% over the last 7 days.",
     );
   });
 
-  test("the icon is the only addition: no new words in the panel beyond the tooltip", () => {
-    const { container } = render(
-      <ResultView evaluation={fromFixture("SHOCK45")} />,
-    );
+  test("the head gains only the icon; the sentence is the one new line", () => {
+    const e = fromFixture("SHOCK45");
+    const { container } = render(<ResultView evaluation={e} />);
     const head = container.querySelector(".mm-rec-head") as HTMLElement;
     expect(head.textContent).toBe("FairHigh confidence⚠️");
+    const notes = container.querySelectorAll(".mm-rec-shock-note");
+    expect(notes).toHaveLength(1);
+    expect(notes[0].textContent).toBe(
+      shockTooltip(e.recommendation.signals.shockAnnotation!),
+    );
   });
 
   test.each([
@@ -811,9 +813,10 @@ describe("F3's shock annotation (S3.2 T5, AC-4; S3.2d9)", () => {
       "insufficient_data (6 rows after a +45% step)",
       () => fromFixture("SHOCK-6-rows"),
     ],
-  ])("%s renders no icon", (_name, make) => {
+  ])("%s renders no icon and no line", (_name, make) => {
     const { container } = render(<ResultView evaluation={make()} />);
     expect(container.querySelector(".mm-rec-shock")).toBeNull();
+    expect(container.querySelector(".mm-rec-shock-note")).toBeNull();
     expect(screen.queryByRole("img", { name: /Price moved/ })).toBeNull();
   });
 });
@@ -1149,8 +1152,9 @@ describe("the heading above the grid (S2.11)", () => {
     ]);
   });
 
-  // S7.1: Share follows the shock mark, in the panel after the reason.
-  test("tab order: the four chips, Printing, Finish, the shock mark, then Share and Add to list (S6.1)", () => {
+  // S7.1: Share follows the reason. S3.3d3: the shock mark is no longer a
+  // tab stop, so Share and Add to list follow Finish directly.
+  test("tab order: the four chips, Printing, Finish, then Share and Add to list (S6.1, S3.3)", () => {
     const f = s32FixtureNamed("SHOCK45");
     const e = reserved(
       evaluation({
@@ -1187,12 +1191,13 @@ describe("the heading above the grid (S2.11)", () => {
     expect(chips).toBe(4);
     expect(where.slice(0, 4)).toEqual(["chip", "chip", "chip", "chip"]);
     expect(where[4]).toBe("printing");
-    expect(where.slice(-3)).toEqual(["shock", "share", "add"]);
-    const finishes = where.slice(5, -3);
+    expect(where.slice(-2)).toEqual(["share", "add"]);
+    expect(where).not.toContain("shock");
+    const finishes = where.slice(5, -2);
     expect(finishes.length).toBeGreaterThan(0);
     expect(finishes.every((w) => w === "finish")).toBe(true);
     // The Finish select, and the phone's finish toggles beside it.
-    expect(focusables.slice(5, -3)).toContain(finishSelect());
+    expect(focusables.slice(5, -2)).toContain(finishSelect());
   });
 });
 

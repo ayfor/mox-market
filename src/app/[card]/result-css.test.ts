@@ -72,18 +72,19 @@ describe("badge tokens (T12, C1.14 = A)", () => {
   });
 });
 
-describe("the shock annotation's rules (S3.2 T16; S3.2d9)", () => {
+// S3.3 (T10, T15; S3.3d3, S3.3d8): the ⚠️ is a decorative glyph with no
+// tooltip, and the sentence is .mm-rec-shock-note under the reason. S3.2's
+// "the tooltip shows on hover and on keyboard focus" and "on narrow screens
+// the bubble anchors to the head and stays inside it" are replaced by the
+// two negative tests below; the token test keeps its intent on the one rule.
+describe("the shock annotation's rules (S3.2 T16; S3.2d9; S3.3)", () => {
+  const NARROW = "@media (max-width: 767px)";
+
   test("every .mm-rec-shock rule uses tokens, never a literal colour", () => {
     const rules = extractRules(RESULT_CSS).filter((r) =>
-      /mm-rec-shock/.test(r.selector),
+      /mm-rec-shock(?!-note)/.test(r.selector),
     );
-    expect(rules.map((r) => r.selector)).toEqual(
-      expect.arrayContaining([
-        ".mm-rec-shock",
-        ".mm-rec-shock:focus-visible",
-        ".mm-rec-shock::after",
-      ]),
-    );
+    expect(rules.map((r) => r.selector)).toEqual([".mm-rec-shock"]);
     for (const rule of rules) {
       for (const { property, value } of rule.declarations) {
         expect(`${rule.selector} { ${property}: ${value} }`).not.toMatch(
@@ -93,54 +94,62 @@ describe("the shock annotation's rules (S3.2 T16; S3.2d9)", () => {
     }
   });
 
-  test("the tooltip shows on hover and on keyboard focus", () => {
-    const shown = extractRules(RESULT_CSS).find(
-      (r) =>
-        /\.mm-rec-shock:hover::after/.test(r.selector) &&
-        /\.mm-rec-shock:focus-visible::after/.test(r.selector),
+  test("the icon has no tooltip: no ::after, :hover or :focus-visible rule", () => {
+    const selectors = extractRules(RESULT_CSS).map((r) => r.selector);
+    for (const pattern of [
+      /\.mm-rec-shock::after/,
+      /\.mm-rec-shock:hover/,
+      /\.mm-rec-shock:focus-visible/,
+    ]) {
+      expect(selectors.filter((s) => pattern.test(s))).toEqual([]);
+    }
+    expect(RESULT_CSS).not.toMatch(/attr\(data-tooltip\)/);
+    // A decorative glyph: no help cursor, no positioning for a bubble.
+    const base = declarationsOf(RESULT_CSS, ".mm-rec-shock").map(
+      (d) => d.property,
     );
-    expect(shown).toBeDefined();
-    expect(shown?.declarations).toEqual(
-      expect.arrayContaining([{ property: "visibility", value: "visible" }]),
-    );
+    expect(base).not.toContain("cursor");
+    expect(base).not.toContain("position");
   });
 
-  // S3.2 ADV UB-1: at 375 px the icon-centred bubble ran past the viewport
-  // and .mm-app's overflow-x clipped the tooltip. On narrow screens the
-  // bubble's containing block is the head (the icon is static), it starts
-  // at the head's left edge, and its border box never outgrows the head.
-  test("on narrow screens the bubble anchors to the head and stays inside it", () => {
-    // S2.5 (AC-1): the narrow rules moved to the one mobile breakpoint.
-    const NARROW = "@media (max-width: 767px)";
-    const narrow = (selector: string) =>
-      extractRules(RESULT_CSS)
-        .filter(
-          (r) =>
-            r.selector === selector &&
-            r.atRules.length === 1 &&
-            r.atRules[0] === NARROW,
-        )
-        .flatMap((r) => r.declarations);
-    expect(narrow(".mm-rec-head")).toEqual(
-      expect.arrayContaining([{ property: "position", value: "relative" }]),
+  test("no narrow-screen shock rules remain", () => {
+    const narrow = extractRules(RESULT_CSS).filter(
+      (r) => r.atRules.includes(NARROW) && /mm-rec-shock/.test(r.selector),
     );
-    expect(narrow(".mm-rec-shock")).toEqual(
-      expect.arrayContaining([{ property: "position", value: "static" }]),
+    expect(narrow.map((r) => r.selector)).toEqual([]);
+    // The narrow head kept position: relative only to anchor the bubble.
+    const narrowHead = extractRules(RESULT_CSS)
+      .filter(
+        (r) =>
+          r.atRules.includes(NARROW) &&
+          r.selector.split(",").some((s) => s.trim() === ".mm-rec-head"),
+      )
+      .flatMap((r) => r.declarations);
+    expect(narrowHead.find((d) => d.property === "position")).toBeUndefined();
+  });
+
+  test(".mm-rec-shock-note is a caption line in the secondary colour, the same at every width (T10)", () => {
+    const rules = extractRules(RESULT_CSS).filter((r) =>
+      /mm-rec-shock-note/.test(r.selector),
     );
-    expect(narrow(".mm-rec-shock::after")).toEqual(
-      expect.arrayContaining([
-        { property: "left", value: "0" },
-        { property: "transform", value: "none" },
-        { property: "box-sizing", value: "border-box" },
-        { property: "max-width", value: "100%" },
-      ]),
-    );
-    // The base rule keeps the icon-centred bubble for wide screens.
-    expect(declarationsOf(RESULT_CSS, ".mm-rec-shock::after")).toEqual(
-      expect.arrayContaining([
-        { property: "transform", value: "translateX(-50%)" },
-      ]),
-    );
+    expect(rules.map((r) => [r.atRules.join("|"), r.selector])).toEqual([
+      ["", ".mm-rec-shock-note"],
+    ]);
+    expect(declarationsOf(RESULT_CSS, ".mm-rec-shock-note")).toEqual([
+      { property: "margin", value: "0" },
+      { property: "font", value: "var(--ts-caption)" },
+      { property: "color", value: "var(--fg-secondary)" },
+      { property: "overflow-wrap", value: "anywhere" },
+    ]);
+    for (const { property, value } of rules[0].declarations) {
+      expect(`${property}: ${value}`).not.toMatch(LITERAL_COLOUR);
+    }
+    // Secondary to the reason, which keeps its heading type.
+    expect(
+      declarationsOf(RESULT_CSS, ".mm-rec-reason").find(
+        (d) => d.property === "font",
+      )?.value,
+    ).toBe("var(--ts-h3)");
   });
 });
 

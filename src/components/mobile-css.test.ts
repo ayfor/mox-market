@@ -224,15 +224,15 @@ describe("touch and input sizing (T4, AC-3)", () => {
     ).toBe("48px");
   });
 
-  test("the category chip and the shock mark take a 44 px hit area in 28 px of layout (S2.5d16)", () => {
+  // S3.3 (T15; S3.3d3): the shock mark is decorative, not a control, so its
+  // 44 px hit area went with its tooltip; its base box stays 28 px.
+  test("the category chip takes a 44 px hit area in 28 px of layout; the shock mark is not interactive (S2.5d16, S3.3d3)", () => {
     const chip = mobile(CSS.chips, ".mm-category-chip");
     expect(chip.height).toBe("44px");
     expect(chip["margin-block"]).toBe("-8px");
     expect(chip["padding-block"]).toBe("8px");
-    const shock = mobile(CSS.result, ".mm-rec-shock");
-    expect(shock.height).toBe("44px");
-    expect(shock["min-width"]).toBe("44px");
-    expect(shock["margin-block"]).toBe("-8px");
+    expect(mobile(CSS.result, ".mm-rec-shock")).toEqual({});
+    expect(declared(CSS.result, ".mm-rec-shock").height).toBe("28px");
   });
 
   test("the footer's inline link takes block padding, which moves no line", () => {

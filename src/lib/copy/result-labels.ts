@@ -15,8 +15,9 @@ export const KIND_LABELS = Object.freeze({
 
 /**
  * The glyph beside the confidence chip when the served result carries F3's
- * shock annotation (F3 §UI, S3.2d9). A glyph, not words: its accessible name
- * and tooltip are F1's locked SHOCK_TOOLTIP, filled (S3.2d10).
+ * shock annotation (F3 §UI, S3.2d9). A glyph, not words. Since S3.3 it is
+ * decorative (aria-hidden, no tooltip): F1's locked SHOCK_TOOLTIP, filled,
+ * shows as the visible line under the reason (S3.3d2, S3.3d3).
  */
 export const SHOCK_ICON = "⚠️";
 

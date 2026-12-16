@@ -50,6 +50,8 @@ export const FEATURES = [
     "F3 · Market Adjustments",
     [
       /src\/lib\/recommendation\/(tier2|tiered|adjust|trend|volatil|shock|liquidity)/,
+      // S3.3d6: the visible shock line's behaviour tests.
+      /shock-notice/,
     ],
   ],
   ["F4 · Card Classification", [/classif/i, /categor/i]],
