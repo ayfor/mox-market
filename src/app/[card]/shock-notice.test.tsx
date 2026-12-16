@@ -35,6 +35,7 @@ import type {
 import { render, screen } from "@testing-library/react";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { describe, expect, test, vi } from "vitest";
 import { ResultView } from "./result-view";
@@ -419,4 +420,28 @@ describe("flag parity (T9, AC-8)", () => {
       expect(panel.querySelector(".mm-rec-shock")).toHaveTextContent("⚠️");
     },
   );
+});
+
+// S3.3 critique S33-COV-1 (T1b, AC-1, AC-7): the line is in the first server
+// HTML. render() flushes effects inside act(), so a line revealed only after
+// mount would pass every test above; renderToStaticMarkup runs no effects.
+describe("the line is in the server HTML, before any script (T1b, AC-1, AC-7)", () => {
+  test("SHOCK45: the filled sentence is the element right after the reason", () => {
+    const html = renderToStaticMarkup(
+      <ResultView evaluation={fromS32("SHOCK45")} />,
+    );
+    expect(html).toContain(
+      '<p class="mm-rec-reason">At market price.</p><p class="mm-rec-shock-note">Price moved +45% over the last 7 days.</p>',
+    );
+    expect(html.split("mm-rec-shock-note").length - 1).toBe(1);
+  });
+
+  test("SHOCK34.99: no line in the server HTML", () => {
+    const html = renderToStaticMarkup(
+      <ResultView evaluation={fromS32("SHOCK34.99")} />,
+    );
+    expect(html).toContain('class="mm-rec-reason"');
+    expect(html).not.toContain("mm-rec-shock-note");
+    expect(html).not.toContain("Price moved");
+  });
 });
