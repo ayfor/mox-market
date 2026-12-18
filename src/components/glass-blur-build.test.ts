@@ -2,8 +2,10 @@
 // reaches Chromium. Lightning CSS (Turbopack's minifier) treats
 // backdrop-filter and -webkit-backdrop-filter as one property, so when a rule
 // declares the unprefixed form first, the later -webkit- line overrides it
-// and the built rule keeps only -webkit-backdrop-filter, which Chrome 120 and
-// later ignore. The fix is declaration order; the authority is the built CSS.
+// and the built rule keeps only -webkit-backdrop-filter, which Chrome ignores
+// (measured on chrome-headless-shell 159 only: backdrop-filter computes none
+// and webkitBackdropFilter is undefined). The fix is declaration order; the
+// authority is the built CSS.
 //
 // The build check reads every .css file under .next/static from the last
 // `npm run build`. CI builds before it tests (tests/contract/ci-workflow
@@ -13,6 +15,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
+import { GLASS_BLUR_ORDER_COMMENT } from "../../tests/helpers/glass-blur-comment";
 import { extractRules } from "../../tests/helpers/site-footer-css";
 
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -264,6 +267,25 @@ describe("S2.13: the source declares -webkit- first (S2.13d1)", () => {
         true,
       ),
     );
+    expect(problems).toEqual([]);
+  });
+
+  // S213-CP-3 and S213-SR-1: the comment states the mechanism that holds for
+  // this order (both forms ship, given Safari 16.4 in Next's targets), once
+  // per file that declares the pair.
+  test("each file with the pair carries the S2.13d1 comment once, in the shared wording", () => {
+    const files = [...new Set(blurRules.map((r) => r.file))].sort();
+    const problems = files.flatMap((file) => {
+      const text = readFileSync(path.join(ROOT, file), "utf8");
+      const comments = text.match(/\/\*[^]*?\*\//g) ?? [];
+      const s213 = comments.filter((c) => c.includes("(S2.13d1)"));
+      if (s213.length !== 1)
+        return [`${file}: ${s213.length} S2.13d1 comments`];
+      return s213[0] === GLASS_BLUR_ORDER_COMMENT
+        ? []
+        : [`${file}: ${s213[0]}`];
+    });
+    expect(files).toHaveLength(6);
     expect(problems).toEqual([]);
   });
 

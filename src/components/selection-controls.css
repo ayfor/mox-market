@@ -37,7 +37,7 @@
      the label. Hover is the same stack with the Amethyst tint. */
   background: var(--glass-surface);
   border: 1px solid var(--glass-stroke-strong);
-  /* -webkit- first: Lightning CSS keeps only the last of the pair (S2.13d1). */
+  /* -webkit- first: Lightning CSS merges the pair; with Next's Safari 16.4 target this order ships both forms, the reverse only -webkit- (S2.13d1). */
   -webkit-backdrop-filter: blur(var(--glass-blur));
   backdrop-filter: blur(var(--glass-blur));
   color: var(--fg-primary);

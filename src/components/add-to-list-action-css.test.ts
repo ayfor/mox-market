@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
+import { GLASS_BLUR_ORDER_COMMENT } from "../../tests/helpers/glass-blur-comment";
 import {
   extractRules,
   LITERAL_COLOUR,
@@ -140,7 +141,7 @@ describe("add-to-list-action.css (T10)", () => {
     const allowed = new Set([
       "backdrop-filter: blur(var(--glass-blur));",
       "-webkit-backdrop-filter: blur(var(--glass-blur));",
-      "/* -webkit- first: Lightning CSS keeps only the last of the pair (S2.13d1). */",
+      GLASS_BLUR_ORDER_COMMENT,
     ]);
     const changed = diff
       .split("\n")
