@@ -140,6 +140,21 @@ const S52_TEST_FILES = [
   "tests/contract/disagree-reason-unread.test.ts",
 ] as const;
 
+/** S12.1 T29: every test file S12.1 adds, all F12's. */
+const S121_TEST_FILES = [
+  "src/lib/mcp/route-guard.test.ts",
+  "src/app/api/mcp/route.test.ts",
+  "src/app/api/mcp/route.int.test.ts",
+  "src/lib/ops/mcp-call-budget.test.ts",
+  "src/lib/mcp/tools.test.ts",
+  "src/lib/mcp/page-parity.test.tsx",
+  "src/lib/printing-choices.test.ts",
+  "src/lib/mcp/no-writes.test.ts",
+  "src/lib/copy/mcp.test.ts",
+  "src/lib/mcp/server.test.ts",
+  "src/lib/mcp/__fixtures__/verdicts.ts",
+] as const;
+
 /** S7.1 T17: every test file S7.1 adds, all F7's. */
 const S71_TEST_FILES = [
   "src/lib/copy/share.test.ts",
@@ -210,6 +225,9 @@ describe("featureOf", () => {
     // S5.2 T18: this story's new test files map to F5, the session module too.
     ...S52_TEST_FILES.map((file) => [file, "F5 · Recommendation Log"] as const),
     ["src/lib/session/x.test.ts", "F5 · Recommendation Log"],
+    // S12.1 T29: F12's files, ahead of F5's src/lib/ops/ and F2's patterns;
+    // the existing printings route and limits tests keep their features.
+    ...S121_TEST_FILES.map((file) => [file, "F12 · MCP Server"] as const),
     // S7.1 T17: this story's new test files map to F7, ahead of F2's
     // src/components/ and scryfall patterns; the page and panel tests it
     // edits stay F2's.
@@ -520,7 +538,7 @@ describe("typeOf", () => {
 });
 
 describe("renderReport", () => {
-  test("lists features in the order F0, F1, F2, F3, F4, F5, F6, F7, Unmapped", () => {
+  test("lists features in the order F0, F1, F2, F3, F4, F5, F6, F7, F12, Unmapped", () => {
     expect(FEATURE_ORDER).toEqual([
       "F0 · Price History",
       "F1 · Recommendation Engine",
@@ -530,9 +548,11 @@ describe("renderReport", () => {
       "F5 · Recommendation Log",
       "F6 · List Mode",
       "F7 · Sharing",
+      "F12 · MCP Server",
       "Unmapped",
     ]);
     const files = [
+      "src/lib/mcp/tools.test.ts",
       "src/lib/throttle.test.ts",
       "src/components/share-action.test.tsx",
       "src/lib/list/store.test.ts",

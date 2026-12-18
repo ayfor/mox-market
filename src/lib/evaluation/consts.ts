@@ -49,6 +49,13 @@ export const PRINTINGS_CACHE_SECONDS = 3_600;
  */
 export const PRINTINGS_MAX_QUEUE_MS = 1_000;
 
+/**
+ * F12's MCP tools are refused (an upstream error result) when the throttle
+ * queue is deeper than this, as the printings route is, so tool traffic
+ * never crowds out result-page lookups (S12.1d6, AC-9).
+ */
+export const MCP_MAX_QUEUE_MS = 1_000;
+
 /** The Set picker waits this long after a pick or blur before it fetches. */
 export const PRINTINGS_LOOKUP_DEBOUNCE_MS = 150;
 

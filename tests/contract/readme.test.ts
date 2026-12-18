@@ -831,3 +831,29 @@ SELECT p.proname, 'function' FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pro
     );
   });
 });
+
+// S12.1 T27 (AC-14; brief point j): the MCP server section.
+describe("README MCP server (S12.1 T27)", () => {
+  const mcp = section(readme, "MCP server", 2);
+
+  test("names the route, the kill switch and its 404", () => {
+    expect(mcp).toContain("`/api/mcp`");
+    expect(mcp).toContain("`MCP_ENABLED`");
+    expect(mcp).toContain("exactly `1`");
+    expect(mcp).toContain("404");
+  });
+
+  test("names both tools and gives a client config block", () => {
+    expect(mcp).toContain("`evaluate_price`");
+    expect(mcp).toContain("`find_printings`");
+    expect(mcp).toContain(
+      '{ "mox-market": { "url": "https://mox-market.vercel.app/api/mcp" } }',
+    );
+    expect(mcp).toContain("mcp-remote");
+  });
+
+  test("states the per-instance limit and the Firewall rule", () => {
+    expect(mcp).toMatch(/30 tool calls a rolling minute per server instance/);
+    expect(mcp).toMatch(/Vercel Firewall/);
+  });
+});
