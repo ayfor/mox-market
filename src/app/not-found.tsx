@@ -1,19 +1,9 @@
 import type { Metadata } from "next";
 
-import {
-  CurrencyProvider,
-  type RateSource,
-} from "@/components/currency-provider";
-import { NavBar } from "@/components/nav-bar";
-import { LIST_COPY } from "@/lib/copy/list";
 import { NOT_FOUND_COPY } from "@/lib/copy/not-found";
-import type { Currency } from "@/lib/currency/consts";
-import Link from "next/link";
-// The result page's shell and grain, and /list's head and empty state
-// (S2.14d2): existing classes only, no new style.
-import "./[card]/result.css";
+import type { Currency, UsableRate } from "@/lib/currency/consts";
 import { readPreference, todaysRate } from "./currency-rate";
-import "./list/list.css";
+import { NotFoundLazy } from "./not-found-lazy";
 
 // The site's 404 page (S2.14; AC-1, AC-2, AC-5). It replaces Next's built-in
 // fallback, whose inline body style whitened the page (S2.14d9), and catches
@@ -26,6 +16,12 @@ import "./list/list.css";
 // once per request: it adds no query to any other page (critique
 // S2.14-BR-1, S2.14-SR1; S2.14d13). For a USD or no-preference visitor the
 // rate is null, so CAD shows unavailable on this page (Deviation 1).
+//
+// For the same reason the page's markup, its client components (the nav bar
+// and the currency provider) and its two stylesheets live in
+// ./not-found-view, which ./not-found-lazy loads with next/dynamic only when
+// this tree renders. Imported here directly, they shipped as scripts and
+// style preloads on every page (Codex review on PR #51; Deviation 11).
 
 export const metadata: Metadata = {
   title: NOT_FOUND_COPY.heading,
@@ -35,7 +31,7 @@ export const metadata: Metadata = {
 /** The page's currency and rate, as the landing page decides them (S2.14d13). */
 async function pageCurrency(): Promise<{
   currency: Currency;
-  rate: RateSource;
+  rate: UsableRate | null;
   rateNotice: boolean;
 }> {
   const preference = await readPreference();
@@ -53,21 +49,6 @@ async function pageCurrency(): Promise<{
 export default async function NotFound() {
   const { currency, rate, rateNotice } = await pageCurrency();
   return (
-    <CurrencyProvider currency={currency} rate={rate} rateNotice={rateNotice}>
-      <div className="mm-app">
-        <NavBar active="evaluate" />
-        <main className="mm-stage mm-list-page">
-          <div className="mm-list-head">
-            <h1 className="mm-list-heading">{NOT_FOUND_COPY.heading}</h1>
-          </div>
-          <p className="mm-list-empty">
-            {NOT_FOUND_COPY.line}{" "}
-            <Link className="mm-list-empty-cta" href="/evaluate">
-              {LIST_COPY.emptyCta}
-            </Link>
-          </p>
-        </main>
-      </div>
-    </CurrencyProvider>
+    <NotFoundLazy currency={currency} rate={rate} rateNotice={rateNotice} />
   );
 }

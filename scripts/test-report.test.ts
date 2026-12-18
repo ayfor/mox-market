@@ -239,6 +239,7 @@ describe("featureOf", () => {
     ["tests/helpers/attribution-spec.test.ts", "F2 · Live Evaluation"],
     // S2.14 T10 (S2.14d10): the 404 page's test files map to F2.
     ["src/app/not-found.test.tsx", "F2 · Live Evaluation"],
+    ["src/app/not-found-lazy.test.tsx", "F2 · Live Evaluation"],
     ["src/lib/copy/not-found.test.ts", "F2 · Live Evaluation"],
     ["src/lib/recommendation/params.test.ts", "F1 · Recommendation Engine"],
     // S1.2d12 (T21): this story's tests map to F1; no name starts with an F3 prefix.

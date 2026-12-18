@@ -67,6 +67,15 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
   usePathname: () => "/no/such-page",
 }));
+// The view loads through next/dynamic (./not-found-lazy), which renders
+// nothing until its chunk arrives and nothing at all under
+// renderToStaticMarkup. Here the wrapper is the view itself, so these tests
+// see the tree a 404 server-renders; not-found-lazy.test.tsx covers the real
+// dynamic load, and T22 below that the wrapper is the tree's only client
+// import.
+vi.mock("./not-found-lazy", async () => ({
+  NotFoundLazy: (await import("./not-found-view")).default,
+}));
 vi.mock("next/font/local", () => ({
   default: () => ({
     variable: "font-inter",
@@ -301,17 +310,28 @@ describe("the 404 page reads the rate only for a CAD preference (S2.14 T20, poin
   });
 });
 
-const SOURCE_PATH = path.join(process.cwd(), "src/app/not-found.tsx");
-const source = ts.createSourceFile(
-  SOURCE_PATH,
-  readFileSync(SOURCE_PATH, "utf8"),
-  ts.ScriptTarget.Latest,
-  true,
-  ts.ScriptKind.TSX,
-);
-const imports = source.statements
-  .filter(ts.isImportDeclaration)
-  .map((d) => (d.moduleSpecifier as ts.StringLiteral).text);
+// The page's three modules: the server entry, the dynamic wrapper and the
+// view (Codex review on PR #51). The style and import checks cover all three.
+function parse(file: string): ts.SourceFile {
+  const full = path.join(process.cwd(), "src/app", file);
+  return ts.createSourceFile(
+    full,
+    readFileSync(full, "utf8"),
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+}
+function importsOf(file: ts.SourceFile): string[] {
+  return file.statements
+    .filter(ts.isImportDeclaration)
+    .map((d) => (d.moduleSpecifier as ts.StringLiteral).text);
+}
+const entry = parse("not-found.tsx");
+const lazy = parse("not-found-lazy.tsx");
+const view = parse("not-found-view.tsx");
+const sources = [entry, lazy, view];
+const imports = sources.flatMap(importsOf);
 
 describe("the 404 page evaluates nothing and writes nothing (S2.14 T8, point g, AC-8)", () => {
   test("rendering calls no Scryfall client, no evaluation and no fetch", async () => {
@@ -340,7 +360,14 @@ describe("the 404 page evaluates nothing and writes nothing (S2.14 T8, point g, 
         !spec.endsWith(".css") &&
         !spec.startsWith("@/lib/copy/") &&
         !spec.startsWith("@/components/") &&
-        !["next", "next/link", "@/lib/currency/consts"].includes(spec),
+        ![
+          "next",
+          "next/link",
+          "next/dynamic",
+          "@/lib/currency/consts",
+          "./not-found-lazy",
+          "./not-found-view",
+        ].includes(spec),
     );
     expect(data).toEqual(["./currency-rate"]);
   });
@@ -364,7 +391,7 @@ describe("the 404 page uses existing styles only (S2.14 T9, AC-2, AC-3)", () => 
     }
     ts.forEachChild(node, visit);
   };
-  visit(source);
+  for (const file of sources) visit(file);
 
   test("exactly two CSS imports, the result shell's and /list's", () => {
     expect(imports.filter((spec) => spec.endsWith(".css"))).toEqual([
@@ -374,10 +401,10 @@ describe("the 404 page uses existing styles only (S2.14 T9, AC-2, AC-3)", () => 
   });
 
   test("no style attribute, and every class name is an existing one", () => {
-    const names = attributes.map((a) => a.name.getText(source));
+    const names = attributes.map((a) => a.name.getText());
     expect(names).not.toContain("style");
     const classNames = attributes
-      .filter((a) => a.name.getText(source) === "className")
+      .filter((a) => a.name.getText() === "className")
       .map((a) => (a.initializer as ts.StringLiteral).text);
     expect(classNames).toEqual([
       "mm-app",
@@ -393,5 +420,49 @@ describe("the 404 page uses existing styles only (S2.14 T9, AC-2, AC-3)", () => 
     expect(texts).toEqual([]);
     expect(NOT_FOUND_COPY.heading).toBe("Page not found");
     expect(LIST_COPY.emptyCta).toBe("Check a card");
+  });
+});
+
+// Next renders the root not-found tree into every page's payload, so every
+// client module and stylesheet it imports statically ships with every page:
+// before this split, / downloaded 156,195 B of 404-only script and preloaded
+// 22,698 B of CSS (T21, Deviation 11). The entry now imports no client
+// component and no CSS; the wrapper reaches the view only through a dynamic
+// import (Codex review on PR #51). T21 measures the result on built apps.
+describe("the 404 page ships no client code with other pages (S2.14 T22, point g)", () => {
+  test("the entry imports no component, no CSS and not the view; its one client import is the wrapper", () => {
+    const specs = importsOf(entry);
+    expect(specs.filter((s) => s.startsWith("@/components/"))).toEqual([]);
+    expect(specs.filter((s) => s.endsWith(".css"))).toEqual([]);
+    expect(specs).not.toContain("./not-found-view");
+    expect(specs).toContain("./not-found-lazy");
+  });
+
+  test("the wrapper imports the view as a type only and loads it with next/dynamic", () => {
+    const viewImports = lazy.statements
+      .filter(ts.isImportDeclaration)
+      .filter(
+        (d) =>
+          (d.moduleSpecifier as ts.StringLiteral).text === "./not-found-view",
+      );
+    expect(viewImports).toHaveLength(1);
+    expect(viewImports[0].importClause?.isTypeOnly).toBe(true);
+    expect(importsOf(lazy)).toContain("next/dynamic");
+    expect(lazy.getFullText()).toMatch(
+      /dynamic\(\(\) => import\("\.\/not-found-view"\)\)/,
+    );
+  });
+
+  test("the view and the wrapper are client modules; the entry is not", () => {
+    const directive = (file: ts.SourceFile) => {
+      const first = file.statements[0];
+      return ts.isExpressionStatement(first) &&
+        ts.isStringLiteral(first.expression)
+        ? first.expression.text
+        : null;
+    };
+    expect(directive(view)).toBe("use client");
+    expect(directive(lazy)).toBe("use client");
+    expect(directive(entry)).toBeNull();
   });
 });
