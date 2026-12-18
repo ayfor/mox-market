@@ -616,6 +616,9 @@ describe("every locked sentence has one home (T19, C1.54)", () => {
       "This list will not be saved after you close this tab.",
       // S2.12 T2: the Set picker's prompt (Josh, 2026-12-17, "Approved").
       "Enter a card name to choose a set.",
+      // S2.14 T2: the 404 page's proposed strings (awaiting Josh's ruling).
+      "Page not found",
+      "There is no page at this address.",
     ]) {
       expect(LOCKED.has(copyKey(sentence)), sentence).toBe(true);
     }
@@ -634,6 +637,15 @@ describe("every locked sentence has one home (T19, C1.54)", () => {
         "src/lib/recommendation/ui-copy.ts",
       );
     }
+    // S2.14 T2: each 404 string has one home, and the page's link reuses
+    // "Check a card" from the list module rather than a second copy.
+    expect(LOCKED.get(copyKey("Page not found"))).toBe(
+      "src/lib/copy/not-found.ts",
+    );
+    expect(LOCKED.get(copyKey("There is no page at this address."))).toBe(
+      "src/lib/copy/not-found.ts",
+    );
+    expect(LOCKED.get(copyKey("Check a card"))).toBe("src/lib/copy/list.ts");
   });
 
   test("the locked templates hold every placeholder template but the printing option and chip and the one-word list labels (ADV-2; S2.5 AC-14; S6.1 T21)", () => {
