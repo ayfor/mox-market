@@ -44,6 +44,10 @@
 // text under 2 characters, a pick, unmount) and when the newest request
 // settles, whatever the answer. It is aria-hidden and the input takes no
 // aria-busy (review UI-3); the announcement waits on Josh (Deviation 1).
+// S2.12 (AC-1, AC-2; S2.12d1): it mounts inside an always-present slot that
+// clips, so Chrome bounds its animated layer there. Without that clip each
+// mount and unmount moved the landing's outlined gem in or out of a
+// composited layer, and the gem flickered between two rasters while typing.
 import {
   AUTOCOMPLETE_DEBOUNCE_MS,
   AUTOCOMPLETE_MIN_CHARS,
@@ -335,7 +339,13 @@ export function CardCombobox({
                   onCommit?.(value);
                 }}
               />
-              {searching && <LoadingIndicator />}
+              {/* S2.12d1: an always-present clipping slot, so the
+                  indicator's spinning layer has a 16 px clipping ancestor
+                  and its mount never re-layers what paints after the form
+                  (the landing's outlined gem, AC-1). */}
+              <span className="mm-combobox-indicator-slot" aria-hidden="true">
+                {searching && <LoadingIndicator />}
+              </span>
             </span>
             {suggestions.length > 0 && (
               <ComboboxOptions className={optionsClassName}>

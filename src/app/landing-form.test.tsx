@@ -414,6 +414,8 @@ describe("autocomplete and the optional Set picker (UI patch 2026-10-30)", () =>
     expect(setButton()).toHaveAttribute("aria-disabled", "true");
     expect(setButton()).not.toBeDisabled();
     expect(setButton()).toHaveTextContent("Any set");
+    // S2.12 T6 (AC-5): its tooltip is its description.
+    expect(setButton()).toHaveAccessibleDescription(UI_COPY.setNeedsCard);
   });
 
   test("picking a suggestion looks its sets up; a chosen set adds printing= to the push", async () => {
@@ -563,4 +565,198 @@ describe("the landing form in CAD (S2.9 T11)", () => {
       "/Esper%20Sentinel?price=75.99",
     );
   });
+});
+
+// S2.12 T10 (AC-7): the same inputs push the same result URL, whichever
+// order the fields are filled in. Run on origin/main first (Session Log).
+describe("result URLs are unchanged (S2.12 T10, AC-7)", () => {
+  const MH2 = {
+    id: "f3537373-ef54-4578-9d05-6216420ee349",
+    setName: "Modern Horizons 2",
+    setCode: "MH2",
+    collectorNumber: "12",
+    label: "Modern Horizons 2 (MH2) · #12",
+  };
+  const RATE = { rateE4: 14371, date: "2026-12-11" };
+  const fetchMock = vi.fn<typeof fetch>();
+  const setButton = () =>
+    screen.getByRole("button", { name: /^Set/, hidden: true });
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async (url) =>
+      String(url).startsWith("/api/cards/printings")
+        ? Response.json({ data: [MH2] })
+        : Response.json({ data: [] }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const chooseMh2 = async () => {
+    fireEvent.blur(cardInput());
+    await vi.waitFor(() =>
+      expect(setButton()).not.toHaveAttribute("aria-disabled"),
+    );
+    setButton().focus();
+    await act(async () => {
+      fireEvent.keyDown(setButton(), { key: "ArrowDown" });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("option", { name: MH2.label }));
+    });
+    expect(setButton()).toHaveTextContent(MH2.label);
+  };
+
+  type Provider = "usd" | "cad" | null;
+  const withProvider = (provider: Provider) =>
+    provider === null ? (
+      <LandingForm />
+    ) : (
+      <CurrencyProvider currency={provider} rate={RATE}>
+        <LandingForm />
+      </CurrencyProvider>
+    );
+
+  const ROWS: ReadonlyArray<
+    readonly [string, Provider, string, boolean, string]
+  > = [
+    ["U1", "usd", "74.99", false, "/Esper%20Sentinel?price=74.99&cur=usd"],
+    [
+      "U2",
+      "usd",
+      "74.99",
+      true,
+      `/Esper%20Sentinel?price=74.99&cur=usd&printing=${MH2.id}`,
+    ],
+    ["C1", "cad", "100", false, "/Esper%20Sentinel?price=100&cur=cad"],
+    [
+      "C2",
+      "cad",
+      "100",
+      true,
+      `/Esper%20Sentinel?price=100&cur=cad&printing=${MH2.id}`,
+    ],
+    ["N1", null, "74.99", false, "/Esper%20Sentinel?price=74.99"],
+  ];
+
+  test.each(ROWS)(
+    "%s: card, price, then set pushes its href once",
+    async (_id, provider, price, withSet, href) => {
+      render(withProvider(provider));
+      fireEvent.change(cardInput(), { target: { value: "Esper Sentinel" } });
+      fireEvent.change(priceInput(), { target: { value: price } });
+      if (withSet) await chooseMh2();
+      send();
+      expect(router.push).toHaveBeenCalledExactlyOnceWith(href);
+    },
+  );
+
+  test.each(ROWS.filter((row) => row[3]))(
+    "%s: card, set, then price pushes the same href once",
+    async (_id, provider, price, _withSet, href) => {
+      render(withProvider(provider));
+      fireEvent.change(cardInput(), { target: { value: "Esper Sentinel" } });
+      await chooseMh2();
+      fireEvent.change(priceInput(), { target: { value: price } });
+      send();
+      expect(router.push).toHaveBeenCalledExactlyOnceWith(href);
+    },
+  );
+});
+
+// S2.12 T6 and T8 (AC-3, AC-4, AC-6): card, price, Set, then Evaluate, in
+// DOM order, which is the tab order (S2.12d3); clearing the name disables
+// the picker again and resets a chosen set.
+describe("field order (S2.12)", () => {
+  const MH2 = {
+    id: "f3537373-ef54-4578-9d05-6216420ee349",
+    setName: "Modern Horizons 2",
+    setCode: "MH2",
+    collectorNumber: "12",
+    label: "Modern Horizons 2 (MH2) · #12",
+  };
+  const fetchMock = vi.fn<typeof fetch>();
+  const setButton = () =>
+    screen.getByRole("button", { name: /^Set/, hidden: true });
+  /** The form's controls Tab visits, in order: no tabindex, none disabled. */
+  const tabOrder = () =>
+    [
+      ...form().querySelectorAll<HTMLInputElement | HTMLButtonElement>(
+        "input, button, select, textarea, [tabindex]",
+      ),
+    ].filter((el) => !el.disabled && el.tabIndex >= 0);
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async (url) =>
+      String(url).startsWith("/api/cards/printings")
+        ? Response.json({ data: [MH2] })
+        : Response.json({ data: [] }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test("T6: the controls are card, price, Set, then Evaluate in DOM order, with no tabindex", () => {
+    render(<LandingForm />);
+    expect([...form().querySelectorAll("input, button")]).toEqual([
+      cardInput(),
+      priceInput(),
+      setButton(),
+      submit(),
+    ]);
+    expect(form().querySelector("[tabindex]")).toBeNull();
+  });
+
+  test("T6: empty, Tab visits card, price, Set (Evaluate is disabled); filled, it visits card, price, Set, Evaluate", () => {
+    render(<LandingForm />);
+    expect(tabOrder()).toEqual([cardInput(), priceInput(), setButton()]);
+    fill("Esper Sentinel", "74.99");
+    expect(tabOrder()).toEqual([
+      cardInput(),
+      priceInput(),
+      setButton(),
+      submit(),
+    ]);
+  });
+
+  test.each([
+    ["empty", ""],
+    ["whitespace", "   "],
+  ])(
+    "T8: clearing the name to %s disables the picker with its tooltip and resets the chosen set; the same name again keeps Any set",
+    async (_name, cleared) => {
+      render(<LandingForm />);
+      fill("Esper Sentinel", "74.99");
+      fireEvent.blur(cardInput());
+      await vi.waitFor(() =>
+        expect(setButton()).not.toHaveAttribute("aria-disabled"),
+      );
+      setButton().focus();
+      await act(async () => {
+        fireEvent.keyDown(setButton(), { key: "ArrowDown" });
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("option", { name: MH2.label }));
+      });
+      expect(setButton()).toHaveTextContent(MH2.label);
+      fireEvent.change(cardInput(), { target: { value: cleared } });
+      expect(setButton()).toHaveTextContent("Any set");
+      expect(setButton()).toHaveAttribute("aria-disabled", "true");
+      expect(setButton().closest("[data-needs-card]")).not.toBeNull();
+      expect(setButton()).toHaveAccessibleDescription(UI_COPY.setNeedsCard);
+      fireEvent.change(cardInput(), { target: { value: "Esper Sentinel" } });
+      expect(setButton().closest("[data-needs-card]")).toBeNull();
+      expect(setButton()).toHaveTextContent("Any set");
+      send();
+      expect(router.push).toHaveBeenCalledExactlyOnceWith(
+        "/Esper%20Sentinel?price=74.99",
+      );
+    },
+  );
 });

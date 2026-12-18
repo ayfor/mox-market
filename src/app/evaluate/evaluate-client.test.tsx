@@ -214,14 +214,15 @@ describe("Evaluate A (S2.5 T6, AC-5)", () => {
     const labels = [...container.querySelectorAll(".mm-field-label")].map(
       (l) => l.textContent,
     );
+    // S2.12 AC-3: card, price, then Set.
     expect(labels).toEqual([
       FORM_LABELS.card,
-      SET_PICKER_LABELS.label,
       FORM_LABELS.price,
+      SET_PICKER_LABELS.label,
     ]);
   });
 
-  test("top bar, hero, form in DOM order; the fields stack card, Set, price, button", () => {
+  test("top bar, hero, form in DOM order; the fields stack card, price, Set, button (S2.12 T7)", () => {
     const { container } = render(<EvaluatePageClient />);
     const nav = container.querySelector("nav.mm-nav")!;
     const hero = container.querySelector(".mm-hero")!;
@@ -241,8 +242,8 @@ describe("Evaluate A (S2.5 T6, AC-5)", () => {
     );
     expect(fields).toEqual([
       "mm-field--grow",
-      "mm-field--set",
       "mm-field--price",
+      "mm-field--set",
       "mm-field--btn",
     ]);
   });

@@ -527,3 +527,149 @@ describe("loading indicator (S2.7)", () => {
     );
   });
 });
+
+// S2.12 T3 to T5 (AC-4 to AC-6; S2.12d6 to S2.12d9): with no card name the
+// picker needs one: aria-disabled (still focusable), dimmed by
+// data-needs-card, never opening, with Josh's tooltip as its description.
+describe("needs a card (S2.12)", () => {
+  const PROMPT = "Enter a card name to choose a set.";
+  const wrapper = () => setButton().closest(".mm-field--set")!;
+  const tooltip = () => screen.queryByRole("tooltip");
+
+  /** The picker alone, with a fixed card text and a submit spy. */
+  function Fixed({
+    card,
+    onChange = () => {},
+    onSubmit = () => {},
+  }: {
+    card: string;
+    onChange?: (printing: string) => void;
+    onSubmit?: () => void;
+  }) {
+    return (
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSubmit();
+        }}
+      >
+        <SetSelect
+          card={card}
+          lookup={null}
+          value=""
+          onChange={onChange}
+          className="mm-field mm-field--set"
+          labelClassName="mm-field-label"
+        />
+      </form>
+    );
+  }
+
+  test.each([
+    ["empty", ""],
+    ["whitespace only", "   "],
+  ])(
+    "T3: a %s card: aria-disabled, focusable, data-needs-card, one tooltip that is the button's description; nothing fetched",
+    async (_name, card) => {
+      render(<Fixed card={card} />);
+      expect(setButton()).toHaveAttribute("aria-disabled", "true");
+      expect(setButton()).not.toBeDisabled();
+      expect(setButton()).not.toHaveAttribute("disabled");
+      setButton().focus();
+      expect(setButton()).toHaveFocus();
+      expect(wrapper()).toHaveAttribute("data-needs-card");
+      const tips = screen.getAllByRole("tooltip");
+      expect(tips).toHaveLength(1);
+      expect(tips[0]).toHaveTextContent(PROMPT);
+      expect(tips[0]).toHaveClass("mm-set-tooltip");
+      expect(
+        setButton().getAttribute("aria-describedby")?.split(" "),
+      ).toContain(tips[0].id);
+      expect(setButton()).toHaveAccessibleDescription(PROMPT);
+      expect(setButton()).toHaveTextContent("Any set");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  test("T3: with a card name and no lookup yet: no data-needs-card, no tooltip, no description, still aria-disabled as shipped (Deviation 1)", () => {
+    render(<Fixed card="Esper Sentinel" />);
+    expect(wrapper()).not.toHaveAttribute("data-needs-card");
+    expect(tooltip()).toBeNull();
+    expect(setButton()).not.toHaveAttribute("aria-describedby");
+    expect(setButton()).toHaveAccessibleDescription("");
+    expect(setButton()).toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("T4: no pointer, mouse or key opens it, nothing is chosen, and Enter never submits the form", async () => {
+    const onChange = vi.fn();
+    const onSubmit = vi.fn();
+    render(<Fixed card="" onChange={onChange} onSubmit={onSubmit} />);
+    setButton().focus();
+    await act(async () => {
+      fireEvent.pointerDown(setButton());
+      fireEvent.mouseDown(setButton());
+      fireEvent.click(setButton());
+    });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    for (const key of ["Enter", " ", "ArrowDown", "ArrowUp"]) {
+      await act(async () => {
+        fireEvent.keyDown(setButton(), { key });
+        fireEvent.keyUp(setButton(), { key });
+      });
+      expect(screen.queryByRole("listbox"), key).toBeNull();
+    }
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(setButton()).toHaveFocus();
+  });
+
+  test("T4: Tab's default is left to the browser while it is aria-disabled, so focus can move on (Deviation 6)", () => {
+    render(<Fixed card="" />);
+    setButton().focus();
+    // fireEvent returns false when a handler called preventDefault.
+    expect(fireEvent.keyDown(setButton(), { key: "Tab" })).toBe(true);
+    expect(fireEvent.keyDown(setButton(), { key: "Tab", shiftKey: true })).toBe(
+      true,
+    );
+  });
+
+  test("T5: Escape dismisses the tooltip (data-tooltip-dismissed) and keeps the description; blur and mouseleave clear it", () => {
+    render(<Fixed card="" />);
+    setButton().focus();
+    fireEvent.keyDown(setButton(), { key: "Escape" });
+    expect(wrapper()).toHaveAttribute("data-tooltip-dismissed");
+    expect(setButton()).toHaveAccessibleDescription(PROMPT);
+    fireEvent.blur(setButton());
+    expect(wrapper()).not.toHaveAttribute("data-tooltip-dismissed");
+    setButton().focus();
+    fireEvent.keyDown(setButton(), { key: "Escape" });
+    expect(wrapper()).toHaveAttribute("data-tooltip-dismissed");
+    fireEvent.mouseLeave(wrapper());
+    expect(wrapper()).not.toHaveAttribute("data-tooltip-dismissed");
+  });
+
+  test("T3: typing a name removes the tooltip; clearing it brings it back and resets a chosen set to Any set (AC-6)", async () => {
+    fetchMock.mockResolvedValue(json({ data: [MH2] }));
+    const onChoose = vi.fn();
+    render(<Harness onChoose={onChoose} />);
+    expect(tooltip()).toHaveTextContent(PROMPT);
+    settle("Esper Sentinel");
+    expect(tooltip()).toBeNull();
+    await vi.waitFor(() =>
+      expect(setButton()).not.toHaveAttribute("aria-disabled"),
+    );
+    await openList();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("option", { name: MH2.label }));
+    });
+    expect(onChoose).toHaveBeenCalledWith(MH2.id);
+    expect(screen.getByTestId("printing")).toHaveTextContent(MH2.id);
+    fireEvent.change(cardField(), { target: { value: "" } });
+    expect(setButton()).toHaveTextContent("Any set");
+    expect(setButton()).toHaveAttribute("aria-disabled", "true");
+    expect(wrapper()).toHaveAttribute("data-needs-card");
+    expect(setButton()).toHaveAccessibleDescription(PROMPT);
+    expect(screen.getByTestId("printing")).toHaveTextContent("");
+  });
+});

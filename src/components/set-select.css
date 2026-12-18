@@ -39,3 +39,62 @@
     min-height: 44px;
   }
 }
+
+/* ─────────── NEEDS A CARD (S2.12, AC-4 and AC-5) ───────────
+   While the card field is empty the button looks disabled, as
+   .mm-selector-button[data-disabled] does (S2.12d10), and the
+   tooltip sits above the picker's label. It is always rendered
+   in that state and shown only by CSS, so the server HTML and the
+   hydrated page agree and nothing shifts (S2.12d9). It sits
+   --set-tooltip-gap above the wrapper, just over the label, and a
+   bridge fills that gap, so the pointer can move onto it without
+   it closing (WCAG 1.4.13). */
+[data-needs-card] .mm-selector-button.mm-set-button {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+[data-needs-card] {
+  position: relative;
+  --set-tooltip-gap: 6px;
+}
+.mm-set-tooltip {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  z-index: 30;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(240px, calc(100vw - 32px));
+  margin-bottom: var(--set-tooltip-gap);
+  padding: 8px 10px;
+  border: 1px solid var(--glass-stroke-strong);
+  border-radius: var(--mox-radius-sm);
+  background: var(--mox-onyx);
+  box-shadow: var(--shadow-panel);
+  color: var(--fg-primary);
+  font: 500 12px/1.35 var(--font-sans);
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: normal;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+/* A bridge over the gap to the label, so hover holds across it. */
+.mm-set-tooltip::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: var(--set-tooltip-gap);
+}
+[data-needs-card]:hover > .mm-set-tooltip,
+[data-needs-card]:focus-within > .mm-set-tooltip {
+  visibility: visible;
+  opacity: 1;
+}
+[data-needs-card][data-tooltip-dismissed] > .mm-set-tooltip {
+  visibility: hidden;
+  opacity: 0;
+}

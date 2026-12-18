@@ -48,6 +48,8 @@ export const UI_COPY = Object.freeze({
   disagreeFieldLabel: "Reason (optional)",
   /** The Disagree form's submit button (Josh, 2026-12-13; S5.2 Deviation 1). */
   disagreeSubmit: "Send",
+  /** The entry forms' Set picker while the card field is empty: its tooltip and accessible description (Josh, 2026-12-17: "Approved"; S2.12 AC-5). */
+  setNeedsCard: "Enter a card name to choose a set.",
 } as const);
 
 /** The finishes Phase 1 shows; etched is hidden (C1.08 = A). */

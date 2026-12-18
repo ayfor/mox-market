@@ -6,7 +6,10 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
-import { extractRules } from "../../tests/helpers/site-footer-css";
+import {
+  extractRules,
+  LITERAL_COLOUR,
+} from "../../tests/helpers/site-footer-css";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const read = (rel: string) => readFileSync(path.join(ROOT, rel), "utf8");
@@ -90,10 +93,17 @@ describe("the landing form on narrow screens (UI-1; S2.5 AC-1, AC-16)", () => {
   // The landing stacks through 768 px (S2.5 critique RL-1).
   const MOBILE = ["@media (max-width: 768px)"];
 
-  test("below 768 px the row wraps and the card and Set each take a full line", () => {
+  test("below 768 px the row wraps: the card and the price each take a full line, then Set shares a row with Evaluate (S2.12 T12)", () => {
     expect(declared(CSS, ".landing-form", MOBILE)["flex-wrap"]).toBe("wrap");
     expect(declared(CSS, ".landing-form-card", MOBILE).flex).toBe("1 1 100%");
-    expect(declared(CSS, ".landing-form-set", MOBILE).flex).toBe("1 1 100%");
+    expect(declared(CSS, ".landing-form-price", MOBILE).flex).toBe("1 1 100%");
+    expect(declared(CSS, ".landing-form-set", MOBILE).flex).toBe("1 1 0");
+    expect(declared(CSS, ".landing-form-submit", MOBILE).flex).toBe(
+      "0 0 120px",
+    );
+    expect(declared(CSS, ".landing-form", MOBILE)["align-items"]).toBe(
+      "flex-end",
+    );
   });
 
   test("the Set picker is never hidden: no rule sets .landing-form-set to display: none (T17, AC-16)", () => {
@@ -129,11 +139,14 @@ describe("the entry form row (UI-2)", () => {
     expect(set.width).toBeUndefined();
   });
 
-  test("the row wraps at 960 px, the card and Set each on a full line", () => {
+  test("the row wraps at 960 px: the card on a full line, then price, Set and Evaluate share one (S2.12 T12)", () => {
     const WRAP = ["@media (max-width: 960px)"];
     expect(declared(CSS, ".mm-form-row", WRAP)["flex-wrap"]).toBe("wrap");
     expect(declared(CSS, ".mm-field--grow", WRAP).flex).toBe("1 1 100%");
-    expect(declared(CSS, ".mm-field--set", WRAP).flex).toBe("1 1 100%");
+    expect(declared(CSS, ".mm-field--price", WRAP).flex).toBe("1 1 auto");
+    const set = declared(CSS, ".mm-field--set", WRAP);
+    expect(set.flex).toBe("0 1 200px");
+    expect(set["min-width"]).toBe("140px");
   });
 });
 
@@ -148,16 +161,37 @@ describe("the field wrapper (S2.7 T11)", () => {
     expect(field.display).toBe("block");
   });
 
-  test("its indicator is absolute, centred without a transform, 12 px from the end", () => {
-    const indicator = declared(
-      CSS,
-      ".mm-combobox-field > .mm-loading-indicator",
-    );
-    expect(indicator.position).toBe("absolute");
-    expect(indicator["inset-block"]).toBe("0");
-    expect(indicator["margin-block"]).toBe("auto");
-    expect(indicator["inset-inline-end"]).toBe("12px");
-    expect(indicator.transform).toBeUndefined();
+  test("its indicator's slot is absolute, centred without a transform, 12 px from the end (S2.12d1)", () => {
+    const slot = declared(CSS, ".mm-combobox-indicator-slot");
+    expect(slot.position).toBe("absolute");
+    expect(slot["inset-block"]).toBe("0");
+    expect(slot["margin-block"]).toBe("auto");
+    expect(slot["inset-inline-end"]).toBe("12px");
+    expect(slot.transform).toBeUndefined();
+  });
+
+  test("the slot clips at the indicator's size, and the field itself never clips, so its focus ring shows (S2.12 T9)", () => {
+    const slot = declared(CSS, ".mm-combobox-indicator-slot");
+    expect(slot.overflow).toBe("clip");
+    expect(slot.width).toBe("var(--loading-indicator-size)");
+    expect(slot.height).toBe("var(--loading-indicator-size)");
+    expect(slot["pointer-events"]).toBe("none");
+    const field = declared(CSS, ".mm-combobox-field");
+    for (const property of [
+      "contain",
+      "overflow",
+      "overflow-x",
+      "overflow-y",
+      "overflow-clip-margin",
+    ]) {
+      expect(field[property], property).toBeUndefined();
+    }
+    // The indicator is no longer a direct child of the field.
+    expect(
+      extractRules(CSS).filter((r) =>
+        /\.mm-combobox-field\s*>\s*\.mm-loading-indicator/.test(r.selector),
+      ),
+    ).toEqual([]);
   });
 
   test.each([
@@ -171,14 +205,14 @@ describe("the field wrapper (S2.7 T11)", () => {
 
   test("the arc: the light placeholder on the white fields, the secondary on MOBILE's glass .mm-input", () => {
     expect(
-      declared(CSS, ".mm-combobox-field > .mm-loading-indicator")[
+      declared(CSS, ".mm-combobox-indicator-slot > .mm-loading-indicator")[
         "border-top-color"
       ],
     ).toBe("var(--fg-placeholder-on-light)");
     expect(
       declared(
         CSS,
-        ".mm-combobox-field > .mm-input ~ .mm-loading-indicator",
+        ".mm-combobox-field > .mm-input ~ .mm-combobox-indicator-slot > .mm-loading-indicator",
         MOBILE,
       )["border-top-color"],
     ).toBe("var(--fg-secondary)");
@@ -188,5 +222,87 @@ describe("the field wrapper (S2.7 T11)", () => {
         /landing-form-input\s*~\s*\.mm-loading-indicator/.test(r.selector),
       ),
     ).toEqual([]);
+  });
+});
+
+// --- S2.12 T12 (AC-4, AC-5, AC-8; S2.12d9, S2.12d10): the needs-card look and
+// the tooltip, shown by CSS only, so server HTML and hydration agree.
+describe("the Set picker's needs-card tooltip (S2.12 T12)", () => {
+  const CSS = read("src/components/set-select.css");
+  const LANDING = read("src/app/landing.css");
+  const LANDING_MOBILE = ["@media (max-width: 768px)"];
+
+  test("it is absolute and hidden by visibility and opacity at rest", () => {
+    const tip = declared(CSS, ".mm-set-tooltip");
+    expect(tip.position).toBe("absolute");
+    expect(tip.bottom).toBe("100%");
+    expect(tip.visibility).toBe("hidden");
+    expect(tip.opacity).toBe("0");
+    expect(tip["max-width"]).toBe("min(240px, calc(100vw - 32px))");
+    expect(tip["margin-bottom"]).toBe("var(--set-tooltip-gap)");
+  });
+
+  test("only hover and focus-within on a needs-card wrapper show it, and a dismissed one hides it", () => {
+    const shows = extractRules(CSS).filter(
+      (r) =>
+        r.declarations.some(
+          (d) => d.property === "visibility" && d.value === "visible",
+        ) && r.selector.includes("mm-set-tooltip"),
+    );
+    expect(shows.map((r) => r.selector)).toEqual([
+      "[data-needs-card]:hover > .mm-set-tooltip, [data-needs-card]:focus-within > .mm-set-tooltip",
+    ]);
+    expect(shows[0].atRules).toEqual([]);
+    expect(
+      declared(CSS, "[data-needs-card]:hover > .mm-set-tooltip").opacity,
+    ).toBe("1");
+    const dismissed = declared(
+      CSS,
+      "[data-needs-card][data-tooltip-dismissed] > .mm-set-tooltip",
+    );
+    expect(dismissed.visibility).toBe("hidden");
+    expect(dismissed.opacity).toBe("0");
+  });
+
+  test("a bridge fills the gap to the picker, so hover holds across it (WCAG 1.4.13)", () => {
+    const bridge = declared(CSS, ".mm-set-tooltip::after");
+    expect(bridge.top).toBe("100%");
+    expect(bridge.height).toBe("var(--set-tooltip-gap)");
+    expect(declared(CSS, "[data-needs-card]")["--set-tooltip-gap"]).toBe("6px");
+    // The landing's label sits above its wrapper on desktop, not on phones.
+    expect(
+      declared(LANDING, ".landing-form-set[data-needs-card]")[
+        "--set-tooltip-gap"
+      ],
+    ).toBe("24px");
+    expect(
+      declared(LANDING, ".landing-form-set[data-needs-card]", LANDING_MOBILE)[
+        "--set-tooltip-gap"
+      ],
+    ).toBe("6px");
+  });
+
+  test("the needs-card button looks disabled as [data-disabled] does: opacity 0.5, not-allowed", () => {
+    const look = declared(
+      CSS,
+      "[data-needs-card] .mm-selector-button.mm-set-button",
+    );
+    expect(look.opacity).toBe("0.5");
+    expect(look.cursor).toBe("not-allowed");
+  });
+
+  test("tokens only: no literal colour in the tooltip or needs-card rules", () => {
+    const rules = extractRules(CSS).filter(
+      (r) =>
+        r.selector.includes("mm-set-tooltip") ||
+        r.selector.includes("data-needs-card"),
+    );
+    expect(rules.length).toBeGreaterThanOrEqual(5);
+    for (const rule of rules)
+      for (const d of rule.declarations)
+        expect(
+          d.value.replace(/var\(\s*--[\w-]+/g, "var("),
+          `${rule.selector} ${d.property}`,
+        ).not.toMatch(LITERAL_COLOUR);
   });
 });

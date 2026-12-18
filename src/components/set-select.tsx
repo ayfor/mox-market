@@ -25,10 +25,23 @@
 // holds the LoadingIndicator before its chevron, revealed 300 ms after the
 // fetch starts by CSS; during the debounce it reads "Loading sets" alone.
 // It is aria-hidden: the button's name ("Set Loading sets") announces it.
+//
+// S2.12 (AC-4 to AC-6; S2.12d6 to S2.12d10): while the trimmed card text is
+// empty the picker needs a card. Its wrapper carries data-needs-card, which
+// dims the button, and a tooltip, UI_COPY.setNeedsCard, sits in the picker's
+// own Field as a Headless UI Description, so it is also the button's
+// accessible description. CSS shows it on hover and focus, so the server
+// HTML and the hydrated page agree; Escape hides it until the pointer leaves
+// or focus moves (WCAG 1.4.13). Capture-phase guards keep the list shut and
+// Enter from submitting. While the button is aria-disabled Headless UI
+// prevents every key's default, Tab included, so the wrapper lets Tab pass
+// to the browser instead and focus moves on (S2.12 Deviation 6).
 import { SET_PICKER_LABELS } from "@/lib/copy/result-labels";
 import { PRINTINGS_LOOKUP_DEBOUNCE_MS } from "@/lib/evaluation/consts";
 import { parseCardParam } from "@/lib/evaluation/result-params";
+import { UI_COPY } from "@/lib/recommendation/ui-copy";
 import {
+  Description,
   Field,
   Label,
   Listbox,
@@ -36,7 +49,14 @@ import {
   ListboxOption,
   ListboxOptions,
 } from "@headlessui/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type SyntheticEvent,
+} from "react";
 import { LoadingIndicator } from "./loading-indicator";
 import { SelectChevron } from "./select-chevron";
 import "./selection-controls.css";
@@ -180,6 +200,9 @@ export function useCardPrintings() {
   return { lookup, request };
 }
 
+/** The keys that open a closed Listbox, or submit the form (UI-7). */
+const OPENING_KEYS = new Set([" ", "Enter", "ArrowDown", "ArrowUp"]);
+
 export interface SetSelectProps {
   /** The card field's text now. */
   readonly card: string;
@@ -221,10 +244,53 @@ export function SetSelect({
       ? SET_PICKER_LABELS.unavailable
       : SET_PICKER_LABELS.any;
   const selected = printings.find((p) => p.id === value);
+  // S2.12d6: whitespace alone is no card, as chosenPrinting and request() hold.
+  const needsCard = card.trim() === "";
+  const [dismissed, setDismissed] = useState(false);
+  if (!needsCard && dismissed) setDismissed(false);
+
+  // S2.12d7: while it needs a card nothing reaches Headless UI's handlers.
+  const block = (event: SyntheticEvent) => {
+    if (!needsCard) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const onKeyDownCapture = (event: ReactKeyboardEvent) => {
+    if (event.key === "Tab") {
+      // Headless UI cancels every key on an aria-disabled button; Tab goes
+      // to the browser, so focus moves on (S2.12 Deviation 6).
+      if (unavailable) event.stopPropagation();
+      return;
+    }
+    if (!needsCard) return;
+    if (event.key === "Escape") {
+      setDismissed(true);
+      return;
+    }
+    if (OPENING_KEYS.has(event.key)) block(event);
+  };
 
   return (
-    <Field className={className}>
+    <Field
+      className={className}
+      data-needs-card={needsCard || undefined}
+      data-tooltip-dismissed={(needsCard && dismissed) || undefined}
+      onPointerDownCapture={block}
+      onMouseDownCapture={block}
+      onClickCapture={block}
+      onKeyDownCapture={onKeyDownCapture}
+      onKeyUpCapture={(event) => {
+        if (OPENING_KEYS.has(event.key)) block(event);
+      }}
+      onMouseLeave={() => setDismissed(false)}
+      onBlur={() => setDismissed(false)}
+    >
       <Label className={labelClassName}>{SET_PICKER_LABELS.label}</Label>
+      {needsCard && (
+        <Description as="span" role="tooltip" className="mm-set-tooltip">
+          {UI_COPY.setNeedsCard}
+        </Description>
+      )}
       <Listbox value={selected?.id ?? ""} onChange={onChange}>
         {({ open }: { open: boolean }) => (
           <>

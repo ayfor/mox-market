@@ -826,7 +826,12 @@ describe("searching indicator (S2.7)", () => {
     expect(field.querySelector("[data-loading-indicator]")).toBe(
       indicators()[0],
     );
-    expect(indicators()[0].previousElementSibling).toBe(input());
+    // S2.12d1: it sits in the always-present clipping slot after the input.
+    const slot = indicators()[0].parentElement!;
+    expect(slot).toHaveClass("mm-combobox-indicator-slot");
+    expect(slot).toHaveAttribute("aria-hidden", "true");
+    expect(slot.parentElement).toBe(field);
+    expect(slot.previousElementSibling).toBe(input());
     expect(indicators()[0]).toHaveAttribute("aria-hidden", "true");
     expect(document.activeElement).toBe(input());
     expect(input()).toHaveValue("Esper");

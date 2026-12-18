@@ -6,7 +6,7 @@ import { CURRENCY_COPY } from "@/lib/copy/currency";
 import { LANDING_COPY } from "@/lib/copy/entry-points";
 import { FORM_LABELS, SET_PICKER_LABELS } from "@/lib/copy/result-labels";
 import { UI_COPY } from "@/lib/recommendation/ui-copy";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { describe, expect, test, vi } from "vitest";
 import { LandingForm } from "./landing-form";
@@ -99,6 +99,8 @@ describe("the landing page (T6, AC-2, AC-10)", () => {
       FORM_LABELS.pricePrefix,
       FORM_LABELS.submit,
       UI_COPY.submitHelper,
+      // S2.12: the Set picker's tooltip, rendered while the card is empty.
+      UI_COPY.setNeedsCard,
       "+",
       "◇",
       "+",
@@ -172,5 +174,50 @@ describe("the landing with a CAD preference and no rate (S2.9 critique)", () => 
     currencyState.preference = null;
     render(await LandingPage());
     expect(screen.queryByText(CURRENCY_COPY.unavailable)).toBeNull();
+  });
+});
+
+// S2.12 T11 (AC-2): typing in the card field never remounts the outlined gem
+// or changes its source, size or any attribute. Necessary, not sufficient:
+// the flicker was compositing (plan AC-1), so T13's frame check proves the
+// fix; this passes on main too (Deviation 2).
+describe("the gem is steady while typing (S2.12)", () => {
+  test("the same img node with the same attributes after each of 14 keystrokes; the wrap unchanged", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ data: ["Esper Sentinel"] })),
+    );
+    try {
+      const { container } = render(await LandingPage());
+      const wrap = container.querySelector(".landing-iso-gem-wrap")!;
+      const img = container.querySelector("img.landing-iso-gem")!;
+      const attributes = (el: Element) =>
+        Object.fromEntries([...el.attributes].map((a) => [a.name, a.value]));
+      const imgBefore = attributes(img);
+      // Headless UI may mark the wrap inert while the list is open (plan
+      // AC-1: no pixel changes from it), so its class is what must hold.
+      const wrapClass = wrap.className;
+      const childrenBefore = [...wrap.childNodes];
+      expect(imgBefore.src).toBe("/assets/iso-hex-gem.png");
+      const input = screen.getByRole("combobox", { name: "Card" });
+      const text = "Esper Sentinel";
+      for (let i = 1; i <= text.length; i++) {
+        fireEvent.change(input, { target: { value: text.slice(0, i) } });
+        const now = container.querySelector("img.landing-iso-gem");
+        expect(now).toBe(img);
+        expect(attributes(now!)).toEqual(imgBefore);
+        expect(container.querySelector(".landing-iso-gem-wrap")).toBe(wrap);
+        expect(wrap.className).toBe(wrapClass);
+        expect([...wrap.childNodes]).toEqual(childrenBefore);
+      }
+      expect(input).toHaveValue(text);
+      // With the suggestion list open, still the same node and attributes.
+      await screen.findByRole("listbox");
+      expect(container.querySelector("img.landing-iso-gem")).toBe(img);
+      expect(attributes(img)).toEqual(imgBefore);
+      expect([...wrap.childNodes]).toEqual(childrenBefore);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
