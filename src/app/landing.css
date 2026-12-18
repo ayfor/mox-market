@@ -86,8 +86,9 @@
   content: "";
   position: absolute;
   inset: 0;
-  backdrop-filter: blur(var(--glass-blur));
+  /* -webkit- first: Lightning CSS keeps only the last of the pair (S2.13d1). */
   -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
   background: var(--panel-art-tint);
   pointer-events: none;
 }

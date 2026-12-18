@@ -41,8 +41,9 @@
   border-radius: 6px;
   background: var(--glass-surface);
   border: 1px solid var(--glass-stroke-strong);
-  backdrop-filter: blur(var(--glass-blur));
+  /* -webkit- first: Lightning CSS keeps only the last of the pair (S2.13d1). */
   -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
   color: var(--fg-primary);
   font: 600 13px/1 var(--font-sans);
   cursor: pointer;

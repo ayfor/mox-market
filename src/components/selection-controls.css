@@ -37,8 +37,9 @@
      the label. Hover is the same stack with the Amethyst tint. */
   background: var(--glass-surface);
   border: 1px solid var(--glass-stroke-strong);
-  backdrop-filter: blur(var(--glass-blur));
+  /* -webkit- first: Lightning CSS keeps only the last of the pair (S2.13d1). */
   -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
   color: var(--fg-primary);
   font: var(--ts-body-md);
   text-align: left;
@@ -232,8 +233,8 @@
     gap: 4px;
     border-radius: var(--mox-radius-md);
     background: var(--glass-surface);
-    backdrop-filter: blur(var(--glass-blur));
     -webkit-backdrop-filter: blur(var(--glass-blur));
+    backdrop-filter: blur(var(--glass-blur));
   }
   .mm-finish-toggle {
     height: 44px;
