@@ -165,8 +165,8 @@ function single(value: string | string[] | undefined): {
 
 /**
  * The card path segment decoded exactly once, or null when its percent
- * encoding is malformed. Next 16.1.6 hands `params.card` over still encoded
- * ("Esper%20Sentinel"; checked on `next start`, S2.1d5).
+ * encoding is malformed. Next 16.5.3 hands `params.card` over still encoded
+ * ("Esper%20Sentinel"; checked on `next start`, S2.1d5 and S0.5 T9).
  */
 export function decodeCardSegment(segment: string): string | null {
   try {
