@@ -131,6 +131,9 @@ export const FEATURES = [
       /src\/lib\/copy\/currency/,
       /src\/app\/currency-rate/,
       /prisma\/reference-rates/,
+      // S2.14d10: the site's 404 page and its copy module.
+      /src\/app\/not-found/,
+      /src\/lib\/copy\/not-found/,
     ],
   ],
   [
