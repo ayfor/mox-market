@@ -29,6 +29,7 @@ const RATE = { rateE4: 14371, date: "2026-12-11" };
 const state = vi.hoisted(() => ({
   preference: null as "usd" | "cad" | null,
   rate: null as { rateE4: number; date: string } | null,
+  rateReads: 0,
 }));
 const calls = vi.hoisted(() => ({
   getCardByName: vi.fn(),
@@ -51,7 +52,10 @@ vi.mock("@/lib/evaluation/build-evaluation", async (original) => ({
 }));
 vi.mock("./currency-rate", () => ({
   readPreference: async () => state.preference,
-  todaysRate: () => Promise.resolve(state.rate),
+  todaysRate: () => {
+    state.rateReads += 1;
+    return Promise.resolve(state.rate);
+  },
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -75,6 +79,7 @@ let fetchSpy: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   state.preference = null;
   state.rate = null;
+  state.rateReads = 0;
   fetchSpy = vi.fn();
   vi.stubGlobal("fetch", fetchSpy);
   for (const fn of Object.values(calls)) fn.mockReset();
@@ -241,6 +246,58 @@ describe("the 404 page's currency selector (S2.14 T7, point e)", () => {
     expect(tree.props.currency).toBe("usd");
     expect(listTree.props.rateNotice).toBe(tree.props.rateNotice);
     expect(listTree.props.currency).toBe(tree.props.currency);
+  });
+});
+
+// Next renders the root not-found tree into every page's RSC payload (the
+// root layout's notFound slot), not only on a 404, so its render must add no
+// read that the other pages do not already make (critique S2.14-BR-1,
+// S2.14-SR1). The landing page reads the rate only for a CAD preference, so
+// the 404 page does the same: a USD or no-preference visitor causes no rate
+// read, and the provider gets a null rate (CAD shows unavailable on this
+// page only; Deviation 1, open for Josh).
+describe("the 404 page reads the rate only for a CAD preference (S2.14 T20, point g, AC-8)", () => {
+  test.each([
+    { preference: null, rate: RATE },
+    { preference: "usd", rate: RATE },
+  ] as const)(
+    "preference $preference: no rate read, a null rate, USD",
+    async ({ preference, rate }) => {
+      state.preference = preference;
+      state.rate = rate;
+      const tree = (await NotFound()) as React.ReactElement<{
+        currency: string;
+        rate: unknown;
+        rateNotice: boolean;
+      }>;
+      expect(state.rateReads).toBe(0);
+      expect(tree.props.rate).toBeNull();
+      expect(tree.props.currency).toBe("usd");
+      expect(tree.props.rateNotice).toBe(false);
+    },
+  );
+
+  test("preference cad: one read, as the landing page and every other page make", async () => {
+    state.preference = "cad";
+    state.rate = RATE;
+    const tree = (await NotFound()) as React.ReactElement<{
+      currency: string;
+      rate: unknown;
+    }>;
+    expect(state.rateReads).toBe(1);
+    expect(tree.props.rate).toEqual(RATE);
+    expect(tree.props.currency).toBe("cad");
+  });
+
+  test("no preference with a stored rate: CAD shows unavailable here, where /list streams the rate (Deviation 1)", async () => {
+    state.rate = RATE;
+    await renderTree(NotFound);
+    expect(await currencyState()).toEqual({
+      shown: "USD",
+      options: ["USD", `CAD${CURRENCY_COPY.unavailable}`],
+      cadDisabled: true,
+      cadReason: CURRENCY_COPY.unavailable,
+    });
   });
 });
 
