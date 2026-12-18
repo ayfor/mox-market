@@ -1,8 +1,20 @@
 # Mox Market
 
-**[Live site](https://mox-market.vercel.app)** (still serves V1 while V2 is built)
+**[Live site](https://mox-market.vercel.app)** (serves V2; every merge to `main` deploys to it)
 
-Mox Market answers one question about a Magic: The Gathering card: *is this asking price a good price?* V2 returns a **Buy / Fair / Wait** recommendation with a one-sentence reason built only from observed price facts. V2 is in progress: the engine contract, the test tooling and the migration baseline land first (story S1.1), and the live site keeps serving the V1 build until the V2 result page, attribution footer and entry points are on `main`.
+Mox Market answers one question about a Magic: The Gathering card: *is this asking price a good price?* You enter a card and an asking price. V2 returns a **Buy / Fair / Wait** recommendation with a one-sentence reason built only from observed price facts. V2 has been the live site since 2026-10-30.
+
+What is on `main` today:
+
+- `/` and `/evaluate` are the entry forms: a card name with autocomplete, an asking price and an optional set. Both submit to the result page.
+- `/[card]?price=&finish=` is the result page, computed and rendered on the server. It shows the recommendation, its reason, a graph of the stored price history with the asking price drawn as a line, and selectors for the printing and finish. When the price moved sharply, a notice under the recommendation states the move and its span in days.
+- Under the reason, a Disagree control sends optional feedback of up to 200 characters. A Server Action logs submitted checks to `recommendation_log`.
+- A Share button copies the result's canonical URL. Link previews are text only.
+- "Add to list" keeps a check in the browser's `localStorage`, up to 100 cards. `/list` shows the saved checks with a summary of counts and totals. The server stores no list.
+- A currency selector in the top bar shows amounts in USD or CAD. CAD uses the Bank of Canada daily rate that the daily cron stores.
+- `/sample` only redirects (307) to the demo link `/Esper%20Sentinel?price=74.99`.
+
+The V1 tracked-card dashboard is gone. Its two tables, `tracked_cards` and `price_snapshots`, remain as legacy tables. Only `GET /api/prices/history` still reads them, and no page calls it.
 
 Built by **Twin Spruce Studio** (`@tss/mox-market`).
 
@@ -50,13 +62,13 @@ docker compose up -d --wait db
 npx prisma migrate deploy
 ```
 
-This starts Postgres 16 and applies every migration in `prisma/migrations/`: `0000_baseline` (the V1 `tracked_cards` and `price_snapshots` tables) and `0001_price_history` (F0's `price_history`, `mtgjson_identifiers` and `price_sync_runs` tables and their enums). The price-history tables start empty, so every card reads `insufficient_data` until you load them with the MTGJson ingest's path B (see "MTGJson price history" below).
+This starts Postgres 16 and applies every migration in `prisma/migrations/`: `0000_baseline` (the legacy V1 `tracked_cards` and `price_snapshots` tables), `0001_price_history` (F0's `price_history`, `mtgjson_identifiers` and `price_sync_runs` tables and their enums), `0002_recommendation_log` (F5's `recommendation_log` table), `0003_reference_rates` (the `reference_rates` table for CAD amounts) and `0004_rls_legacy_tables` (row level security on the tables that still lacked it). Every table in `public` has row level security on. "Database and migrations" below has the detail. The price-history tables start empty, so every card reads `insufficient_data` until you load them with the MTGJson ingest's path B (see "MTGJson price history" below).
 
 ### Run
 
 ```bash
 npm run dev        # http://localhost:3000
-npm test           # Vitest: unit, component, integration and type tests
+npm test           # Vitest: unit (with type tests), component and integration projects
 npm run lint       # ESLint 9 flat config
 npm run build      # prisma generate + next build
 npm run test:report  # writes docs/test-report.md, grouped by feature
@@ -353,6 +365,8 @@ Path B writes to `POSTGRES_URL_NON_POOLING` and refuses any host but `localhost`
 
 After the bulk load, one Vercel cron keeps the history current: `vercel.json` calls `GET /api/prices/sync-mtgjson` daily at `0 17 * * *` (17:00 UTC, after MTGJson publishes the day's prices). The route (`src/app/api/prices/sync-mtgjson/route.ts`, `src/lib/mtgjson/sync.ts`) downloads `Meta.json` and `AllPricesToday.json.gz` into a per-run temporary directory, maps the day's TCGplayer retail prices through `mtgjson_identifiers` with the same parser, gate and integer-cent conversion as the bulk load, upserts them, prunes dates older than today − 30, and records one `cron` row in `price_sync_runs` (`ok`, `source_stale` when MTGJson has not published today's file, `budget_stop` over 450 MB, or `error`). Only an `ok` run counts as fresh for the result page.
 
+The same request also runs a reference-rate step (`src/lib/currency/rate-sync.ts`), concurrently with the price sync. It fetches the Bank of Canada FXUSDCAD observations and upserts them into `reference_rates`, which the CAD display reads. It deletes nothing, so a failed day keeps the last good rate. Its outcome is reported in the response body as `referenceRate` and never sets the HTTP status.
+
 The route is the one GET handler allowed to write (Standards' narrow cron exception), so it fails closed on `CRON_SECRET` before anything else runs:
 
 - `CRON_SECRET` unset, blank, the `.env.example` placeholder, or not a usable secret (surrounding whitespace such as a pasted newline, a character outside printable ASCII, or fewer than 32 characters): **500**, with no database query and no download. The function log names which.
@@ -393,8 +407,8 @@ The Vercel Firewall rule that denies V1's retired snapshot route stays in place 
 - **Next.js 16** (App Router) + React 19 + TypeScript, on **Node 22**
 - **Tailwind CSS 4** with the Mox jewel palette (`src/app/tokens.css`)
 - **Prisma 7** + Postgres (Supabase in production, Postgres 16 locally and in CI)
-- **Scryfall API** for card data and daily price estimates
-- **Vitest 4** + React Testing Library, **ESLint 9**, GitHub Actions CI
+- **Scryfall API** for card data and the current price; **MTGJson v5** for the stored price history (both TCGplayer-sourced); the **Bank of Canada** Valet API for the daily USD to CAD rate
+- **Vitest 4** + React Testing Library, **ESLint 9**, GitHub Actions CI (`lint + build + test`) and a smoke probe of the live site (`docs/runbooks/smoke-probe.md`)
 - **Vercel** hosting, with one daily cron (`/api/prices/sync-mtgjson`, 17:00 UTC)
 
 ## License
