@@ -15,6 +15,7 @@ import {
   SetSelect,
   useCardPrintings,
   type PrintingChoice,
+  type PrintingsLookup,
 } from "./set-select";
 
 const MH2: PrintingChoice = {
@@ -539,10 +540,12 @@ describe("needs a card (S2.12)", () => {
   /** The picker alone, with a fixed card text and a submit spy. */
   function Fixed({
     card,
+    lookup = null,
     onChange = () => {},
     onSubmit = () => {},
   }: {
     card: string;
+    lookup?: PrintingsLookup | null;
     onChange?: (printing: string) => void;
     onSubmit?: () => void;
   }) {
@@ -555,7 +558,7 @@ describe("needs a card (S2.12)", () => {
       >
         <SetSelect
           card={card}
-          lookup={null}
+          lookup={lookup}
           value=""
           onChange={onChange}
           className="mm-field mm-field--set"
@@ -632,6 +635,55 @@ describe("needs a card (S2.12)", () => {
     expect(fireEvent.keyDown(setButton(), { key: "Tab", shiftKey: true })).toBe(
       true,
     );
+  });
+
+  // Critique S212-REG-1: with a name typed the button is still aria-disabled
+  // until printings arrive, and Headless UI would cancel Tab there too; these
+  // are the states AC-3's tab order runs through on all three forms.
+  test.each<[string, PrintingsLookup | null]>([
+    ["no lookup yet", null],
+    ["Loading sets (debounce)", { name: "Esper Sentinel", status: "loading" }],
+    [
+      "Loading sets (fetching)",
+      { name: "Esper Sentinel", status: "loading", fetching: true },
+    ],
+    ["Sets unavailable", { name: "Esper Sentinel", status: "error" }],
+    ["no such card", { name: "Esper Sentinel", status: "missing" }],
+  ])(
+    "T4: with a name typed and %s, the button is aria-disabled and Tab and Shift+Tab are left to the browser (critique S212-REG-1)",
+    (_name, lookup) => {
+      render(<Fixed card="Esper Sentinel" lookup={lookup} />);
+      expect(wrapper()).not.toHaveAttribute("data-needs-card");
+      expect(setButton()).toHaveAttribute("aria-disabled", "true");
+      setButton().focus();
+      expect(fireEvent.keyDown(setButton(), { key: "Tab" })).toBe(true);
+      expect(
+        fireEvent.keyDown(setButton(), { key: "Tab", shiftKey: true }),
+      ).toBe(true);
+    },
+  );
+
+  // Critique A11Y-2: a tooltip shown by hover while focus is elsewhere is
+  // still dismissed by Escape (WCAG 1.4.13), and only while hovered.
+  test("T5: Escape anywhere dismisses a hovered tooltip while focus is in another field; not when it is not hovered (critique A11Y-2)", () => {
+    render(
+      <>
+        <input aria-label="Elsewhere" />
+        <Fixed card="" />
+      </>,
+    );
+    const elsewhere = screen.getByRole("textbox", { name: "Elsewhere" });
+    elsewhere.focus();
+    fireEvent.keyDown(elsewhere, { key: "Escape" });
+    expect(wrapper()).not.toHaveAttribute("data-tooltip-dismissed");
+    fireEvent.mouseEnter(wrapper());
+    fireEvent.keyDown(elsewhere, { key: "Escape" });
+    expect(wrapper()).toHaveAttribute("data-tooltip-dismissed");
+    expect(elsewhere).toHaveFocus();
+    fireEvent.mouseLeave(wrapper());
+    expect(wrapper()).not.toHaveAttribute("data-tooltip-dismissed");
+    fireEvent.keyDown(elsewhere, { key: "Escape" });
+    expect(wrapper()).not.toHaveAttribute("data-tooltip-dismissed");
   });
 
   test("T5: Escape dismisses the tooltip (data-tooltip-dismissed) and keeps the description; blur and mouseleave clear it", () => {

@@ -282,6 +282,28 @@ describe("the Set picker's needs-card tooltip (S2.12 T12)", () => {
     ).toBe("6px");
   });
 
+  // Critique A11Y-1: on touch the tooltip, shown by the tap's sticky hover,
+  // sits over the price row at phone widths; it must never swallow a tap.
+  test("on touch (hover: none) the tooltip lets taps through to the field it covers (critique A11Y-1)", () => {
+    expect(
+      declared(CSS, ".mm-set-tooltip", ["@media (hover: none)"])[
+        "pointer-events"
+      ],
+    ).toBe("none");
+    expect(declared(CSS, ".mm-set-tooltip")["pointer-events"]).toBeUndefined();
+  });
+
+  // Critique S212-FLICKER-1: the Set lookup's indicator (S2.7d8) spins inside
+  // the button; the button clips its own content so that animated layer has a
+  // clipping ancestor (as S2.12d1's slot gives the card field's) and the gem
+  // is never re-layered. Its own outline is not clipped by its overflow.
+  test("the Set button clips its content, so its loading indicator's layer is bounded, without contain (critique S212-FLICKER-1)", () => {
+    const button = declared(CSS, ".mm-selector-button.mm-set-button");
+    expect(button.overflow).toBe("clip");
+    expect(button.contain).toBeUndefined();
+    expect(button["overflow-clip-margin"]).toBeUndefined();
+  });
+
   test("the needs-card button looks disabled as [data-disabled] does: opacity 0.5, not-allowed", () => {
     const look = declared(
       CSS,

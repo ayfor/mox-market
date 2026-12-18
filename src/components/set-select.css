@@ -10,6 +10,13 @@
 
 .mm-selector-button.mm-set-button {
   height: 44px;
+  /* Critique S212-FLICKER-1: the Set lookup's indicator (S2.7d8) spins in
+     here. Clipping the button's content gives that animated layer a
+     clipping ancestor, as S2.12d1's slot does for the card field's, so the
+     landing gem is never re-layered when the lookup starts on the card
+     field's blur. The button's own outline (its focus ring) is not clipped
+     by its overflow. */
+  overflow: clip;
 }
 
 /* S2.7d8: the loading indicator sits beside the chevron, the value keeping
@@ -97,4 +104,13 @@
 [data-needs-card][data-tooltip-dismissed] > .mm-set-tooltip {
   visibility: hidden;
   opacity: 0;
+}
+/* Critique A11Y-1: on touch the tooltip shows through the tap's sticky
+   hover, and at phone widths it sits over the price row. It lets every tap
+   through, so the price field it covers still takes focus, and that tap
+   moves the hover away and hides it. */
+@media (hover: none) {
+  .mm-set-tooltip {
+    pointer-events: none;
+  }
 }

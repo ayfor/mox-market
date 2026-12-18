@@ -32,7 +32,10 @@
 // own Field as a Headless UI Description, so it is also the button's
 // accessible description. CSS shows it on hover and focus, so the server
 // HTML and the hydrated page agree; Escape hides it until the pointer leaves
-// or focus moves (WCAG 1.4.13). Capture-phase guards keep the list shut and
+// or focus moves (WCAG 1.4.13), from inside the picker or, while the pointer
+// is over it, from any field (critique A11Y-2). On touch it lets taps through
+// (critique A11Y-1), and the button clips its own content so S2.7's Set
+// indicator never re-layers the landing gem (critique S212-FLICKER-1). Capture-phase guards keep the list shut and
 // Enter from submitting. While the button is aria-disabled Headless UI
 // prevents every key's default, Tab included, so the wrapper lets Tab pass
 // to the browser instead and focus moves on (S2.12 Deviation 6).
@@ -248,6 +251,18 @@ export function SetSelect({
   const needsCard = card.trim() === "";
   const [dismissed, setDismissed] = useState(false);
   if (!needsCard && dismissed) setDismissed(false);
+  // Critique A11Y-2: a tooltip shown by hover while focus is in another
+  // field is dismissed by Escape too, so Escape is heard on the document
+  // while the pointer is over the picker (WCAG 1.4.13).
+  const [hovered, setHovered] = useState(false);
+  useEffect(() => {
+    if (!needsCard || !hovered) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDismissed(true);
+    };
+    document.addEventListener("keydown", onEscape);
+    return () => document.removeEventListener("keydown", onEscape);
+  }, [needsCard, hovered]);
 
   // S2.12d7: while it needs a card nothing reaches Headless UI's handlers.
   const block = (event: SyntheticEvent) => {
@@ -282,7 +297,11 @@ export function SetSelect({
       onKeyUpCapture={(event) => {
         if (OPENING_KEYS.has(event.key)) block(event);
       }}
-      onMouseLeave={() => setDismissed(false)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => {
+        setHovered(false);
+        setDismissed(false);
+      }}
       onBlur={() => setDismissed(false)}
     >
       <Label className={labelClassName}>{SET_PICKER_LABELS.label}</Label>
