@@ -19,6 +19,10 @@
 // The price field keeps its "$" while the user types (Vercel comment
 // PgoXfkalOERL): CurrencyPrefix draws it outside the input's value, and
 // the placeholder is the rest of "$ Price".
+//
+// S2.12 (AC-3, S2.12d3; Vercel comment 4CT4l623yXZd): the fields run card,
+// price, Set, then Evaluate, in the markup, so visual and tab order agree;
+// the Set picker stays aria-disabled with its tooltip until a card is typed.
 import { CardCombobox } from "@/components/card-combobox";
 import { CurrencyPrefix, withoutTypedSign } from "@/components/currency-prefix";
 import { useCurrency } from "@/components/currency-provider";
@@ -113,16 +117,6 @@ export function LandingForm() {
           onCommit={printings.request}
         />
       </div>
-      <SetSelect
-        card={card}
-        lookup={printings.lookup}
-        value={printing}
-        onChange={(next) => setSetChoice(setChoiceFor(card, next))}
-        onRequest={() => printings.request(card)}
-        className="landing-form-set"
-        labelClassName="landing-form-set-label"
-        optionsClassName="mm-selector-options mm-set-options mm-set-options--above"
-      />
       <CurrencyPrefix className="landing-form-price">
         <input
           className="landing-form-input"
@@ -141,6 +135,16 @@ export function LandingForm() {
           }}
         />
       </CurrencyPrefix>
+      <SetSelect
+        card={card}
+        lookup={printings.lookup}
+        value={printing}
+        onChange={(next) => setSetChoice(setChoiceFor(card, next))}
+        onRequest={() => printings.request(card)}
+        className="landing-form-set"
+        labelClassName="landing-form-set-label"
+        optionsClassName="mm-selector-options mm-set-options mm-set-options--above"
+      />
       <button
         className="landing-form-submit"
         type="submit"

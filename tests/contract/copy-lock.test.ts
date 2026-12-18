@@ -614,6 +614,8 @@ describe("every locked sentence has one home (T19, C1.54)", () => {
       "Your list is empty. Check a card and add it here.",
       "Checked over a day ago. Prices may have moved.",
       "This list will not be saved after you close this tab.",
+      // S2.12 T2: the Set picker's prompt (Josh, 2026-12-17, "Approved").
+      "Enter a card name to choose a set.",
     ]) {
       expect(LOCKED.has(copyKey(sentence)), sentence).toBe(true);
     }
@@ -626,6 +628,7 @@ describe("every locked sentence has one home (T19, C1.54)", () => {
       "disagreeThanks",
       "disagreeRateLimited",
       "disagreeFieldLabel",
+      "setNeedsCard",
     ] as const) {
       expect(LOCKED.get(copyKey(uiCopyModule.UI_COPY[key])), key).toBe(
         "src/lib/recommendation/ui-copy.ts",

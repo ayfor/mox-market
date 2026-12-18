@@ -12,8 +12,11 @@
 // the result page's ResultField it tells the slot when the card field no
 // longer holds the URL's card (a miss message hides, S2.4 ADV-4), and after
 // an ambiguous miss the card field offers suggestions on focus (S2.4 ADV-7).
-// The optional Set picker (UI patch 2026-10-30) sits beside the card field:
-// a chosen set adds its printing to the href. On the result page it starts
+// The optional Set picker (UI patch 2026-10-30) sits after the price field
+// (S2.12 AC-3, S2.12d3; Josh's ruling 3, 2026-12-17), so the fields run card,
+// price, Set, then Evaluate in markup, visual and tab order alike, and it
+// stays aria-disabled with its tooltip until a card is typed. A chosen set
+// adds its printing to the href. On the result page it starts
 // at the URL's printing (review UI-4), so a price-only resubmit keeps the
 // shown printing, and a selector switch moves it to the new URL printing;
 // with no printing in the URL it reads "Any set". The prefilled card's sets
@@ -248,15 +251,6 @@ export function EntryForm({
             onCommit={requestPrintings}
           />
         </div>
-        <SetSelect
-          card={card}
-          lookup={printings.lookup}
-          value={printing}
-          onChange={(next) => setSetChoice(setChoiceFor(card, next))}
-          onRequest={() => requestPrintings(card)}
-          className="mm-field mm-field--set"
-          labelClassName="mm-field-label"
-        />
         <div className="mm-field mm-field--price">
           <label className="mm-field-label" htmlFor={priceId}>
             {FORM_LABELS.price}
@@ -278,6 +272,15 @@ export function EntryForm({
             />
           </CurrencyPrefix>
         </div>
+        <SetSelect
+          card={card}
+          lookup={printings.lookup}
+          value={printing}
+          onChange={(next) => setSetChoice(setChoiceFor(card, next))}
+          onRequest={() => requestPrintings(card)}
+          className="mm-field mm-field--set"
+          labelClassName="mm-field-label"
+        />
         <div className="mm-field mm-field--btn">
           <button
             type="submit"

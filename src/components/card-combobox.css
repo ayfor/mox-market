@@ -17,15 +17,28 @@
 .mm-combobox-field > .landing-form-input {
   padding-inline-end: calc(var(--loading-indicator-size) + 20px);
 }
-/* Centred without a transform, so the spin's rotate is the only one. On
-   the white fields the arc takes the light-field placeholder (5.16:1) and
-   the track its light-ground stroke, so a still ring under reduced motion
-   still reads as a ring (critique A11Y-1). */
-.mm-combobox-field > .mm-loading-indicator {
+/* S2.12d1: the indicator's slot, always rendered, where the indicator sat.
+   It clips, so the spinning indicator's composited layer has a clipping
+   ancestor the indicator's size: its mount and unmount no longer re-layer
+   what paints after the form (the landing's outlined gem flickered, AC-1).
+   The clip is on the slot, never on .mm-combobox-field, so the input's
+   focus ring is never clipped. Centred without a transform, so the spin's
+   rotate is the only one. */
+.mm-combobox-indicator-slot {
   position: absolute;
   inset-block: 0;
   inset-inline-end: 12px;
+  display: flex;
+  width: var(--loading-indicator-size);
+  height: var(--loading-indicator-size);
   margin-block: auto;
+  overflow: clip;
+  pointer-events: none;
+}
+/* On the white fields the arc takes the light-field placeholder (5.16:1)
+   and the track its light-ground stroke, so a still ring under reduced
+   motion still reads as a ring (critique A11Y-1). */
+.mm-combobox-indicator-slot > .mm-loading-indicator {
   border-color: var(--stroke-strong-on-light);
   border-top-color: var(--fg-placeholder-on-light);
 }
@@ -67,7 +80,10 @@
    target below 768 px. */
 @media (max-width: 767px) {
   /* S2.7d10: the entry form's field is glass here (S2.6d8). */
-  .mm-combobox-field > .mm-input ~ .mm-loading-indicator {
+  .mm-combobox-field
+    > .mm-input
+    ~ .mm-combobox-indicator-slot
+    > .mm-loading-indicator {
     border-color: var(--glass-stroke-strong);
     border-top-color: var(--fg-secondary);
   }

@@ -147,19 +147,23 @@
 
 /* With the Set picker the one-line row needs about 960 px of viewport to
    keep the card field at 240 px or more (review UI-2), so below that the
-   row wraps: the card and the set each take a full line, then the price
-   and the button share one. */
+   row wraps: the card takes a full line, then the price, the set and the
+   button share one, in that order (S2.12 AC-3, S2.12d3). The set keeps its
+   shrinking basis there. */
 @media (max-width: 960px) {
   .mm-form-row {
     flex-wrap: wrap;
   }
-  .mm-field--grow,
-  .mm-field--set {
+  .mm-field--grow {
     flex: 1 1 100%;
   }
   .mm-field--price {
     flex: 1 1 auto;
     width: auto;
+  }
+  .mm-field--set {
+    flex: 0 1 200px;
+    min-width: 140px;
   }
 }
 
@@ -167,8 +171,8 @@
    MOBILE (S2.5 AC-3, AC-5, AC-16; Figma 261:34, Evaluate A "stacked
    form"). One breakpoint (S2.5d2); the 960 px wrap above stays, since
    768 to 960 px depends on it. The panel's chrome falls away and the
-   fields stack full width: Card, Set, Your price, then a full-width
-   48 px Evaluate. Inputs take the dark glass treatment at 16 px, so iOS
+   fields stack full width: Card, Your price, Set, then a full-width
+   48 px Evaluate (S2.12 AC-3). Inputs take the dark glass treatment at 16 px, so iOS
    Safari never zooms on focus.
    ───────────────────────────────────────────────────────── */
 @media (max-width: 767px) {

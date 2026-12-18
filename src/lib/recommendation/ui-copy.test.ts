@@ -9,7 +9,7 @@ import { MAX_ASKING_PRICE_CENTS, MIN_ASKING_PRICE_CENTS } from "./limits";
 import { FINISH_LABELS, UI_COPY } from "./ui-copy";
 
 describe("UI_COPY is F1's UI-strings table (T14)", () => {
-  test("every string equals F1's text, 21 keys (S2.5 AC-14 adds printingChip; S5.2 T14 adds the five disagree strings)", () => {
+  test("every string equals F1's text, 22 keys (S2.5 AC-14 adds printingChip; S5.2 T14 adds the five disagree strings; S2.12 T1 adds setNeedsCard)", () => {
     expect(UI_COPY).toStrictEqual({
       errorPanel: "Couldn't reach price data — try again.",
       submitHelper: "Enter a card and a price.",
@@ -32,8 +32,14 @@ describe("UI_COPY is F1's UI-strings table (T14)", () => {
       disagreeRateLimited: "Too many reports \u2014 try again later",
       disagreeFieldLabel: "Reason (optional)",
       disagreeSubmit: "Send",
+      setNeedsCard: "Enter a card name to choose a set.",
     });
-    expect(Object.keys(UI_COPY)).toHaveLength(21);
+    expect(Object.keys(UI_COPY)).toHaveLength(22);
+  });
+
+  test("the Set picker's prompt is Josh's wording, with no em dash (S2.12 T1; ruled 2026-12-17: \"Approved\")", () => {
+    expect(UI_COPY.setNeedsCard).toBe("Enter a card name to choose a set.");
+    expect(UI_COPY.setNeedsCard).not.toContain("\u2014");
   });
 
   test("the Disagree form's field label and submit are Josh's wording (S5.2 Deviation 1, ruled 2026-12-13)", () => {

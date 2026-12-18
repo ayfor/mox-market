@@ -256,7 +256,7 @@ describe("tokens only and contrast (T4, AC-7)", () => {
   test("on the white card fields the track shows as the glass track does on glass, and the arc stands out from it", () => {
     const white = declared(
       COMBOBOX_CSS,
-      ".mm-combobox-field > .mm-loading-indicator",
+      ".mm-combobox-indicator-slot > .mm-loading-indicator",
     );
     expect(white["border-color"]).toBe("var(--stroke-strong-on-light)");
     const track = paint([colourOf(white["border-color"])], WHITE);
@@ -279,7 +279,7 @@ describe("tokens only and contrast (T4, AC-7)", () => {
     expect(
       declared(
         COMBOBOX_CSS,
-        ".mm-combobox-field > .mm-input ~ .mm-loading-indicator",
+        ".mm-combobox-field > .mm-input ~ .mm-combobox-indicator-slot > .mm-loading-indicator",
         [MOBILE],
       )["border-color"],
     ).toBe("var(--glass-stroke-strong)");
@@ -287,14 +287,15 @@ describe("tokens only and contrast (T4, AC-7)", () => {
 
   test("each context takes its arc: white fields the light placeholder, MOBILE's glass .mm-input the secondary", () => {
     expect(
-      declared(COMBOBOX_CSS, ".mm-combobox-field > .mm-loading-indicator")[
-        "border-top-color"
-      ],
+      declared(
+        COMBOBOX_CSS,
+        ".mm-combobox-indicator-slot > .mm-loading-indicator",
+      )["border-top-color"],
     ).toBe("var(--fg-placeholder-on-light)");
     expect(
       declared(
         COMBOBOX_CSS,
-        ".mm-combobox-field > .mm-input ~ .mm-loading-indicator",
+        ".mm-combobox-field > .mm-input ~ .mm-combobox-indicator-slot > .mm-loading-indicator",
         [MOBILE],
       )["border-top-color"],
     ).toBe("var(--fg-secondary)");

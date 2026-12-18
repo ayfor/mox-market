@@ -490,9 +490,14 @@ describe("Set picker on phones (T17, AC-16)", () => {
     }
   });
 
-  test("below 768 px the landing Set picker takes a full row with its label in flow", () => {
-    expect(landing(".landing-form-set").flex).toBe("1 1 100%");
+  test("below 768 px the price takes a full row, then the landing Set picker shares one with Evaluate, its label in flow and its button 48 px (S2.12 T12)", () => {
+    expect(landing(".landing-form-price").flex).toBe("1 1 100%");
+    expect(landing(".landing-form-set").flex).toBe("1 1 0");
     expect(landing(".landing-form-set-label").position).toBe("static");
+    expect(
+      landing(".landing-form-set .mm-selector-button.mm-set-button").height,
+    ).toBe("48px");
+    expect(landing(".landing-form-submit").height).toBe("48px");
   });
 });
 

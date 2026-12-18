@@ -369,7 +369,8 @@
 
 /* The optional Set picker: the result page's selector look on the dark
    section, 44 px tall, its visible label above it, out of the flex row so
-   the designed row never moves. */
+   the designed row never moves. S2.12 (AC-3, S2.12d4): it follows the
+   price, card, price, Set, Evaluate, at the same slot widths. */
 .landing-form {
   align-items: center;
 }
@@ -377,6 +378,10 @@
   position: relative;
   flex: 0 0 150px;
   min-width: 0;
+}
+/* The needs-card tooltip clears the label above the button (S2.12d9). */
+.landing-form-set[data-needs-card] {
+  --set-tooltip-gap: 24px;
 }
 .landing-form-set-label {
   position: absolute;
@@ -461,9 +466,10 @@
    in DOM order: the wordmark panel, the ruby band, the prompt and the form,
    then the site footer. Panels drop the 660 × 804 aspect and the absolute
    layout and size to their content; decorations hide; the scale is off.
-   The form keeps the Set picker on its own full-width row between the card
-   field and the price row (S2.5d5), and the budget fits the Evaluate button
-   inside a 390 × 664 viewport (S2.5d4).
+   The form runs card, then price, each on its own row, then the Set picker
+   beside Evaluate (S2.12d5, AC-3; it replaces S2.5d5's Set row between the
+   card and the price), and the budget still fits the Evaluate button inside
+   a 390 × 664 viewport (S2.5d4).
    ───────────────────────────────────────────────────────── */
 @media (max-width: 768px) {
   .landing-page {
@@ -576,8 +582,9 @@
     letter-spacing: -0.01em;
   }
 
-  /* The form: the card field, the Set picker (label in flow above a 44 px
-     button), then the price and Evaluate on one row. */
+  /* The form (S2.12d5): the card field, the price, then the Set picker
+     (label in flow above a 48 px button) and Evaluate on one row, their
+     bottoms aligned. */
   .landing-form {
     position: relative;
     inset: auto;
@@ -585,24 +592,30 @@
     align-items: flex-end;
     gap: 10px;
   }
-  .landing-form-card,
-  .landing-form-set {
+  .landing-form-card {
     flex: 1 1 100%;
   }
   .landing-form-set {
     display: flex;
+    flex: 1 1 0;
     flex-direction: column;
     gap: 6px;
   }
+  .landing-form-set[data-needs-card] {
+    --set-tooltip-gap: 6px;
+  }
   .landing-form-set-label {
     position: static;
+  }
+  .landing-form-set .mm-selector-button.mm-set-button {
+    height: 48px;
   }
   .landing-form-input {
     height: 48px;
     font-size: 16px;
   }
   .landing-form-price {
-    flex: 1 1 0;
+    flex: 1 1 100%;
     min-width: 0;
     --currency-font: 400 16px/1 var(--font-sans);
   }

@@ -130,11 +130,11 @@ describe("currency-prefix.css", () => {
     expect(entry["--currency-colour"]).toBe("var(--mox-grey-olive)");
   });
 
-  test("the landing wrapper takes the price field's 110 px flex slot, and the phone row's share", () => {
+  test("the landing wrapper takes the price field's 110 px flex slot, and a full row on phones (S2.12 T12)", () => {
     expect(declared(LANDING, ".landing-form-price").flex).toBe("0 0 110px");
     expect(
       declared(LANDING, ".landing-form-price", [LANDING_MOBILE]).flex,
-    ).toBe("1 1 0");
+    ).toBe("1 1 100%");
     expect(LANDING).not.toMatch(/\.landing-form-input\.price\s*\{/);
   });
 });
