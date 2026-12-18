@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
+import { GLASS_BLUR_ORDER_COMMENT } from "../../tests/helpers/glass-blur-comment";
 import {
   extractRules,
   LITERAL_COLOUR,
@@ -98,7 +99,7 @@ describe("add-to-list-action.css (T10)", () => {
     }
   });
 
-  test("the price dock, the skeleton and S7.1's components are unchanged from origin/main", () => {
+  test("the price dock component, the skeleton and S7.1's components are unchanged from origin/main", () => {
     let diff: string;
     try {
       diff = execFileSync(
@@ -109,7 +110,6 @@ describe("add-to-list-action.css (T10)", () => {
           "origin/main",
           "--",
           "src/components/price-dock.tsx",
-          "src/components/price-dock.css",
           "src/app/[card]/panel-skeleton.tsx",
           "src/components/result-actions.tsx",
           "src/components/share-action.tsx",
@@ -122,5 +122,31 @@ describe("add-to-list-action.css (T10)", () => {
       return;
     }
     expect(diff.trim()).toBe("");
+  });
+
+  // S2.13d5: S2.13 reorders the blur pair in price-dock.css (-webkit- first,
+  // so Lightning CSS keeps both forms). That reorder and its comment are the
+  // only change this guard allows there; any other changed line fails.
+  test("price-dock.css differs from origin/main only by S2.13's reordered blur pair", () => {
+    let diff: string;
+    try {
+      diff = execFileSync(
+        "git",
+        ["diff", "-U0", "origin/main", "--", "src/components/price-dock.css"],
+        { cwd: path.resolve(__dirname, "..", ".."), encoding: "utf8" },
+      );
+    } catch {
+      return;
+    }
+    const allowed = new Set([
+      "backdrop-filter: blur(var(--glass-blur));",
+      "-webkit-backdrop-filter: blur(var(--glass-blur));",
+      GLASS_BLUR_ORDER_COMMENT,
+    ]);
+    const changed = diff
+      .split("\n")
+      .filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l))
+      .map((l) => l.slice(1).trim());
+    expect(changed.filter((l) => !allowed.has(l))).toEqual([]);
   });
 });
