@@ -11,8 +11,10 @@ import {
   ESPER_PRINTS_PAGE_1,
   ESPER_PRINTS_PAGE_2,
   ESPER_SENTINEL_PRINTS,
+  H2R_4_ID,
   MH2_12_ID,
   scryfallCard,
+  SLD_2123_ID,
 } from "@/lib/__fixtures__/esper-sentinel-prints";
 import { CURRENCY_COPY } from "@/lib/copy/currency";
 import { RECOMMENDATION_DISCLAIMER, SOURCE_LABEL } from "@/lib/copy/legal";
@@ -185,6 +187,12 @@ const EXPECTED: Record<
     reason: "9% below market.",
     notices: [],
   },
+  "CHOSEN-FOIL-ONLY": {
+    recommendation: "buy",
+    confidence: "high",
+    reason: "10% below market.",
+    notices: [],
+  },
 };
 
 const ERROR_PANEL = "Couldn't reach price data — try again.";
@@ -232,7 +240,7 @@ const queryOf = (fixture: VerdictFixture): EvaluationQuery => {
     askingPriceCents: Math.round(fixture.args.price * 100),
     finish: fixture.args.finish ?? "normal",
     finishFromUrl: fixture.args.finish !== undefined,
-    printing: null,
+    printing: fixture.args.printing ?? null,
     currency: { price: cur, display: cur },
   };
 };
@@ -405,6 +413,36 @@ describe("evaluate_price matches the page's data path (T7, AC-3, AC-4)", () => {
     expect(cad.askingPriceCents).toBe(5400);
   });
 
+  test("a chosen foil-only printing with no finish is evaluated as foil, as the page does (PAR-1)", async () => {
+    const fixture = verdictNamed("CHOSEN-FOIL-ONLY");
+    const out = structured(
+      await evaluatePrice(fixture.args, ctx(), depsFor(fixture)),
+    );
+    expect(out.printing.id).toBe(SLD_2123_ID);
+    expect(out.printing.setCode).toBe("SLD");
+    expect(out.printing.finish).toBe("foil");
+    expect(out.url).toContain(`finish=foil&printing=${SLD_2123_ID}`);
+    const evaluation = ok(
+      await buildEvaluation(queryOf(fixture), evaluationDepsOf(fixture)),
+    );
+    expect(evaluation.printing.id).toBe(SLD_2123_ID);
+    expect(evaluation.appliedFinish).toBe("foil");
+  });
+
+  test("a chosen non-default printing is the one evaluated (PAR-1)", async () => {
+    const out = structured(
+      await evaluatePrice(
+        { card: "Esper Sentinel", price: 54, printing: H2R_4_ID },
+        ctx(),
+        depsFor(verdictNamed("BUY")),
+      ),
+    );
+    expect(out.printing.id).toBe(H2R_4_ID);
+    expect(out.printing.setCode).toBe("H2R");
+    expect(out.printing.finish).toBe("normal");
+    expect(out.url).toContain(`printing=${H2R_4_ID}`);
+  });
+
   test("FOIL-FALLBACK evaluates the normal finish", async () => {
     const fixture = verdictNamed("FOIL-FALLBACK");
     const out = structured(
@@ -483,6 +521,7 @@ describe("the text block (T10, AC-3, S12.1d12)", () => {
         "Buy (High confidence)",
         "9% below market.",
         "Market price: $59.17",
+        "Printing: Esper Sentinel, Modern Horizons 2 (MH2) · #12, Normal",
         "Market price via Scryfall (TCGplayer), updated daily",
         RECOMMENDATION_DISCLAIMER,
         out.url,
@@ -493,8 +532,23 @@ describe("the text block (T10, AC-3, S12.1d12)", () => {
   test("INSUFFICIENT: no headline and no market line", async () => {
     const { text, out } = await textOf("INSUFFICIENT");
     expect(text).toBe(
-      [out.reason, SOURCE_LABEL, RECOMMENDATION_DISCLAIMER, out.url].join("\n"),
+      [
+        out.reason,
+        "Printing: Esper Sentinel, Modern Horizons 2 (MH2) · #12, Normal",
+        SOURCE_LABEL,
+        RECOMMENDATION_DISCLAIMER,
+        out.url,
+      ].join("\n"),
     );
+  });
+
+  test("a chosen printing is named in the text, for clients that read only content (P2)", async () => {
+    const { text, out } = await textOf("CHOSEN-FOIL-ONLY");
+    const line =
+      "Printing: Esper Sentinel, Secret Lair Drop (SLD) · #2123, Foil";
+    expect(text.split("\n")).toContain(line);
+    expect(line).toContain(out.printing.setCode);
+    expect(line).toContain(`#${out.printing.collectorNumber}`);
   });
 
   test("SHOCK and FOIL-FALLBACK: the notice follows the reason", async () => {

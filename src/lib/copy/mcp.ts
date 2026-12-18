@@ -35,6 +35,12 @@ export const MCP_COPY = Object.freeze({
   printingHint: "A printing is an id from find_printings.",
   /** The text block's market line, the page's money formatter filling it. */
   marketLine: "Market price: {price}",
+  /**
+   * The text block's printing line (review P2): the card, the page's
+   * printing line and the applied finish, so a client that reads only
+   * content knows which printing was priced.
+   */
+  printingLine: "Printing: {name}, {printing}, {finish}",
   /** The 413 body's message, worded as the MCP library words its own. */
   payloadTooLarge:
     "Payload Too Large: Request body must not exceed {bytes} bytes",

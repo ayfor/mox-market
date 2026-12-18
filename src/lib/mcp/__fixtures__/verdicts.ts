@@ -9,6 +9,7 @@ import {
   ESPER_SENTINEL_PRINTS,
   MH2_12_ID,
   scryfallCard,
+  SLD_2123_ID,
 } from "@/lib/__fixtures__/esper-sentinel-prints";
 import type { EvaluationDeps } from "@/lib/evaluation/build-evaluation";
 import {
@@ -91,6 +92,8 @@ export interface VerdictFixture {
     price: number;
     currency?: "usd" | "cad";
     finish?: "normal" | "foil";
+    /** A printing id, as find_printings lists it (W2). */
+    printing?: string;
   };
   readonly named: () => ScryfallCard;
   readonly printings: () => ScryfallCard[];
@@ -166,6 +169,16 @@ export const VERDICTS: readonly VerdictFixture[] = [
     printings: () => [...ESPER_SENTINEL_PRINTS],
     reader: () => fixtureReader(),
     rate: rateOk,
+  },
+  {
+    // W2 (PAR-1): a printing chosen from find_printings with no finish. The
+    // SLD print is foil-only, so the page evaluates it as foil (ruling
+    // 2026-11-03), not as a normal it does not offer.
+    name: "CHOSEN-FOIL-ONLY",
+    args: { card: "Esper Sentinel", price: 37, printing: SLD_2123_ID },
+    named: () => NAMED,
+    printings: () => [...ESPER_SENTINEL_PRINTS],
+    reader: () => fixtureReader(),
   },
 ];
 

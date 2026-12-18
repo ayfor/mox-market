@@ -14,6 +14,10 @@ import "server-only";
 //      rebuilt request with the same URL, method, headers, text and signal.
 //   4. The handler, created on the first enabled request. Every other
 //      method reaches it too, and it answers 405 (Allow: POST).
+// A body stream that fails mid-read (a client reset) is a bare no-store 400,
+// and a throw from the library a bare no-store 500, each logged once by
+// event name and safe codes, so no stack reaches the logs (review SEC-2,
+// AC-13).
 import { MCP_COPY } from "@/lib/copy/mcp";
 import { MCP_MAX_BODY_BYTES } from "@/lib/ops/limits";
 import { fillTemplate } from "@/lib/recommendation/copy";
@@ -40,8 +44,10 @@ export interface McpRouteDeps extends McpDeps {
   readonly createHandler?: (deps: McpDeps) => McpHttpHandler;
 }
 
-const notFound = () =>
-  new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+const bare = (status: number) =>
+  new Response(null, { status, headers: { "Cache-Control": "no-store" } });
+
+const notFound = () => bare(404);
 
 const payloadTooLarge = () =>
   Response.json(
@@ -82,12 +88,23 @@ export function createMcpRoute(deps: McpRouteDeps): McpHttpHandler {
 
     let forwarded = request;
     if (request.method === "POST") {
-      const body = await readRequestBody(request, MCP_MAX_BODY_BYTES);
+      let body: Awaited<ReturnType<typeof readRequestBody>>;
+      try {
+        body = await readRequestBody(request, MCP_MAX_BODY_BYTES);
+      } catch (error) {
+        deps.log("mcp_request_failed", error);
+        return bare(400);
+      }
       if (body.tooLarge) return payloadTooLarge();
       forwarded = rebuilt(request, body.text);
     }
 
     handler ??= (deps.createHandler ?? createMoxMcpHandler)(deps);
-    return handler(forwarded);
+    try {
+      return await handler(forwarded);
+    } catch (error) {
+      deps.log("mcp_request_failed", error);
+      return bare(500);
+    }
   };
 }

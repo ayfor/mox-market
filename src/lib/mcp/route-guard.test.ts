@@ -308,3 +308,64 @@ describe("the body cap (T4, Deviation 6)", () => {
     expect(response.status).toBe(200);
   });
 });
+
+describe("a failing request stream (review SEC-2, AC-13)", () => {
+  /** A POST whose body sends a few bytes and then errors, as a reset would. */
+  function brokenRequest(): Request {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"jsonrpc":'));
+        controller.error(new TypeError("terminated"));
+      },
+    });
+    return new Request(MCP_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        "MCP-Protocol-Version": "2026-07-28",
+        "Mcp-Method": "tools/list",
+      },
+      body: stream,
+      duplex: "half",
+    } as RequestInit);
+  }
+
+  test("a body that errors mid-read is a bare no-store 400, logged once by name", async () => {
+    const spies = spiedDeps(() => true);
+    const response = await spies.route(brokenRequest());
+    expect(response.status).toBe(400);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.text()).toBe("");
+    expect(spies.createHandler).not.toHaveBeenCalled();
+    expect(spies.log).toHaveBeenCalledOnce();
+    expect(spies.log).toHaveBeenCalledWith(
+      "mcp_request_failed",
+      expect.any(TypeError),
+    );
+  });
+
+  test("a handler that throws is a bare no-store 500, logged once by name", async () => {
+    const log = vi.fn();
+    const route = createMcpRoute({
+      ...spiedDeps(() => true),
+      enabled: () => true,
+      budget: { take: () => true },
+      evaluation: vi.fn(),
+      printings: { getCardByName: vi.fn(), getAllPrintings: vi.fn() },
+      log,
+      createHandler: () => async () => {
+        throw new TypeError("terminated");
+      },
+    });
+    const response = await route(modernRequest("tools/list"));
+    expect(response.status).toBe(500);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.text()).toBe("");
+    expect(log).toHaveBeenCalledOnce();
+    expect(log).toHaveBeenCalledWith(
+      "mcp_request_failed",
+      expect.any(TypeError),
+    );
+  });
+});

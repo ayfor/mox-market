@@ -413,7 +413,7 @@ Two tools, both read-only:
 - `evaluate_price` takes a card name, an asking price, and optionally `currency` (`usd` or `cad`), `finish` (`normal` or `foil`) and `printing` (an id from `find_printings`). It answers the result page's verdict, confidence, reason, notices, market price, source line, disclaimer and the result page's URL.
 - `find_printings` takes a card name and lists its printings, each with the id `evaluate_price` accepts.
 
-A Streamable HTTP client connects with:
+A Streamable HTTP client is configured with the entry below. No real MCP client has been connected yet: the endpoint was proven with curl and hand-built requests, and one real client run is a check before the switch is set. Two kinds of client are refused. A browser-based client (for example the MCP Inspector in direct-connection mode) fails its CORS preflight, since `OPTIONS` answers 405 with no CORS headers. A client that sends an `Origin` other than the live site or a localhost name gets 403.
 
 ```json
 { "mox-market": { "url": "https://mox-market.vercel.app/api/mcp" } }
@@ -430,7 +430,7 @@ A stdio-only client goes through `mcp-remote`:
 }
 ```
 
-Limits: 30 tool calls a rolling minute per server instance (reset on a cold start, shared by every caller), a 64 KiB request body, and a 1 second cap on the Scryfall queue. The per-instance limit is a backstop; the real control is a Vercel Firewall rate-limit rule on `/api/mcp`, which Josh adds before setting the switch. Nothing on this endpoint writes to the database or sets a cookie.
+Limits: 30 tool calls a rolling minute per server instance (reset on a cold start, shared by every caller), a 64 KiB request body, and a 1 second cap on the Scryfall queue. The per-instance limit is a backstop, and one busy client can spend it for everyone on that instance. A per-IP Vercel Firewall rate-limit rule on `/api/mcp` is proposed but not configured; it is a merge gate, and Josh adds it before setting the switch. Nothing on this endpoint writes to the database or sets a cookie.
 
 ## Stack
 

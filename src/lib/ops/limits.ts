@@ -69,8 +69,11 @@ export const DISAGREE_COOKIELESS_WINDOW_MS = 60_000;
 
 // --- F12's MCP server (S12.1d5; Design F12 D5) -----------------------------
 // Per instance, in memory, reset on a cold start, like every limit above but
-// the two daily caps. The Vercel Firewall rule on /api/mcp is the real
-// control; these keep one instance from being driven harder than the site.
+// the two daily caps. One bucket serves every caller, so one client can spend
+// it for all (review SEC-1). A per-IP Vercel Firewall rate rule on /api/mcp
+// is proposed, not configured: it is a merge gate for Josh before
+// MCP_ENABLED is set. These keep one instance from being driven harder than
+// the site.
 
 /**
  * MCP tool calls one instance accepts per rolling MCP_CALL_WINDOW_MS, across

@@ -53,7 +53,7 @@ const queryOf = (fixture: VerdictFixture): EvaluationQuery => {
     askingPriceCents: Math.round(fixture.args.price * 100),
     finish: fixture.args.finish ?? "normal",
     finishFromUrl: fixture.args.finish !== undefined,
-    printing: null,
+    printing: fixture.args.printing ?? null,
     currency: { price: cur, display: cur },
   };
 };

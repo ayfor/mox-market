@@ -5,7 +5,8 @@ import "server-only";
 // through the SDK's stateless legacy fallback, from one Web-standard
 // handler. The server builds per request, with the two tools only (no
 // prompts, no resources). subscriptions/listen is refused without a stream,
-// since the server has nothing to notify. mcp-handler's onEvent and
+// since the server has nothing to notify, and so tools.listChanged is
+// declared false: the SDK fills an unset flag with true (review P1). mcp-handler's onEvent and
 // verboseLogs stay unset and telemetry is off: its events carry the whole
 // request body, card names and prices included (AC-13).
 import { createMcpHandler } from "mcp-handler";
@@ -21,6 +22,7 @@ export function createMoxMcpHandler(deps: McpDeps): McpHttpHandler {
   return createMcpHandler((server) => registerTools(server, deps), {
     serverInfo: { name: MCP_SERVER_NAME, version: packageJson.version },
     instructions: MCP_INSTRUCTIONS,
+    capabilities: { tools: { listChanged: false } },
     maxSubscriptions: 0,
     telemetry: false,
   });

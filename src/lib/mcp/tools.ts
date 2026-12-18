@@ -52,10 +52,13 @@ const errorResult = (text: string): ToolAnswer<never> => ({
   isError: true,
 });
 
-/** Both tools are read-only and price a closed catalogue (S12.1d14). */
+/**
+ * Both tools are read-only, and both call Scryfall live, an external service:
+ * an open world in the spec's terms (S12.1d14, review P3).
+ */
 const ANNOTATIONS = Object.freeze({
   readOnlyHint: true,
-  openWorldHint: false,
+  openWorldHint: true,
 });
 
 const FINISHES = ["normal", "foil"] as const;

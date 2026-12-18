@@ -15,6 +15,7 @@ import {
   usdCurrency,
   type Evaluation,
 } from "@/lib/evaluation/build-evaluation";
+import { printingLine } from "@/lib/evaluation/printing-line";
 import { shockTooltip } from "@/lib/evaluation/shock-tooltip";
 import { FALLBACK_NOTICE, fillTemplate } from "@/lib/recommendation/copy";
 import type {
@@ -142,7 +143,10 @@ export function okResult(
     url,
   };
 
-  // S12.1d12: one paragraph block; every fact in it is also structured.
+  // S12.1d12: one paragraph block (AC-3). It names the printing and finish
+  // priced (review P2), so a client that reads only content, as 2025-03-26
+  // clients do, knows what the verdict is about; the full detail is in
+  // structuredContent.
   const lines: string[] = [];
   if (kind !== "insufficient_data") {
     lines.push(`${KIND_LABELS[kind]} (${CONFIDENCE_LABELS[confidence]})`);
@@ -156,7 +160,17 @@ export function okResult(
       }),
     );
   }
-  lines.push(SOURCE_LABEL, RECOMMENDATION_DISCLAIMER, url);
+  const finish = evaluation.appliedFinish;
+  lines.push(
+    fillTemplate(MCP_COPY.printingLine, {
+      name: printing.name,
+      printing: printingLine(printing),
+      finish: finish === "etched" ? finish : FINISH_LABELS[finish],
+    }),
+    SOURCE_LABEL,
+    RECOMMENDATION_DISCLAIMER,
+    url,
+  );
   return { structuredContent, text: lines.join("\n") };
 }
 

@@ -284,6 +284,7 @@ const DECLARED_PLACEHOLDERS: Record<string, string[]> = {
   "src/lib/copy/list.ts → LIST_COPY.waitPremiumMany": ["n", "amount"],
   "src/lib/copy/list.ts → LIST_COPY.coverage": ["priced", "total"],
   "src/lib/copy/mcp.ts → MCP_COPY.marketLine": ["price"],
+  "src/lib/copy/mcp.ts → MCP_COPY.printingLine": ["name", "printing", "finish"],
   "src/lib/copy/mcp.ts → MCP_COPY.payloadTooLarge": ["bytes"],
 };
 

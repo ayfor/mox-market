@@ -63,9 +63,11 @@ function expectTools(tools: Tool[]) {
   expect(find.title).toBe(MCP_COPY.findPrintingsTitle);
   expect(find.description).toBe(MCP_COPY.findPrintingsDescription);
   for (const tool of tools) {
+    // P3: both tools call Scryfall live, an open world; the spec's
+    // default for openWorldHint is true, so it is stated, not left out.
     expect(tool.annotations).toEqual({
       readOnlyHint: true,
-      openWorldHint: false,
+      openWorldHint: true,
     });
     expect(tool.inputSchema?.type).toBe("object");
     expect(tool.outputSchema?.type).toBe("object");
@@ -83,6 +85,10 @@ describe("discovery (T23, AC-1, AC-12)", () => {
     expect(text).toContain('"name":"mox-market"');
     const capabilities = (r.capabilities ?? {}) as Record<string, unknown>;
     expect(capabilities.tools).toBeDefined();
+    // P1: nothing is ever notified (maxSubscriptions 0), so none is offered.
+    expect(
+      (capabilities.tools as { listChanged?: boolean }).listChanged ?? false,
+    ).toBe(false);
     expect(capabilities.prompts).toBeUndefined();
     expect(capabilities.resources).toBeUndefined();
   });
@@ -98,6 +104,10 @@ describe("discovery (T23, AC-1, AC-12)", () => {
     expect(result.instructions).toBe(MCP_INSTRUCTIONS);
     expect(result.serverInfo.name).toBe("mox-market");
     expect(result.capabilities.tools).toBeDefined();
+    expect(
+      (result.capabilities.tools as { listChanged?: boolean }).listChanged ??
+        false,
+    ).toBe(false);
     expect(result.capabilities.prompts).toBeUndefined();
     expect(result.capabilities.resources).toBeUndefined();
   });
