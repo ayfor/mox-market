@@ -16,28 +16,18 @@ import {
   PRINTINGS_CACHE_SECONDS,
   PRINTINGS_MAX_QUEUE_MS,
 } from "@/lib/evaluation/consts";
-import { classifyLookupError } from "@/lib/evaluation/lookup-miss";
-import { printingLine } from "@/lib/evaluation/printing-line";
 import { parseCardParam } from "@/lib/evaluation/result-params";
-import { selectablePrintings } from "@/lib/printings";
-import { getAllPrintings, getCardByName } from "@/lib/scryfall";
-import type { ScryfallCard } from "@/types/scryfall";
+import { loadPrintingChoices } from "@/lib/printing-choices";
+
+// S12.1 (Deviation 2): the lookup lives in src/lib/printing-choices.ts,
+// shared with F12's find_printings; this route keeps its guard, headers,
+// status codes and log lines.
+export type { PrintingChoice } from "@/lib/printing-choices";
 
 const NO_STORE = { "Cache-Control": "no-store" } as const;
 const CACHED = {
   "Cache-Control": `public, max-age=0, s-maxage=${PRINTINGS_CACHE_SECONDS}`,
 } as const;
-
-/** One Set picker option. */
-export interface PrintingChoice {
-  readonly id: string;
-  readonly setName: string;
-  /** Upper case, as the printing line shows it ("MH2"). */
-  readonly setCode: string;
-  readonly collectorNumber: string;
-  /** "Modern Horizons 2 (MH2) · #12". */
-  readonly label: string;
-}
 
 /**
  * The name, or null unless `name` is the only parameter and holds one value
@@ -49,16 +39,6 @@ function nameOf(url: string): string | null {
   if ([...params.keys()].some((key) => key !== "name")) return null;
   const values = params.getAll("name");
   return values.length === 1 ? parseCardParam(values[0]) : null;
-}
-
-function choiceOf(printing: ScryfallCard): PrintingChoice {
-  return {
-    id: printing.id,
-    setName: printing.set_name,
-    setCode: printing.set.toUpperCase(),
-    collectorNumber: printing.collector_number,
-    label: printingLine(printing),
-  };
 }
 
 const upstream = (stage: string, error: unknown) => {
@@ -79,42 +59,19 @@ export async function GET(request: Request): Promise<Response> {
     );
   }
 
-  const limits = {
+  const result = await loadPrintingChoices(name, {
     maxQueueMs: PRINTINGS_MAX_QUEUE_MS,
     signal: request.signal,
-  };
-
-  // Scryfall's own 404 is an answer (no such card); any other failure is an
-  // outage, never reported as not found (S2.4 ADV-3).
-  let card: ScryfallCard;
-  try {
-    card = await getCardByName(name, false, limits);
-  } catch (error) {
-    if (classifyLookupError(error) !== "unavailable") {
+  });
+  switch (result.status) {
+    case "not_found":
       return Response.json(
         { error: "not_found" },
         { status: 404, headers: NO_STORE },
       );
-    }
-    return upstream("lookup_failed", error);
+    case "upstream":
+      return upstream(result.stage, result.error);
+    case "ok":
+      return Response.json({ data: result.data }, { headers: CACHED });
   }
-
-  let printings: ScryfallCard[];
-  try {
-    const fetched: unknown = await getAllPrintings(card, limits);
-    if (
-      !Array.isArray(fetched) ||
-      !fetched.every((entry) => entry !== null && typeof entry === "object")
-    ) {
-      throw new TypeError("malformed printings payload");
-    }
-    printings = fetched as ScryfallCard[];
-  } catch (error) {
-    return upstream("printings_failed", error);
-  }
-
-  return Response.json(
-    { data: selectablePrintings(printings).map(choiceOf) },
-    { headers: CACHED },
-  );
 }

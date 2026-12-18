@@ -402,6 +402,36 @@ The canonical order is the runbook's [production rollout order](docs/runbooks/mt
 
 The Vercel Firewall rule that denies V1's retired snapshot route stays in place until a production deployment without that route is live (step 2), then Josh removes it; the runbook names the path.
 
+## MCP server
+
+`/api/mcp` is a read-only [Model Context Protocol](https://modelcontextprotocol.io) endpoint, so an AI assistant can ask Mox Market for a verdict the way the result page gives one. It speaks Streamable HTTP, stateless: the 2026-07-28 revision and 2025-era clients both work, over `POST` only.
+
+The kill switch comes first. `MCP_ENABLED` is unset by default, and every method on `/api/mcp` answers 404 until Josh sets `MCP_ENABLED=1` in Vercel Production. The value must be exactly `1`: `true`, `0`, an empty value or one with spaces is off. Turning it off needs no deploy beyond the env change and a redeploy.
+
+Two tools, both read-only:
+
+- `evaluate_price` takes a card name, an asking price, and optionally `currency` (`usd` or `cad`), `finish` (`normal` or `foil`) and `printing` (an id from `find_printings`). It answers the result page's verdict, confidence, reason, notices, market price, source line, disclaimer and the result page's URL.
+- `find_printings` takes a card name and lists its printings, each with the id `evaluate_price` accepts.
+
+A Streamable HTTP client connects with:
+
+```json
+{ "mox-market": { "url": "https://mox-market.vercel.app/api/mcp" } }
+```
+
+A stdio-only client goes through `mcp-remote`:
+
+```json
+{
+  "mox-market": {
+    "command": "npx",
+    "args": ["mcp-remote", "https://mox-market.vercel.app/api/mcp"]
+  }
+}
+```
+
+Limits: 30 tool calls a rolling minute per server instance (reset on a cold start, shared by every caller), a 64 KiB request body, and a 1 second cap on the Scryfall queue. The per-instance limit is a backstop; the real control is a Vercel Firewall rate-limit rule on `/api/mcp`, which Josh adds before setting the switch. Nothing on this endpoint writes to the database or sets a cookie.
+
 ## Stack
 
 - **Next.js 16** (App Router) + React 19 + TypeScript, on **Node 22**

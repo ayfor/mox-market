@@ -66,3 +66,25 @@ export const DISAGREE_COOKIELESS_LIMIT = 30;
 
 /** The cookieless budget's rolling window: one minute. */
 export const DISAGREE_COOKIELESS_WINDOW_MS = 60_000;
+
+// --- F12's MCP server (S12.1d5; Design F12 D5) -----------------------------
+// Per instance, in memory, reset on a cold start, like every limit above but
+// the two daily caps. The Vercel Firewall rule on /api/mcp is the real
+// control; these keep one instance from being driven harder than the site.
+
+/**
+ * MCP tool calls one instance accepts per rolling MCP_CALL_WINDOW_MS, across
+ * every caller (AC-10). Past it a tool answers its rate-limited error result
+ * before any Scryfall call or database read.
+ */
+export const MCP_CALLS_PER_MINUTE = 30;
+
+/** The MCP call budget's rolling window: one minute. */
+export const MCP_CALL_WINDOW_MS = 60_000;
+
+/**
+ * The largest request body /api/mcp reads, 64 KiB (S12.1 Deviation 6). A
+ * larger one is answered 413 before the MCP library sees it, since the
+ * library pre-parses bodies without a bound.
+ */
+export const MCP_MAX_BODY_BYTES = 65_536;
