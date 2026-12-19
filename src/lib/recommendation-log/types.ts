@@ -21,14 +21,19 @@ export interface LogResult {
   readonly rowId: string | null;
 }
 
-/** The JSON F4's category is stored as (S4.1d12). */
-export interface LoggedCategory {
+/**
+ * The JSON F4's category is stored as (S4.1d12). A type alias, not an
+ * interface, so it gets an implicit index signature and is Prisma's
+ * InputJsonObject; that lets logPrisma satisfy LogWriteClient with no cast
+ * (S0.7d2).
+ */
+export type LoggedCategory = {
   readonly reservedList: boolean;
   readonly age: string;
   readonly popularity: string;
   readonly formatProfile: string;
   readonly digital: boolean;
-}
+};
 
 /**
  * One recommendation_log row as the writer inserts it (S5.1d6): every

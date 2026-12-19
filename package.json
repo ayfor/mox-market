@@ -11,6 +11,7 @@
     "postinstall": "prisma generate",
     "start": "next start",
     "lint": "eslint .",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:report": "node scripts/test-report.mjs",
     "format": "prettier --write ."

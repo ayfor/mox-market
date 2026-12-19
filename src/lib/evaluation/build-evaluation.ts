@@ -135,17 +135,13 @@ export interface EvaluationCurrency {
   readonly rateUnavailable: boolean;
 }
 
-/** The evaluated printing, as the card header shows it (D2). */
-export type EvaluatedPrinting = Pick<
-  ScryfallCard,
-  | "id"
-  | "name"
-  | "set"
-  | "set_name"
-  | "collector_number"
-  | "image_uris"
-  | "card_faces"
->;
+/**
+ * The evaluated printing: the fetched Scryfall card object itself, never a
+ * projection (S0.7d1). The card header shows it (D2). `prices` is absent only
+ * on the named-lookup fallback, whose cached object has none (S7.1d12).
+ */
+export type EvaluatedPrinting = Omit<ScryfallCard, "prices"> &
+  Partial<Pick<ScryfallCard, "prices">>;
 
 /** One PrintingSelect option: what its label shows and the finishes it offers. */
 export interface PrintingOption {
