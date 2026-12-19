@@ -3,8 +3,8 @@
 // needs no cast and a schema change that breaks the insert fails tsc here and
 // in write.ts. LoggedCategory is a type alias so it is an InputJsonObject; an
 // interface would not be (no implicit index signature), and that one rule was
-// the whole reason for S5.1's `as unknown as LogWriteClient`. Type imports
-// only, so server-only is never loaded.
+// the whole reason for S5.1's double cast of logPrisma to LogWriteClient.
+// Type imports only, so server-only is never loaded.
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { describe, expectTypeOf, test } from "vitest";
 import type { DisagreeClient } from "./disagree";
