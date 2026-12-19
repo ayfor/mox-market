@@ -7,7 +7,7 @@ import "server-only";
 //     within a request;
 //   - unstable_cache keeps the card for NAMED_LOOKUP_REVALIDATE_SECONDS per
 //     normalised name across requests. A hit runs no function, so it never
-//     takes a throttle slot or reaches Scryfall. Next 16.1.6 here has
+//     takes a throttle slot or reaches Scryfall. Next 16.5.3 here has
 //     cacheComponents off, so "use cache" is not available, and a fetch with
 //     next.revalidate would cache below the throttle;
 //   - a per-instance in-flight map makes concurrent cold lookups of one name
