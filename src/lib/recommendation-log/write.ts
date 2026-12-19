@@ -13,6 +13,7 @@ import "server-only";
 //            chain is handed to detach (after() by default) with a catch, so
 //            it may still commit but is never re-issued
 // Never throws, and never waits longer than the budget.
+import type { Prisma } from "@/generated/prisma/client";
 import { LOG_DAILY_CAP, LOG_WRITE_BUDGET_MS } from "@/lib/ops/limits";
 import { after } from "next/server";
 import {
@@ -23,6 +24,19 @@ import {
 } from "./breaker";
 import { consoleSink, type RecommendationLogSink } from "./log";
 import type { LogRow } from "./types";
+
+type NoneLeft<T extends never> = T;
+
+/**
+ * Compile-time only (S0.7 critique TS-1). The structural fit below catches a
+ * missing, renamed or retyped column, but TypeScript allows extra properties
+ * on a non-literal value, so a column dropped from schema.prisma that LogRow
+ * still writes would compile and fail at runtime as write_failed. This names
+ * each such column in a compile error here, in shipped code.
+ */
+export type LogRowColumnsExist = NoneLeft<
+  Exclude<keyof LogRow, keyof Prisma.RecommendationLogUncheckedCreateInput>
+>;
 
 /** The queries the writer issues inside its transaction. */
 export interface LogWriteTx extends BreakerClient {
@@ -50,7 +64,8 @@ export type LogWriteClientGetter = () => Promise<LogWriteClient>;
  * logPrisma, imported lazily (S5.1d4): its own bounded pool, so a log write
  * never shares historyPrisma's or flips the history reader's isWarm (#26).
  * No cast: the compiler checks the real client against LogWriteClient, so a
- * schema change that breaks the insert fails the build (S0.7d2).
+ * missing, renamed or retyped column fails to compile here (S0.7d2); a column
+ * the schema no longer has fails at LogRowColumnsExist above.
  */
 export const defaultLogClient: LogWriteClientGetter = () =>
   import("@/lib/prisma").then((m) => m.logPrisma);
