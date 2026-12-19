@@ -49,9 +49,11 @@ export type LogWriteClientGetter = () => Promise<LogWriteClient>;
 /**
  * logPrisma, imported lazily (S5.1d4): its own bounded pool, so a log write
  * never shares historyPrisma's or flips the history reader's isWarm (#26).
+ * No cast: the compiler checks the real client against LogWriteClient, so a
+ * schema change that breaks the insert fails the build (S0.7d2).
  */
 export const defaultLogClient: LogWriteClientGetter = () =>
-  import("@/lib/prisma").then((m) => m.logPrisma as unknown as LogWriteClient);
+  import("@/lib/prisma").then((m) => m.logPrisma);
 
 /** Hands a still-pending task to the platform; after() from next/server by default. */
 export type Detach = (task: Promise<unknown>) => void;

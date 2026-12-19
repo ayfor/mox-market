@@ -70,6 +70,7 @@ This starts Postgres 16 and applies every migration in `prisma/migrations/`: `00
 npm run dev        # http://localhost:3000
 npm test           # Vitest: unit (with type tests), component and integration projects
 npm run lint       # ESLint 9 flat config
+npm run typecheck  # tsc over the whole project, tests included
 npm run build      # prisma generate + next build
 npm run test:report  # writes docs/test-report.md, grouped by feature
 ```

@@ -55,6 +55,23 @@ describe(".github/workflows/ci.yml", () => {
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
   });
 
+  // S0.7 T4 (AC-5; S0.7d6, S0.7d7): tsc over the whole project, tests
+  // included, before the build, so a test type error fails the job.
+  test("runs npm run typecheck after lint and before build", () => {
+    const steps: string[] =
+      ci.match(/^\s*-\s*run:\s*npm run typecheck\b.*$/gm) ?? [];
+    expect(steps).toHaveLength(1);
+    expect(steps[0].trim()).toBe("- run: npm run typecheck");
+    const at = ci.indexOf("run: npm run typecheck");
+    expect(at).toBeGreaterThan(ci.indexOf("run: npm ci"));
+    expect(at).toBeGreaterThan(ci.indexOf("run: npm run lint"));
+    expect(at).toBeLessThan(ci.indexOf("run: npm run build"));
+  });
+
+  test("the typecheck step can fail the job: no continue-on-error anywhere in the workflow", () => {
+    expect(ci).not.toMatch(/continue-on-error/);
+  });
+
   test("cancel-in-progress applies only to pull_request runs, never to pushes to main (ADV.8)", () => {
     const block = ci.match(/^concurrency:\s*\n((?:[ \t]+.*\n)+)/m);
     expect(block, "concurrency block missing").not.toBeNull();
