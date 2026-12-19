@@ -1532,7 +1532,10 @@ describe("production safety: missing fields render cleanly (S4.1 T6; S4.1d4)", (
           DEFAULT_CARD_CATEGORY[field as keyof typeof DEFAULT_CARD_CATEGORY],
         );
       }
-      expect(category).toStrictEqual(classify(result.printing, AS_OF));
+      const fetched = [hostile(NAMED), ...ESPER_SENTINEL_PRINTS.map(hostile)];
+      const priced = fetched.find((card) => card.id === result.printing.id);
+      if (priced === undefined) throw new Error("priced printing not fetched");
+      expect(category).toStrictEqual(classify(priced, AS_OF));
       expect(result.tiers.tier1.signals.category).toBe(category);
       expect(log).not.toHaveBeenCalled();
     },

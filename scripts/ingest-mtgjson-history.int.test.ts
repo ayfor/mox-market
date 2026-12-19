@@ -42,10 +42,9 @@ const SCRUBBED = [
 ];
 
 function cli(args: readonly string[], url: string) {
-  const env: NodeJS.ProcessEnv = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (SCRUBBED.includes(key) || key.startsWith("VITEST")) continue;
-    env[key] = value;
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (SCRUBBED.includes(key) || key.startsWith("VITEST")) delete env[key];
   }
   env.POSTGRES_URL_NON_POOLING = url;
   return new Promise<{ code: number | null; stdout: string; stderr: string }>(

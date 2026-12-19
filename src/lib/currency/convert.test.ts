@@ -55,7 +55,7 @@ describe("roundHalfUp (T1)", () => {
   const reference = (n: number, d: number) => {
     const N = BigInt(n);
     const D = BigInt(d);
-    return Number((2n * N + D) / (2n * D));
+    return Number((BigInt(2) * N + D) / (BigInt(2) * D));
   };
 
   test("matches a BigInt reference for 10,000 random safe pairs", () => {

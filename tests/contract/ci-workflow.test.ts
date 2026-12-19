@@ -109,7 +109,7 @@ describe("CI never writes snapshots (S1.3 T12, AC-4)", () => {
   });
 
   test("the workflow's test step is exactly npm test", () => {
-    const steps = ci.match(/^\s*-\s*run:\s*npm test\b.*$/gm) ?? [];
+    const steps: string[] = ci.match(/^\s*-\s*run:\s*npm test\b.*$/gm) ?? [];
     expect(steps).toHaveLength(1);
     expect(steps[0].trim()).toBe("- run: npm test");
     expect(ci).not.toMatch(UPDATE_FLAG);

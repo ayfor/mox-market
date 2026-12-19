@@ -69,7 +69,9 @@ afterEach(() => {
 describe("syncReferenceRate (T8)", () => {
   test("VALET_OK upserts five rows in one statement; ok, latest 2026-12-11 14371", async () => {
     const { db, calls } = recordingDb();
-    const fetch = vi.fn(async () => jsonResponse(VALET_OK));
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      jsonResponse(VALET_OK),
+    );
     const log = quietLog();
     const result = await syncReferenceRate({ db, fetch, log });
     expect(result).toEqual({

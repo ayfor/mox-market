@@ -178,10 +178,10 @@ describe("rounding (T3, AC-4)", () => {
       return 1 + (seed % max);
     };
     const reference = (asking: bigint, market: bigint): number => {
-      const n = 10_000n * (asking - market);
-      const abs = n < 0n ? -n : n;
-      const q = (2n * abs + market) / (2n * market);
-      return q === 0n ? 0 : Number(n < 0n ? -q : q);
+      const n = BigInt(10_000) * (asking - market);
+      const abs = n < BigInt(0) ? -n : n;
+      const q = (BigInt(2) * abs + market) / (BigInt(2) * market);
+      return q === BigInt(0) ? 0 : Number(n < BigInt(0) ? -q : q);
     };
     for (let run = 0; run < 2_000; run += 1) {
       const size = 2 + (next(20) - 1);
@@ -192,11 +192,11 @@ describe("rounding (T3, AC-4)", () => {
       const summary = aggregate(entries)!;
       const asking = entries.reduce(
         (s, e) => s + BigInt(e.askingPriceCents),
-        0n,
+        BigInt(0),
       );
       const market = entries.reduce(
         (s, e) => s + BigInt(e.marketPriceCents!),
-        0n,
+        BigInt(0),
       );
       expect(BigInt(summary.askingCents)).toBe(asking);
       expect(BigInt(summary.marketCents)).toBe(market);
