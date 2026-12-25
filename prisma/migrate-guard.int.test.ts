@@ -31,7 +31,7 @@ const LOCAL = "postgresql://postgres:postgres@localhost:1/mox_market";
 function prisma(
   args: string[],
   url: string,
-  extra: NodeJS.ProcessEnv = {},
+  extra: Readonly<Record<string, string>> = {},
   cwd = ROOT,
 ) {
   const env: NodeJS.ProcessEnv = { ...process.env };

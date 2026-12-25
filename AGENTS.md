@@ -54,6 +54,7 @@ Bitey creates the branch `story/S#.#-slug`, commits the plan and `.cursor/hooks/
 |---------|---------|--------|
 | Dev server | `npm run dev` | exists (Node 22) |
 | Lint | `npm run lint` (`eslint .`, ESLint 9 flat config) | since S1.1 |
+| Type check | `npm run typecheck` (`tsc --noEmit -p tsconfig.json`: the whole project, tests included; CI runs it after lint) | since S0.7 |
 | Format | `npx prettier --write <files you changed>` | Do **not** run `npm run format`: it rewrites the whole repo, including files you must not touch |
 | Build | `npm run build` (runs `prisma generate`) | exists (Node 22) |
 | Test | `npm test` (Vitest 4 with React Testing Library; unit, component and integration projects) | since S1.1 (ruling C1.49 = A) |

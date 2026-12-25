@@ -138,7 +138,7 @@ describe("params rejected before any Scryfall call (T19, AC-9)", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  test.each([
+  test.each<[string, Record<string, string | string[]>, boolean]>([
     ["an invalid price", { price: "74.999" }, true],
     ["finish=etched", { price: "74.99", finish: "etched" }, true],
     ["a repeated price", { price: ["1", "2"] }, true],
@@ -706,13 +706,14 @@ describe("the page's currency (S2.9 critique)", () => {
 
   test("S29-SCHEMA-1: with no CAD preference the page renders while the rate read is still pending", async () => {
     currencyState.hang = true;
+    const searches: Record<string, string>[] = [
+      {},
+      { price: "74.99" },
+      { price: "100", cur: "cad" },
+    ];
     for (const preference of [null, "usd"] as const) {
       currencyState.preference = preference;
-      for (const search of [
-        {},
-        { price: "74.99" },
-        { price: "100", cur: "cad" },
-      ]) {
+      for (const search of searches) {
         const settled = await Promise.race([
           page("Esper%20Sentinel", search).then(() => "rendered"),
           new Promise((resolve) => setTimeout(resolve, 200, "waited")),

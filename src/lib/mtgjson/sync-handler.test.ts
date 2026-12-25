@@ -95,7 +95,8 @@ const RATE_OK = Object.freeze({
   latestRateE4: 13900,
   written: 1,
 } as const);
-const fakeSyncRate = async () => RATE_OK;
+const fakeSyncRate: NonNullable<SyncHandlerDeps["syncRate"]> = async () =>
+  RATE_OK;
 
 afterEach(() => {
   vi.restoreAllMocks();
