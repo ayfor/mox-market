@@ -19,6 +19,11 @@
 // S3.3: when the served result carries F3's shock annotation, its filled
 // locked sentence is a visible line directly under the reason, and the ⚠️
 // beside the chip is decorative (aria-hidden, no tooltip, no focus stop).
+//
+// S13.1: every ok panel ends with the retailer links block, built here from
+// the printing and the affiliate configuration passed in (plain links by
+// default). The block never reads the recommendation, so it is the same for
+// Buy, Fair, Wait and insufficient data (S13.1d5); message panels carry none.
 import { AddToListAction } from "@/components/add-to-list-action";
 import { CategoryChips } from "@/components/category-chips";
 import { DisagreeControl } from "@/components/disagree-control";
@@ -28,6 +33,7 @@ import {
   RecommendationLogger,
 } from "@/components/recommendation-logger";
 import { ResultActions } from "@/components/result-actions";
+import { RetailerLinks } from "@/components/retailer-links";
 import {
   SelectionControls,
   type SelectionOption,
@@ -60,6 +66,8 @@ import type { LogRequest } from "@/lib/recommendation-log/types";
 import { FALLBACK_NOTICE, fillTemplate } from "@/lib/recommendation/copy";
 import type { ShockAnnotation } from "@/lib/recommendation/types";
 import { FINISH_LABELS, UI_COPY } from "@/lib/recommendation/ui-copy";
+import { buildRetailerLinks } from "@/lib/retailers/links";
+import { NO_AFFILIATES, type RetailerConfig } from "@/lib/retailers/types";
 import { getCardImageUri } from "@/lib/scryfall";
 import { shareHref } from "@/lib/share-href";
 import { logRecommendation } from "./actions";
@@ -214,10 +222,13 @@ function printingChip(printing: EvaluatedPrinting): string {
 function OkView({
   evaluation,
   typedCard,
+  retailers,
 }: {
   evaluation: OkEvaluation;
   /** The query's card, the share link's path only if the resolved name fails the guard. */
   typedCard?: string;
+  /** The parsed affiliate identifiers (S13.1d1). */
+  retailers: RetailerConfig;
 }) {
   const { printing, recommendation, requestedFinish, historyUnavailable } =
     evaluation;
@@ -311,6 +322,21 @@ function OkView({
               </ul>
             )}
             <DataFooter evaluation={evaluation} />
+            {/* S13.1d5: last in the panel, from the printing alone. */}
+            <RetailerLinks
+              cardName={printing.name}
+              links={buildRetailerLinks(
+                {
+                  name: printing.name,
+                  set: printing.set,
+                  collectorNumber: printing.collector_number,
+                  finish: requestedFinish,
+                  tcgplayerId: printing.tcgplayer_id,
+                  tcgplayerEtchedId: printing.tcgplayer_etched_id,
+                },
+                retailers,
+              )}
+            />
           </section>
           {/* S2.8d4: under the decision panel, as its own glass panel. */}
           <PriceGraph evaluation={evaluation} />
@@ -356,20 +382,27 @@ export function logRequestOf(
 export function ResultView({
   evaluation,
   query,
+  retailers = NO_AFFILIATES,
 }: {
   evaluation: Evaluation;
   query?: EvaluationQuery;
+  /** S13.1: the affiliate identifiers; absent means plain retailer links. */
+  retailers?: RetailerConfig;
 }) {
   switch (evaluation.status) {
     case "ok":
       return query === undefined ? (
-        <OkView evaluation={evaluation} />
+        <OkView evaluation={evaluation} retailers={retailers} />
       ) : (
         <RecommendationLogger
           request={logRequestOf(query, evaluation)}
           action={logRecommendation}
         >
-          <OkView evaluation={evaluation} typedCard={query.card} />
+          <OkView
+            evaluation={evaluation}
+            typedCard={query.card}
+            retailers={retailers}
+          />
         </RecommendationLogger>
       );
     case "error":

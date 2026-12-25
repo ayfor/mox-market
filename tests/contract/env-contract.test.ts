@@ -35,12 +35,46 @@ describe(".env.example", () => {
     ).not.toThrow();
   });
 
-  test("defines exactly POSTGRES_PRISMA_URL, POSTGRES_URL_NON_POOLING and CRON_SECRET", () => {
+  test("defines exactly POSTGRES_PRISMA_URL, POSTGRES_URL_NON_POOLING, CRON_SECRET and S13.1's two affiliate identifiers", () => {
     expect([...env.keys()].sort()).toEqual([
+      "CARDKINGDOM_PARTNER",
       "CRON_SECRET",
       "POSTGRES_PRISMA_URL",
       "POSTGRES_URL_NON_POOLING",
+      "TCGPLAYER_AFFILIATE_LINK_BASE",
     ]);
+  });
+
+  // S13.1 T13 (AC-4): placeholders only. An empty value reads as unset, so a
+  // copied .env gives plain retailer links and never an affiliate parameter.
+  test.each(["TCGPLAYER_AFFILIATE_LINK_BASE", "CARDKINGDOM_PARTNER"])(
+    "%s is empty",
+    (key) => {
+      expect(env.get(key)).toBe("");
+    },
+  );
+
+  // Critique I3: the spec's fourth footer line is not in the site yet, so
+  // the identifiers stay out of Vercel until Josh rules on the footer.
+  const FOOTER_HOLD =
+    /not be set in Vercel until Josh has ruled on the footer[^\n]*attribution-footer\.md[^\n]*fourth footer line/;
+
+  test(".env.example says the identifiers wait for the footer ruling", () => {
+    const comments = example
+      .split("\n")
+      .filter((l) => l.startsWith("#"))
+      .map((l) => l.replace(/^#\s?/, ""))
+      .join(" ");
+    expect(comments).toMatch(FOOTER_HOLD);
+  });
+
+  test("README says the same beside the two variables", () => {
+    const readme = readFileSync(path.join(ROOT, "README.md"), "utf8");
+    expect(readme).toMatch(FOOTER_HOLD);
+    const at = readme.search(FOOTER_HOLD);
+    const row = readme.indexOf("| `CARDKINGDOM_PARTNER` |");
+    expect(row).toBeGreaterThan(0);
+    expect(Math.abs(at - row)).toBeLessThan(1500);
   });
 
   test.each(["POSTGRES_PRISMA_URL", "POSTGRES_URL_NON_POOLING"])(

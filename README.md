@@ -53,7 +53,11 @@ cp .env.example .env
 | `POSTGRES_URL_NON_POOLING` | Prisma CLI and migrations (`prisma.config.ts`), integration tests |
 | `CRON_SECRET` | the daily sync route `/api/prices/sync-mtgjson` (S0.3), which fails closed: 500 while it is unset, blank, `replace-me`, padded, not printable ASCII or under 32 characters, 401 on a missing or wrong `Authorization: Bearer` header. Josh sets it in Vercel for **Production only** |
 | `POSTGRES_SSL_ROOT_CERT` | the app at runtime, for a remote (Supabase) host only: the root certificate, PEM, that the database's certificate must chain to (`src/lib/prisma-pool.ts`). Set in Vercel by Josh (Production step (e)); leave it out of `.env*` locally, where `localhost` uses no TLS |
+| `TCGPLAYER_AFFILIATE_LINK_BASE` | the retailer links (S13.1; `src/lib/retailers/config.ts`, server-side only): the Impact link base for TCGplayer, issued at enrollment. Empty, unset or malformed gives a plain TCGplayer link with no affiliate parameter. Josh sets it in Vercel after enrollment |
+| `CARDKINGDOM_PARTNER` | the retailer links (S13.1), server-side only: the partner name Card Kingdom issues. Empty, unset, a placeholder or malformed gives a plain Card Kingdom link |
 | `ALLOW_PROD_INGEST` | the MTGJson ingest script, path C only (`docs/runbooks/mtgjson-ingest.md`): set to 1 **inline** by Josh on the one production command, never stored in any `.env*` file (a copy there is ignored) |
+
+The two affiliate identifiers must not be set in Vercel until Josh has ruled on the footer: `docs/specs/attribution-footer.md` calls for a fourth footer line at affiliate launch, and S13.1 does not add it.
 
 ### Database
 

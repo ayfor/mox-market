@@ -997,7 +997,8 @@ describe("Result C on phones (S2.5 T7, T9, T12)", () => {
   };
 
   // S7.1 (Deviation 1): the actions row joins between reason and disclaimer.
-  test("inside the panel: main's order for buy (head, reason, actions, disclaimer, tiles, data footer)", () => {
+  // S13.1 (S13.1d5): the retailer links block is last, in every panel.
+  test("inside the panel: main's order for buy (head, reason, actions, disclaimer, tiles, data footer, retailer links)", () => {
     expect(panelOrder(evaluation(KINDS.buy))).toEqual([
       "mm-rec-head",
       "mm-rec-reason",
@@ -1005,6 +1006,7 @@ describe("Result C on phones (S2.5 T7, T9, T12)", () => {
       "mm-rec-disclaimer",
       "mm-rec-tiles",
       "mm-data-footer",
+      "mm-retailers",
     ]);
   });
 
@@ -1023,15 +1025,17 @@ describe("Result C on phones (S2.5 T7, T9, T12)", () => {
       "mm-rec-notice",
       "mm-rec-tiles",
       "mm-data-footer",
+      "mm-retailers",
     ]);
   });
 
-  test("inside the panel: insufficient_data is reason, actions, disclaimer, data footer", () => {
+  test("inside the panel: insufficient_data is reason, actions, disclaimer, data footer, retailer links", () => {
     expect(panelOrder(insufficient())).toEqual([
       "mm-rec-reason",
       "mm-rec-actions",
       "mm-rec-disclaimer",
       "mm-data-footer",
+      "mm-retailers",
     ]);
   });
 
@@ -1155,7 +1159,7 @@ describe("the heading above the grid (S2.11)", () => {
 
   // S7.1: Share follows the reason. S3.3d3: the shock mark is no longer a
   // tab stop, so Share and Add to list follow Finish directly.
-  test("tab order: the four chips, Printing, Finish, then Share and Add to list (S6.1, S3.3)", () => {
+  test("tab order: the four chips, Printing, Finish, then Share and Add to list, then the retailer links (S6.1, S3.3, S13.1)", () => {
     const f = s32FixtureNamed("SHOCK45");
     const e = reserved(
       evaluation({
@@ -1186,8 +1190,16 @@ describe("the heading above the grid (S2.11)", () => {
                 : "share"
               : el.closest(".mm-selector-row")
                 ? "finish"
-                : `other:${el.tagName}.${el.className}`,
+                : el.closest(".mm-retailers")
+                  ? "retailer"
+                  : `other:${el.tagName}.${el.className}`,
     );
+    // S13.1: the retailer links come last, after every panel action.
+    const retailers = where.filter((w) => w === "retailer").length;
+    expect(retailers).toBeGreaterThan(0);
+    expect(where.slice(-retailers).every((w) => w === "retailer")).toBe(true);
+    where.splice(-retailers);
+    focusables.splice(-retailers);
     const chips = where.filter((w) => w === "chip").length;
     expect(chips).toBe(4);
     expect(where.slice(0, 4)).toEqual(["chip", "chip", "chip", "chip"]);

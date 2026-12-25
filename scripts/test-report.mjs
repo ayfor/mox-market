@@ -107,6 +107,11 @@ export const FEATURES = [
       /src\/lib\/evaluation/,
       /ui-copy/,
       /src\/app\/(layout|page)\.test/,
+      // S13.1: the retailer link builders, their copy and the disclosures
+      // page sit under F2 until affiliate links have a feature of their own.
+      /src\/lib\/retailers\//,
+      /src\/lib\/copy\/retailers/,
+      /src\/app\/disclosures\//,
       // S2.2d13: the legal copy module, the footer contract and the spec
       // reader. `legal` alone, so S1.3's reason copy can still map to F1.
       /src\/lib\/copy\/legal/,
