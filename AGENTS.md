@@ -40,7 +40,7 @@ Bitey creates the branch `story/S#.#-slug`, commits the plan and `.cursor/hooks/
 
 ## Stack (as pinned in package.json)
 
-- Next.js 16.1 App Router, React 19.2, TypeScript 5.8. Server components for reads; Server Actions or route handlers only where interaction demands.
+- Next.js 16.5 App Router, React 19.2, TypeScript 5.8. Server components for reads; Server Actions or route handlers only where interaction demands.
 - Tailwind CSS 4 with per-route CSS files and `src/app/tokens.css` (Mox jewel palette, glass panels). No new design language.
 - Prisma 7 with `@prisma/adapter-pg`; the client is generated into `src/generated/prisma` (gitignored, built by `postinstall`). Database: Supabase Postgres in production.
 - Scryfall API through `src/lib/scryfall.ts` (throttled). Prices are TCGplayer-sourced daily estimates.
