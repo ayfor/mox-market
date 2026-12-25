@@ -40,10 +40,11 @@ function cli(
   env: Record<string, string> = {},
   cwd = ROOT,
 ): Promise<Run> {
-  const childEnv: NodeJS.ProcessEnv = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (SCRUBBED.includes(key) || key.startsWith("VITEST")) continue;
-    childEnv[key] = value;
+  const childEnv: NodeJS.ProcessEnv = { ...process.env };
+  for (const key of Object.keys(childEnv)) {
+    if (SCRUBBED.includes(key) || key.startsWith("VITEST")) {
+      delete childEnv[key];
+    }
   }
   Object.assign(childEnv, env);
   return new Promise((resolve, reject) => {

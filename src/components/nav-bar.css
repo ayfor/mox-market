@@ -31,6 +31,14 @@
   gap: 8px;
 }
 
+/* An open list in the bar (the currency Listbox, S2.9d14) paints and
+   hit-tests above the page (S2.16d1): .mm-app > * makes the bar and the
+   stage z-index 1 siblings, and the later stage would win. Closed, the
+   rule does not match, so the bar stacks as before. */
+.mm-nav:has([data-open]) {
+  z-index: 2;
+}
+
 /* 768 to 1023 px with the selector (critique S29-A11Y-1): the CTA shows its
    short text, as on phones, so the group (selector button and CTA) fits its
    1fr column at 768 px with the label hidden (currency-select.css). The

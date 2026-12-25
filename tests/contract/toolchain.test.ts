@@ -21,6 +21,11 @@ describe("toolchain", () => {
     expect(pkg.scripts.lint).toBe("eslint .");
   });
 
+  // S0.7 T5 (AC-5; S0.7d5): CI's typecheck step runs this script.
+  test("scripts: typecheck runs tsc over the whole project", () => {
+    expect(pkg.scripts.typecheck).toBe("tsc --noEmit -p tsconfig.json");
+  });
+
   test("vitest is pinned exactly to 4.1.11 (C1.49 = A)", () => {
     expect(pkg.devDependencies.vitest).toBe("4.1.11");
   });
