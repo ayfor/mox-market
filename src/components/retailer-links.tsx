@@ -5,16 +5,36 @@
 //
 // An affiliate-tagged link carries rel="sponsored" and a visible "Paid link"
 // marker, and the disclosure sentence sits directly under the links whenever
-// one is tagged: same screen, no click to reveal (pack A.3). A plain link has
-// neither. No link, no block.
+// one is tagged: same screen, no click to reveal (pack A.3). The marker is
+// also the tagged link's accessible description (aria-describedby), so
+// assistive technology announces it with the link, before activation. A
+// plain link has neither. No link, no block.
+//
+// Nothing here imports from src/lib/recommendation (links.test.ts checks the
+// specifiers), so the name template is filled by a local formatter.
 import { DISCLOSURES_PATH, RETAILER_COPY } from "@/lib/copy/retailers";
-import { fillTemplate } from "@/lib/recommendation/copy";
-import type { RetailerLink } from "@/lib/retailers/types";
+import type { RetailerId, RetailerLink } from "@/lib/retailers/types";
 import Link from "next/link";
 import "./retailer-links.css";
 
 const REL_PLAIN = "noopener noreferrer";
 const REL_AFFILIATE = "sponsored noopener noreferrer";
+
+/**
+ * A link's accessible name from RETAILER_COPY.linkName. One pass, so a card
+ * name that itself holds "{retailer}" is never substituted again.
+ */
+function linkName(retailer: string, card: string): string {
+  const values: Readonly<Record<string, string>> = { retailer, card };
+  return RETAILER_COPY.linkName.replace(
+    /\{(\w+)\}/g,
+    (placeholder, key: string) =>
+      Object.hasOwn(values, key) ? values[key] : placeholder,
+  );
+}
+
+/** The marker's id: one block per page and one link per retailer, so unique. */
+const markerId = (retailer: RetailerId) => `mm-retailers-paid-${retailer}`;
 
 export function RetailerLinks({
   links,
@@ -40,15 +60,15 @@ export function RetailerLinks({
               href={link.href}
               target="_blank"
               rel={link.affiliate ? REL_AFFILIATE : REL_PLAIN}
-              aria-label={fillTemplate(RETAILER_COPY.linkName, {
-                retailer: link.name,
-                card: cardName,
-              })}
+              aria-label={linkName(link.name, cardName)}
+              aria-describedby={
+                link.affiliate ? markerId(link.retailer) : undefined
+              }
             >
               {link.name}
             </a>
             {link.affiliate && (
-              <span className="mm-retailers-paid">
+              <span className="mm-retailers-paid" id={markerId(link.retailer)}>
                 {RETAILER_COPY.paidMarker}
               </span>
             )}

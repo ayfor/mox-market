@@ -57,6 +57,8 @@ cp .env.example .env
 | `CARDKINGDOM_PARTNER` | the retailer links (S13.1), server-side only: the partner name Card Kingdom issues. Empty, unset, a placeholder or malformed gives a plain Card Kingdom link |
 | `ALLOW_PROD_INGEST` | the MTGJson ingest script, path C only (`docs/runbooks/mtgjson-ingest.md`): set to 1 **inline** by Josh on the one production command, never stored in any `.env*` file (a copy there is ignored) |
 
+The two affiliate identifiers must not be set in Vercel until Josh has ruled on the footer: `docs/specs/attribution-footer.md` calls for a fourth footer line at affiliate launch, and S13.1 does not add it.
+
 ### Database
 
 ```bash

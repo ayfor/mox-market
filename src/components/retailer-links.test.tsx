@@ -21,7 +21,7 @@ const CARD: RetailerCard = {
 const BASE = "https://tcgplayer.pxf.io/c/1234567/7654321/21018";
 const BOTH: RetailerConfig = {
   tcgplayerLinkBase: BASE,
-  cardKingdomPartner: "moxmarket",
+  ckPartner: "moxmarket",
 };
 const ONLY_TCGPLAYER: RetailerConfig = {
   ...NO_AFFILIATES,
@@ -143,6 +143,58 @@ describe("RetailerLinks (T9)", () => {
     ).toHaveTextContent("Card Kingdom");
     expect(
       screen.getByRole("heading", { name: RETAILER_COPY.heading }),
+    ).toBeVisible();
+  });
+
+  // Critique I2: the marker is each tagged link's accessible description.
+  test("a tagged link is described by its own Paid link marker; a plain link has no description", () => {
+    const { container } = renderLinks(ONLY_TCGPLAYER);
+    const [tcgplayer, cardKingdom] = retailerLinks();
+    expect(tcgplayer).toHaveAccessibleDescription(RETAILER_COPY.paidMarker);
+    const marker = container.ownerDocument.getElementById(
+      tcgplayer.getAttribute("aria-describedby")!,
+    )!;
+    expect(marker).toHaveClass("mm-retailers-paid");
+    expect(marker.closest("li")).toBe(tcgplayer.closest("li"));
+    expect(cardKingdom).not.toHaveAttribute("aria-describedby");
+    expect(cardKingdom).toHaveAccessibleDescription("");
+  });
+
+  test("with both tagged, each link points at its own marker and the ids are unique", () => {
+    const { container } = renderLinks(BOTH);
+    const ids = retailerLinks().map((a) => a.getAttribute("aria-describedby"));
+    expect(ids.every((id) => typeof id === "string" && id !== "")).toBe(true);
+    expect(new Set(ids).size).toBe(2);
+    for (const a of retailerLinks()) {
+      expect(a).toHaveAccessibleDescription(RETAILER_COPY.paidMarker);
+    }
+    const all = [...container.querySelectorAll("[id]")].map((el) => el.id);
+    expect(new Set(all).size).toBe(all.length);
+    // The name itself is unchanged copy.
+    expect(
+      screen.getByRole("link", {
+        name: "TCGplayer: Esper Sentinel listing, opens in a new tab",
+      }),
+    ).toBeVisible();
+  });
+
+  test("no plain link carries aria-describedby", () => {
+    const { container } = renderLinks(NO_AFFILIATES);
+    expect(container.querySelector("[aria-describedby]")).toBeNull();
+    expect(container.querySelector("[id]")).toBeNull();
+  });
+
+  test("a card name holding a placeholder is not substituted twice", () => {
+    render(
+      <RetailerLinks
+        cardName="{retailer} {card}"
+        links={buildRetailerLinks(CARD, NO_AFFILIATES)}
+      />,
+    );
+    expect(
+      screen.getByRole("link", {
+        name: "TCGplayer: {retailer} {card} listing, opens in a new tab",
+      }),
     ).toBeVisible();
   });
 

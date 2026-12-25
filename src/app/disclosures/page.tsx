@@ -5,7 +5,7 @@
 // independence statement. It supplements
 // the disclosure beside the links and never replaces it. A server component:
 // no client code, no database read, no write.
-import { DISCLOSURES_PATH, RETAILER_COPY } from "@/lib/copy/retailers";
+import { RETAILER_COPY } from "@/lib/copy/retailers";
 import { readRetailerConfig } from "@/lib/retailers/config";
 import { enrolledPrograms } from "@/lib/retailers/links";
 import type { Metadata } from "next";
@@ -18,11 +18,20 @@ import "./disclosures.css";
 // lag the links' configuration.
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: RETAILER_COPY.pageHeading,
-  description: RETAILER_COPY.disclosure,
-  alternates: { canonical: DISCLOSURES_PATH },
-};
+/**
+ * The description follows the same configuration as the body, so with no
+ * program configured nothing on the page claims a commission. No canonical:
+ * the site sets no metadataBase.
+ */
+export function generateMetadata(): Metadata {
+  const configured = enrolledPrograms(readRetailerConfig()).length > 0;
+  return {
+    title: RETAILER_COPY.pageHeading,
+    description: configured
+      ? RETAILER_COPY.disclosure
+      : RETAILER_COPY.noPrograms,
+  };
+}
 
 export default function DisclosuresPage() {
   const programs = enrolledPrograms(readRetailerConfig());

@@ -57,11 +57,15 @@ const CODE_FILES = SRC_FILES.filter((f) => /\.[cm]?[jt]sx?$/.test(f));
 const PROVIDER_FIXTURES = ["src/lib/mtgjson/__fixtures__/build.ts"];
 
 /**
- * S13.1: the retailer link builders, which name Card Kingdom as a link
- * target. Exempt from that one name only (see the test below).
+ * S13.1 (critique M4): the one source file that must spell Card Kingdom,
+ * its link builder. Exempt from that one name only (see the test below);
+ * every other file, its siblings included, stays under the full scan.
  */
 const RETAILER_LINK_DIR = "src/lib/retailers/";
-const isRetailerLinkFile = (file: string) => file.startsWith(RETAILER_LINK_DIR);
+const RETAILER_NAME_FILES: readonly string[] = [
+  "src/lib/retailers/card-kingdom.ts",
+];
+const isRetailerLinkFile = (file: string) => RETAILER_NAME_FILES.includes(file);
 
 /** Every file whose source makes one of the old footers' false claims. */
 const falseClaimFiles = (files: { path: string; source: string }[]) =>
@@ -96,14 +100,26 @@ describe("the false per-page footers are gone (T11)", () => {
   // which is not the old footers' claim that prices come from it. Only that
   // directory may, and it still makes neither of the other two claims nor
   // any statement about where prices come from.
-  test("the retailer link builders exist and are the only files that may name Card Kingdom", () => {
+  test("one link builder, and only it, may name Card Kingdom", () => {
     const files = SRC_FILES.filter(isRetailerLinkFile);
-    expect(files).toEqual(
+    expect(files).toEqual(["src/lib/retailers/card-kingdom.ts"]);
+    expect(RETAILER_NAME_FILES).toHaveLength(1);
+    // Its siblings are scanned in full by the test above.
+    const siblings = SRC_FILES.filter(
+      (f) => f.startsWith(RETAILER_LINK_DIR) && !isRetailerLinkFile(f),
+    );
+    expect(siblings).toEqual(
       expect.arrayContaining([
-        "src/lib/retailers/card-kingdom.ts",
         "src/lib/retailers/links.ts",
+        "src/lib/retailers/types.ts",
+        "src/lib/retailers/config.ts",
+        "src/lib/retailers/tcgplayer.ts",
+        "src/lib/retailers/allowlist.ts",
       ]),
     );
+    for (const file of siblings) {
+      expect(read(file), file).not.toMatch(FALSE_FOOTER_CLAIMS);
+    }
     for (const file of files) {
       expect(file.startsWith(RETAILER_LINK_DIR), file).toBe(true);
       expect(read(file), file).not.toMatch(
@@ -113,6 +129,7 @@ describe("the false per-page footers are gone (T11)", () => {
         /prices?\s+(?:from|via|by|sourced)|price\s+data/i,
       );
     }
+    expect(isRetailerLinkFile("src/lib/retailers/links.ts")).toBe(false);
     expect(isRetailerLinkFile("src/lib/copy/retailers.ts")).toBe(false);
     expect(isRetailerLinkFile("src/components/retailer-links.tsx")).toBe(false);
     expect(isRetailerLinkFile("src/app/disclosures/page.tsx")).toBe(false);

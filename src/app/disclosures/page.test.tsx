@@ -5,7 +5,7 @@ import { render, screen, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import DisclosuresPage, { metadata } from "./page";
+import DisclosuresPage, { generateMetadata } from "./page";
 
 const config = vi.hoisted(() => ({ current: null as RetailerConfig | null }));
 vi.mock("@/lib/retailers/config", () => ({
@@ -53,7 +53,7 @@ describe("/disclosures (T11)", () => {
   });
 
   test("names both programs, in link order, when both are configured", () => {
-    config.current = { tcgplayerLinkBase: BASE, cardKingdomPartner: "mox" };
+    config.current = { tcgplayerLinkBase: BASE, ckPartner: "mox" };
     render(<DisclosuresPage />);
     expect(
       within(screen.getByRole("list"))
@@ -65,14 +65,14 @@ describe("/disclosures (T11)", () => {
   test("a malformed identifier names no program", () => {
     config.current = {
       tcgplayerLinkBase: "https://evil.example/c/1/2/3",
-      cardKingdomPartner: "replace-me",
+      ckPartner: "replace-me",
     };
     render(<DisclosuresPage />);
     expect(screen.getByText(RETAILER_COPY.noPrograms)).toBeVisible();
   });
 
   test("the only link goes home; no retailer link on this page", () => {
-    config.current = { tcgplayerLinkBase: BASE, cardKingdomPartner: "mox" };
+    config.current = { tcgplayerLinkBase: BASE, ckPartner: "mox" };
     render(<DisclosuresPage />);
     const links = screen.getAllByRole("link");
     expect(links).toHaveLength(1);
@@ -97,10 +97,40 @@ describe("/disclosures (T11)", () => {
     }
   });
 
-  test("metadata: the title and the disclosure as description", () => {
-    expect(metadata.title).toBe(RETAILER_COPY.pageHeading);
-    expect(metadata.description).toBe(RETAILER_COPY.disclosure);
+  // Critique I1: the description follows the same configuration as the
+  // body, so the unconfigured page makes no commission claim anywhere.
+  test("metadata, no program configured: the none line as description, no commission claim", () => {
+    const meta = generateMetadata();
+    expect(meta.title).toBe(RETAILER_COPY.pageHeading);
+    expect(meta.description).toBe(RETAILER_COPY.noPrograms);
+    expect(JSON.stringify(meta)).not.toMatch(/commission/i);
   });
+
+  test("metadata, a program configured: the disclosure as description", () => {
+    config.current = { ...NO_AFFILIATES, tcgplayerLinkBase: BASE };
+    const meta = generateMetadata();
+    expect(meta.title).toBe(RETAILER_COPY.pageHeading);
+    expect(meta.description).toBe(RETAILER_COPY.disclosure);
+  });
+
+  test("metadata, a malformed identifier: still no commission claim", () => {
+    config.current = {
+      tcgplayerLinkBase: "https://evil.example/c/1/2/3",
+      ckPartner: "replace-me",
+    };
+    expect(JSON.stringify(generateMetadata())).not.toMatch(/commission/i);
+  });
+
+  // Critique M2: no metadataBase exists, so no relative canonical.
+  test.each([null, BASE])(
+    "metadata sets no canonical (link base %s)",
+    (base) => {
+      config.current = { ...NO_AFFILIATES, tcgplayerLinkBase: base };
+      const meta = generateMetadata();
+      expect(meta.alternates).toBeUndefined();
+      expect(JSON.stringify(meta)).not.toMatch(/canonical/i);
+    },
+  );
 
   test("page.tsx is a server component that reads no database and no cookie", () => {
     const source = readFileSync(path.join(__dirname, "page.tsx"), "utf8");

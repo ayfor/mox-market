@@ -5,9 +5,10 @@
 // The unset rule (S13.1d2): a retailer whose identifier is unset, empty, a
 // placeholder or malformed gets its plain link, with no affiliate parameter.
 import {
-  CARD_KINGDOM_NAME,
-  cardKingdomLink,
-  parseCardKingdomPartner,
+  CK_NAME,
+  CK_PARTNER_ENV,
+  ckLink,
+  parseCkPartner,
 } from "./card-kingdom";
 import {
   parseTcgplayerLinkBase,
@@ -19,7 +20,7 @@ import type { RetailerCard, RetailerConfig, RetailerLink } from "./types";
 /** The environment variables that hold the identifiers; server-side only. */
 export const RETAILER_ENV = Object.freeze({
   tcgplayerLinkBase: "TCGPLAYER_AFFILIATE_LINK_BASE",
-  cardKingdomPartner: "CARDKINGDOM_PARTNER",
+  ckPartner: CK_PARTNER_ENV,
 } as const);
 
 /** Parses the identifiers out of an environment-shaped record. */
@@ -30,20 +31,18 @@ export function parseRetailerConfig(
     tcgplayerLinkBase: parseTcgplayerLinkBase(
       env[RETAILER_ENV.tcgplayerLinkBase],
     ),
-    cardKingdomPartner: parseCardKingdomPartner(
-      env[RETAILER_ENV.cardKingdomPartner],
-    ),
+    ckPartner: parseCkPartner(env[RETAILER_ENV.ckPartner]),
   };
 }
 
-/** Every link for the card: TCGplayer, then Card Kingdom; a null is left out. */
+/** Every link for the card, in RETAILER_IDS order; a null is left out. */
 export function buildRetailerLinks(
   card: RetailerCard,
   config: RetailerConfig,
 ): RetailerLink[] {
   return [
     tcgplayerLink(card, config.tcgplayerLinkBase),
-    cardKingdomLink(card, config.cardKingdomPartner),
+    ckLink(card, config.ckPartner),
   ].filter((link): link is RetailerLink => link !== null);
 }
 
@@ -53,10 +52,8 @@ export function enrolledPrograms(config: RetailerConfig): string[] {
   if (parseTcgplayerLinkBase(config.tcgplayerLinkBase ?? undefined) !== null) {
     names.push(TCGPLAYER_NAME);
   }
-  if (
-    parseCardKingdomPartner(config.cardKingdomPartner ?? undefined) !== null
-  ) {
-    names.push(CARD_KINGDOM_NAME);
+  if (parseCkPartner(config.ckPartner ?? undefined) !== null) {
+    names.push(CK_NAME);
   }
   return names;
 }

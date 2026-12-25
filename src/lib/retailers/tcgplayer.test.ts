@@ -1,4 +1,6 @@
 // S13.1 T1 (AC-1, AC-3), T2 (AC-1, AC-2), T3 (AC-3): TCGplayer's builder.
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { isAllowedUrl } from "./allowlist";
 import {
@@ -102,6 +104,19 @@ describe("affiliate link (T2)", () => {
     const link = tcgplayerLink(card({ tcgplayerId: null }), BASE)!;
     expect(new URL(link.href).searchParams.get("u")).toBe(SEARCH);
     expect(link.href.split("?")[1]).not.toContain("&");
+  });
+});
+
+// Critique M5: the comments do not claim more than the sources show.
+describe("the module's comments", () => {
+  const source = readFileSync(path.join(__dirname, "tcgplayer.ts"), "utf8");
+
+  test("mark the pxf.io host and the base-plus-u shape as unverified until enrollment", () => {
+    expect(source).toMatch(
+      /tcgplayer\.pxf\.io[\s\S]{0,120}unverified until enrollment/,
+    );
+    expect(source).toMatch(/`u` alone[\s\S]{0,120}unverified until enrollment/);
+    expect(source).not.toMatch(/verified live/i);
   });
 });
 

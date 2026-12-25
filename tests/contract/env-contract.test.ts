@@ -54,6 +54,29 @@ describe(".env.example", () => {
     },
   );
 
+  // Critique I3: the spec's fourth footer line is not in the site yet, so
+  // the identifiers stay out of Vercel until Josh rules on the footer.
+  const FOOTER_HOLD =
+    /not be set in Vercel until Josh has ruled on the footer[^\n]*attribution-footer\.md[^\n]*fourth footer line/;
+
+  test(".env.example says the identifiers wait for the footer ruling", () => {
+    const comments = example
+      .split("\n")
+      .filter((l) => l.startsWith("#"))
+      .map((l) => l.replace(/^#\s?/, ""))
+      .join(" ");
+    expect(comments).toMatch(FOOTER_HOLD);
+  });
+
+  test("README says the same beside the two variables", () => {
+    const readme = readFileSync(path.join(ROOT, "README.md"), "utf8");
+    expect(readme).toMatch(FOOTER_HOLD);
+    const at = readme.search(FOOTER_HOLD);
+    const row = readme.indexOf("| `CARDKINGDOM_PARTNER` |");
+    expect(row).toBeGreaterThan(0);
+    expect(Math.abs(at - row)).toBeLessThan(1500);
+  });
+
   test.each(["POSTGRES_PRISMA_URL", "POSTGRES_URL_NON_POOLING"])(
     "%s has host localhost",
     (key) => {

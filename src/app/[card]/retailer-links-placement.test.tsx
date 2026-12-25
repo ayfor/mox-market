@@ -28,7 +28,7 @@ vi.mock("./actions", () => ({
 
 const BOTH: RetailerConfig = {
   tcgplayerLinkBase: "https://tcgplayer.pxf.io/c/1234567/7654321/21018",
-  cardKingdomPartner: "moxmarket",
+  ckPartner: "moxmarket",
 };
 
 function withProductId(evaluation: OkEvaluation): OkEvaluation {

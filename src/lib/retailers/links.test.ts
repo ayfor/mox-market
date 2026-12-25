@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { isAllowedUrl, MAX_NAME_LENGTH, searchName } from "./allowlist";
-import { CARD_KINGDOM_HOST } from "./card-kingdom";
+import { CK_HOST } from "./card-kingdom";
 import {
   buildRetailerLinks,
   enrolledPrograms,
@@ -23,9 +23,9 @@ import {
 const BASE = "https://tcgplayer.pxf.io/c/1234567/7654321/21018";
 const BOTH: RetailerConfig = {
   tcgplayerLinkBase: BASE,
-  cardKingdomPartner: "moxmarket",
+  ckPartner: "moxmarket",
 };
-const HOSTS = [TCGPLAYER_HOST, ...TCGPLAYER_TRACKING_HOSTS, CARD_KINGDOM_HOST];
+const HOSTS = [TCGPLAYER_HOST, ...TCGPLAYER_TRACKING_HOSTS, CK_HOST];
 const card = (over: Partial<RetailerCard> = {}): RetailerCard => ({
   name: "Esper Sentinel",
   set: "mh2",
@@ -72,8 +72,8 @@ describe("encoding and the allowlist (T6)", () => {
         expect(link.href).not.toMatch(/[\s<>"'\\]/);
         const url = new URL(link.href);
         expect(url.hash).toBe("");
-        if (link.retailer === "cardkingdom") {
-          expect(url.hostname).toBe(CARD_KINGDOM_HOST);
+        if (link.retailer === "ck") {
+          expect(url.hostname).toBe(CK_HOST);
           expect(url.pathname).toBe("/catalog/search");
           expect(url.searchParams.get("filter[name]")).toBe(expected);
           expect(url.searchParams.getAll("partner")).toEqual(
@@ -163,22 +163,22 @@ describe("the registry (T7)", () => {
         ]),
       ).toEqual([
         ["tcgplayer", false],
-        ["cardkingdom", false],
+        ["ck", false],
       ]);
       expect(
         buildRetailerLinks(c, BOTH).map((l) => [l.retailer, l.affiliate]),
       ).toEqual([
         ["tcgplayer", true],
-        ["cardkingdom", true],
+        ["ck", true],
       ]);
       expect(
         buildRetailerLinks(c, {
           ...NO_AFFILIATES,
-          cardKingdomPartner: "mox",
+          ckPartner: "mox",
         }).map((l) => [l.retailer, l.affiliate]),
       ).toEqual([
         ["tcgplayer", false],
-        ["cardkingdom", true],
+        ["ck", true],
       ]);
     },
   );
@@ -186,7 +186,7 @@ describe("the registry (T7)", () => {
   test("an unparsed identifier handed straight to the builder is still refused", () => {
     const links = buildRetailerLinks(card({ tcgplayerId: 240035 }), {
       tcgplayerLinkBase: "https://evil.example/c/1/2/3",
-      cardKingdomPartner: "replace-me",
+      ckPartner: "replace-me",
     });
     expect(links.map((l) => l.affiliate)).toEqual([false, false]);
     expect(links[0].href).toBe("https://www.tcgplayer.com/product/240035");
@@ -196,7 +196,7 @@ describe("the registry (T7)", () => {
   test("parseRetailerConfig reads exactly the two variables", () => {
     expect(RETAILER_ENV).toEqual({
       tcgplayerLinkBase: "TCGPLAYER_AFFILIATE_LINK_BASE",
-      cardKingdomPartner: "CARDKINGDOM_PARTNER",
+      ckPartner: "CARDKINGDOM_PARTNER",
     });
     expect(parseRetailerConfig({})).toEqual(NO_AFFILIATES);
     expect(
@@ -252,7 +252,7 @@ describe("the registry (T7)", () => {
     expect(
       enrolledPrograms({
         tcgplayerLinkBase: "https://evil.example/c/1/2/3",
-        cardKingdomPartner: "replace-me",
+        ckPartner: "replace-me",
       }),
     ).toEqual([]);
   });
@@ -296,6 +296,27 @@ describe("independence from the recommendation (T8)", () => {
       if (file !== "config.ts") expect(code).not.toContain("process.env");
     },
   );
+
+  // Critique M3: by import specifier, so any import from the engine's
+  // directory fails, whatever it is called.
+  test.each([
+    "components/retailer-links.tsx",
+    "app/disclosures/page.tsx",
+    "lib/copy/retailers.ts",
+  ])("%s imports nothing from src/lib/recommendation", (file) => {
+    const code = strip(readFileSync(path.join(SRC, file), "utf8"));
+    const found = [
+      ...code.matchAll(/\bfrom\s+["']([^"']+)["']/g),
+      ...code.matchAll(/\bimport\s+["']([^"']+)["']/g),
+      ...code.matchAll(/\b(?:import|require)\s*\(\s*["']([^"']+)["']/g),
+    ].map((m) => m[1]);
+    if (!file.includes("copy/")) expect(found.length).toBeGreaterThan(0);
+    for (const specifier of found) {
+      expect(specifier, `${file} imports ${specifier}`).not.toMatch(
+        /(^|\/)recommendation(\/|$)/,
+      );
+    }
+  });
 
   test("the links component takes no recommendation and is not a client module", () => {
     const code = strip(

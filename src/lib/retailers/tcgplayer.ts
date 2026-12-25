@@ -6,11 +6,20 @@
 // - Affiliate link: <link base>?u=<the plain link, encoded>, where the link
 //   base is https://<tracking host>/c/<partnerId>/<adId>/<campaignId>.
 //
-// The base shape is the vault pack's B.1. The `u` deep-link parameter, both
-// destinations and the partner.tcgplayer.com host were read from Scryfall's
-// public card objects (purchase_uris.tcgplayer) on 2026-12-24. Scryfall's own
-// partner ids are never used: the base comes only from configuration, issued
-// to Mox Market at enrollment.
+// What is and is not confirmed:
+//
+// - The two destinations, the `u` deep-link parameter and the
+//   partner.tcgplayer.com host were observed in Scryfall's public card objects
+//   (purchase_uris.tcgplayer) on 2026-12-24. Those are Scryfall's links, not
+//   Mox Market's
+// - The base shape and the tcgplayer.pxf.io host come from the vault pack's
+//   B.1, which marks them unconfirmed, so both are unverified until enrollment
+// - Whether a link Impact issues to Mox Market works as the base plus `u` alone
+//   (Scryfall's carry a subId1 as well) is also unverified until enrollment
+//
+// Josh confirms all three against the link Impact issues before the variable
+// is set (plan, open call 4). Scryfall's own partner ids are never used: the
+// base comes only from configuration.
 //
 // Finish: one product id covers normal and foil; the etched finish has its
 // own id. No finish filter parameter is cited anywhere, so none is added.
@@ -19,7 +28,10 @@ import type { RetailerCard, RetailerLink } from "./types";
 
 export const TCGPLAYER_NAME = "TCGplayer";
 export const TCGPLAYER_HOST = "www.tcgplayer.com";
-/** The hosts an Impact link for this program is served from (pack B.1). */
+/**
+ * The hosts a link base may use: the pack's (unconfirmed) and the one seen
+ * in Scryfall's links. A different issued host needs a code change.
+ */
 export const TCGPLAYER_TRACKING_HOSTS = [
   "tcgplayer.pxf.io",
   "partner.tcgplayer.com",
