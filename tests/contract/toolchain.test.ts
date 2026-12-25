@@ -30,8 +30,8 @@ describe("toolchain", () => {
     expect(pkg.devDependencies.vitest).toBe("4.1.11");
   });
 
-  test("eslint 9 and eslint-config-next 16.1.6", () => {
-    expect(pkg.devDependencies["eslint-config-next"]).toBe("16.1.6");
+  test("eslint 9 and eslint-config-next 16.5.3", () => {
+    expect(pkg.devDependencies["eslint-config-next"]).toBe("16.5.3");
     expect(pkg.devDependencies.eslint).toMatch(/^\^9\./);
   });
 
@@ -40,5 +40,23 @@ describe("toolchain", () => {
       readFileSync(path.join(ROOT, "package-lock.json"), "utf8"),
     );
     expect(lock.packages["node_modules/vitest"].version).toBe("4.1.11");
+  });
+
+  // S0.5 T2 (AC-1, AC-4; S0.5d1): the security upgrade's exact pins.
+  test("next is pinned exactly to 16.5.3, with eslint-config-next in step", () => {
+    expect(pkg.dependencies.next).toBe("16.5.3");
+    expect(pkg.dependencies.next).toBe(
+      pkg.devDependencies["eslint-config-next"],
+    );
+  });
+
+  test("the lockfile resolves next 16.5.3 and eslint-config-next 16.5.3", () => {
+    const lock = JSON.parse(
+      readFileSync(path.join(ROOT, "package-lock.json"), "utf8"),
+    );
+    expect(lock.packages["node_modules/next"].version).toBe("16.5.3");
+    expect(lock.packages["node_modules/eslint-config-next"].version).toBe(
+      "16.5.3",
+    );
   });
 });
