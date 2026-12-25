@@ -35,13 +35,24 @@ describe(".env.example", () => {
     ).not.toThrow();
   });
 
-  test("defines exactly POSTGRES_PRISMA_URL, POSTGRES_URL_NON_POOLING and CRON_SECRET", () => {
+  test("defines exactly POSTGRES_PRISMA_URL, POSTGRES_URL_NON_POOLING, CRON_SECRET and S13.1's two affiliate identifiers", () => {
     expect([...env.keys()].sort()).toEqual([
+      "CARDKINGDOM_PARTNER",
       "CRON_SECRET",
       "POSTGRES_PRISMA_URL",
       "POSTGRES_URL_NON_POOLING",
+      "TCGPLAYER_AFFILIATE_LINK_BASE",
     ]);
   });
+
+  // S13.1 T13 (AC-4): placeholders only. An empty value reads as unset, so a
+  // copied .env gives plain retailer links and never an affiliate parameter.
+  test.each(["TCGPLAYER_AFFILIATE_LINK_BASE", "CARDKINGDOM_PARTNER"])(
+    "%s is empty",
+    (key) => {
+      expect(env.get(key)).toBe("");
+    },
+  );
 
   test.each(["POSTGRES_PRISMA_URL", "POSTGRES_URL_NON_POOLING"])(
     "%s has host localhost",

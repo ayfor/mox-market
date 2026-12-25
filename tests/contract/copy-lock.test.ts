@@ -283,6 +283,8 @@ const DECLARED_PLACEHOLDERS: Record<string, string[]> = {
   "src/lib/copy/list.ts → LIST_COPY.waitPremiumOne": ["amount"],
   "src/lib/copy/list.ts → LIST_COPY.waitPremiumMany": ["n", "amount"],
   "src/lib/copy/list.ts → LIST_COPY.coverage": ["priced", "total"],
+  // S13.1 T12: a retailer link's accessible name (proposed copy, Josh's call).
+  "src/lib/copy/retailers.ts → RETAILER_COPY.linkName": ["retailer", "card"],
 };
 
 /**
