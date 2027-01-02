@@ -150,14 +150,11 @@ describe("one forbidden-phrase list (T8, C1-F.15)", () => {
     );
   });
 
-  test.each(["AGENTS.md", ".cursor/rules/recommendation-engine.mdc"])(
-    "%s restates the list exactly (read-only drift guard)",
-    (file) => {
-      expect(documentedList(read(file))).toEqual([
-        ...forbidden.FORBIDDEN_PHRASES,
-      ]);
-    },
-  );
+  test("AGENTS.md restates the list exactly (read-only drift guard)", () => {
+    expect(documentedList(read("AGENTS.md"))).toEqual([
+      ...forbidden.FORBIDDEN_PHRASES,
+    ]);
+  });
 
   test("the list parser reads a documented line", () => {
     expect(

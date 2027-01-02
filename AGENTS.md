@@ -1,16 +1,16 @@
 # Mox Market — Agent Instructions
 
-Read this whole file before any work. It applies to every AI agent working in this repo: Cursor, Claude Code, and others. Claude Code loads it through `CLAUDE.md`. Bitey compiles it from the Notion Standards page; Notion is canonical and this file is generated. Last compiled: 2026-10-11; production state updated 2026-12-12; production reads added 2026-12-15. The Standards page is **Approved**, and all 27 C1 rulings are decided (see "Rulings").
+Read this whole file before any work. It applies to every AI agent working in this repo. Claude Code loads it through `CLAUDE.md`. Bitey compiles it from the Notion Standards page; Notion is canonical and this file is generated. Last compiled: 2026-10-11; production state updated 2026-12-12; production reads added 2026-12-15; Cursor lane removed 2027-01-01 (Josh's ruling, 2026-12-29: Cursor agents are no longer used), and `.cursor/` deleted the same day. The Standards page is **Approved**, and all 27 C1 rulings are decided (see "Rulings").
 
 ## Roles
 
 | Lane | Who | Does | Never |
 |------|-----|------|-------|
-| **Implementer** | Cursor agents always, and any Claude Code session not booted as Bitey | Builds one approved story on its existing story branch, writes its tests, keeps the plan doc's Session Log, sets its own story's Notion `Status` | Writes plans for itself, edits Notion beyond its own `Status`, writes to Figma, edits the harness, merges, pushes to `main` |
-| **Bitey** | Josh's Claude Code companion, booted from `~/Documents/bitey-a/` | Compiles plans, creates story branches and draft PRs, commits `.cursor/hooks/active-story.json` on each story branch and deletes it in the branch's last commit before the PR goes ready (it must never reach `main`), keeps `story-pages.json` current, writes all other Notion fields, runs critiques, flips PRs to ready, monitors CI, and since 2026-12-12 merges PRs once CI is green and the change has been reviewed (Josh's ruling) | Merges on red CI or without a review; applies a production migration; runs path C; connects to the production database except as `bitey-agent-read` under Production reads (Agent hard limits) |
+| **Implementer** | Any session not booted as Bitey | Builds one approved story on its existing story branch, writes its tests, keeps the plan doc's Session Log, sets its own story's Notion `Status` | Writes plans for itself, edits Notion beyond its own `Status`, writes to Figma, edits the harness, merges, pushes to `main` |
+| **Bitey** | Josh's Claude Code companion, booted from `~/Documents/bitey-a/` | Compiles plans, creates story branches and draft PRs, writes all other Notion fields, runs critiques, flips PRs to ready, monitors CI, and since 2026-12-12 merges PRs once CI is green and the change has been reviewed (Josh's ruling) | Merges on red CI or without a review; applies a production migration; runs path C; connects to the production database except as `bitey-agent-read` under Production reads (Agent hard limits) |
 | **Josh** | Owner | Rules, approves plans and designs, may merge any PR | — |
 
-The Git, Databases, Migrations, Secrets, Endpoints and Legal-text limits bind **every** agent, Bitey included, with two exceptions: Bitey may merge a PR (Josh's ruling, 2026-12-12), and Bitey may run read-only production queries as set out under Production reads (Josh's ruling, 2026-12-15). The Notion, Figma and Harness limits bind implementers. In Cursor a hook enforces the Notion and Figma limits. In Claude Code nothing enforces them, so they are instructions there.
+The Git, Databases, Migrations, Secrets, Endpoints and Legal-text limits bind **every** agent, Bitey included, with two exceptions: Bitey may merge a PR (Josh's ruling, 2026-12-12), and Bitey may run read-only production queries as set out under Production reads (Josh's ruling, 2026-12-15). The Notion, Figma and Harness limits bind implementers. Nothing enforces the Notion and Figma limits; they bind as instructions.
 
 ## What this is
 
@@ -34,9 +34,9 @@ Mox Market is an MTG card price evaluation tool. V2 answers one question: *is th
 You may start a story only when **both** are true:
 
 1. The story's Notion design page shows **Approved** in its status line. **Draft means not authoritative.**
-2. Josh has approved the plan. The signal is **both** the `plan-approved` label on the story's draft PR (`gh pr view <n> --json labels`) **and** a line `Plan approved by Josh, YYYY-MM-DD` with his words in the plan doc's Review section. Josh applies the label himself, or Bitey applies it only when recording his approval. PR comments and review states never count: Josh, Bitey and Cursor all act as the same GitHub account.
+2. Josh has approved the plan. The signal is **both** the `plan-approved` label on the story's draft PR (`gh pr view <n> --json labels`) **and** a line `Plan approved by Josh, YYYY-MM-DD` with his words in the plan doc's Review section. Josh applies the label himself, or Bitey applies it only when recording his approval. PR comments and review states never count: Josh and every agent act as the same GitHub account.
 
-Bitey creates the branch `story/S#.#-slug`, commits the plan and `.cursor/hooks/active-story.json` to it, and opens the draft PR. You do not create the branch or write the plan. If anything above is missing, stop and say so in your reply. Change nothing in Notion.
+Bitey creates the branch `story/S#.#-slug`, commits the plan to it, and opens the draft PR. You do not create the branch or write the plan. If anything above is missing, stop and say so in your reply. Change nothing in Notion.
 
 ## Stack (as pinned in package.json)
 
@@ -90,15 +90,15 @@ Before setting `In Review`: lint, build and tests green locally.
 7. Append a Session Log entry to the plan doc every session (shape in `docs/plans/TEMPLATE.md`). Every claim of done carries evidence: a commit hash, or a command and its result. Commit and push it.
 8. Push the branch. Fill in the draft PR's body per `docs/plans/PR-BODY.md`. Leave it as a draft. Set `Status` to `In Review`.
 9. Bitey runs an implementation critique and leaves a change list in the plan doc. Apply it, re-run the suite, and reply in the Session Log. Bitey flips the PR to ready.
-10. If you are stuck, set `Status` to `Blocked`, write the reason in the Session Log, and commit and push it. The fence blocks Notion comments, so the reason never goes in Notion; Bitey mirrors it there.
+10. If you are stuck, set `Status` to `Blocked`, write the reason in the Session Log, and commit and push it. Do not write the reason in Notion; Bitey mirrors it there.
 
 ## Hard limits
 
-- **Notion:** set only your own story's `Status`, to `In Progress`, `Testing`, `In Review` or `Blocked`, and nothing else. Pass the bare page ID (32 hex digits, dashes optional), never a URL. In Cursor, `.cursor/hooks/mcp-write-fence.sh` enforces this. It allows a Status write only from the `story/S#.#-slug` branch named in `.cursor/hooks/active-story.json`, only on that story's page in `.cursor/hooks/story-pages.json`, and denies every other Notion write, including comments.
-- **Figma:** read-only. The same hook denies every Figma tool outside a read allowlist. It recognizes Figma by its tool names as well as its server name, so a renamed server is still fenced.
-- **Other MCP servers:** only Cursor's built-in servers are allowed. The hook denies any other server until Bitey adds it, so ask before relying on a new one.
-- **Harness:** never edit `.cursor/**`, `AGENTS.md`, `CLAUDE.md`, `docs/llm/WORKLOG.md`, `docs/plans/TEMPLATE.md`, `docs/plans/PR-BODY.md` or `docs/specs/**`. If the fence denies something, stop, log it in the Session Log, and ask Bitey. The fence catches mistakes: Cursor guards its `.json` anchors with an approval prompt and the script's hash is pinned, but Cursor's unrestricted mode skips those prompts, so the fence cannot stop a determined agent.
-- **Git:** never merge a PR, push to `main`, force-push, or delete a branch. Only Bitey and Josh merge: Josh gave Bitey ownership of merging on 2026-12-12, and implementers still never merge. A merge to `main` deploys to production (since 2026-10-30). A GitHub ruleset on `main` requires a pull request and blocks force pushes and deletion, but it cannot stop a merge: Josh, Bitey and Cursor all act as the same account.
+- **Notion:** set only your own story's `Status`, to `In Progress`, `Testing`, `In Review` or `Blocked`, and nothing else. Pass the bare page ID (32 hex digits, dashes optional), never a URL. No other Notion write, comments included.
+- **Figma:** read-only.
+- **Other MCP servers:** use only Notion and Figma, within the limits above. Ask Bitey before relying on any other server.
+- **Harness:** never edit `AGENTS.md`, `CLAUDE.md`, `docs/llm/WORKLOG.md`, `docs/plans/TEMPLATE.md`, `docs/plans/PR-BODY.md` or `docs/specs/**`.
+- **Git:** never merge a PR, push to `main`, force-push, or delete a branch. Only Bitey and Josh merge: Josh gave Bitey ownership of merging on 2026-12-12, and implementers still never merge. A merge to `main` deploys to production (since 2026-10-30). A GitHub ruleset on `main` requires a pull request and blocks force pushes and deletion, but it cannot stop a merge: Josh and every agent act as the same account.
 - **Databases:** never run a command that changes a database, unless every database URL in your environment and in every `.env*` file points at `localhost` or `127.0.0.1`. That covers any `prisma migrate` subcommand, `prisma db push`, `prisma db execute`, `supabase db push`, `supabase db reset`, and any test setup that migrates or seeds. Check the host, not the variable name: `prisma.config.ts` loads `.env` and reads `POSTGRES_URL_NON_POOLING`, then `POSTGRES_PRISMA_URL`, then `DATABASE_URL`, and Next also loads `.env.local`. This prints hostnames only, never credentials:
   `{ env; cat .env* 2>/dev/null; } | grep -oE 'postgres(ql)?://[^[:space:]"]+' | sed -E 's#^[^@]*@##; s#[:/?].*##' | sort -u`
   If it shows anything other than `localhost` or `127.0.0.1`, stop. A `host` or `hostaddr` query parameter overrides the hostname (Prisma and pg connect to `?host=`), so also run this, which prints only those parameters:
