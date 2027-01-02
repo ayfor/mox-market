@@ -987,7 +987,7 @@ describe("find_printings failures (T16, AC-5, AC-6, AC-13)", () => {
 
 describe("zero writes at run time (T19, AC-8)", () => {
   /** A reader that throws on anything but its three read members. */
-  const guardedReader = (inner: object) =>
+  const guardedReader = <T extends object>(inner: T): T =>
     new Proxy(inner, {
       get(target, property) {
         if (
