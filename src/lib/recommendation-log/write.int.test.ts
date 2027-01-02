@@ -153,11 +153,10 @@ describe.skipIf(!server.reachable)("writeLogRow fault injection (T7)", () => {
               count: (args) => tx.recommendationLog.count(args),
               create: (args) => {
                 creates.n++;
-                return tx.recommendationLog.create(
-                  args as Parameters<
-                    PrismaClient["recommendationLog"]["create"]
-                  >[0],
-                ) as PromiseLike<{ id: string }>;
+                return tx.recommendationLog.create({
+                  select: args.select,
+                  data: { ...args.data, category: { ...args.data.category } },
+                });
               },
             },
           }),

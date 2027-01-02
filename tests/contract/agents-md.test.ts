@@ -41,4 +41,13 @@ describe("AGENTS.md (S0.4 T11)", () => {
     expect(deps).not.toHaveProperty("zustand");
     expect(deps).not.toHaveProperty("recharts");
   });
+
+  // S0.5 T14 (S0.5d6): the Stack line names the Next minor package.json pins.
+  test("AGENTS.md's Stack line names the pinned Next minor", () => {
+    const [major, minor] = String(pkg.dependencies.next).split(".");
+    expect(agents).toContain(
+      `- Next.js ${major}.${minor} App Router, React 19.2, TypeScript 5.8.`,
+    );
+    expect(`${major}.${minor}`).toBe("16.5");
+  });
 });

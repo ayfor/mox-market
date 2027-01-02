@@ -167,13 +167,13 @@ describe("PARAMS_VERSION (T4)", () => {
  * Whether this run is CI by the rule Vitest uses (std-env): CI set to
  * anything but "false", or a CI provider's own variable (GitHub Actions').
  */
-const inCI = (env: NodeJS.ProcessEnv) =>
+const inCI = (env: Readonly<Record<string, string | undefined>>) =>
   (env.CI !== undefined && env.CI !== "" && env.CI !== "false") ||
   Boolean(env.GITHUB_ACTIONS);
 
 /** Why a run may not check snapshots this way, or null (ADV-1). */
 function snapshotModeOffence(
-  env: NodeJS.ProcessEnv,
+  env: Readonly<Record<string, string | undefined>>,
   mode: string | undefined,
 ): string | null {
   if (!inCI(env) || mode === "none") return null;

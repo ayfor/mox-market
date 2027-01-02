@@ -17,9 +17,11 @@ afterAll(() => {
 // The parent run's VITEST* variables would make the child think it is a
 // worker of this run, so they are dropped.
 function childEnv(): NodeJS.ProcessEnv {
-  return Object.fromEntries(
-    Object.entries(process.env).filter(([key]) => !key.startsWith("VITEST")),
-  );
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (key.startsWith("VITEST")) delete env[key];
+  }
+  return env;
 }
 
 function runFixture(name: "red" | "green" | "broken") {
