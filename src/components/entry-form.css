@@ -17,6 +17,15 @@
   box-shadow: var(--shadow-tile);
   padding: 28px 32px;
 }
+/* An open list in the panel (the Set Listbox, the card suggestions) paints
+   and hit-tests above the result page (S2.13d9): the computed blur makes the
+   panel a stacking context, so its lists cannot rise above the later
+   siblings on their own (the stale banner, the category chips at z-index 3,
+   .mm-selector-row at 2, or 4 while open). Closed, the rule does not match,
+   so the panel stacks as before. */
+.mm-form-panel:has([data-open]) {
+  z-index: 5;
+}
 .mm-form-row {
   display: flex;
   align-items: flex-end;
