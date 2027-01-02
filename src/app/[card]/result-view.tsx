@@ -20,10 +20,11 @@
 // locked sentence is a visible line directly under the reason, and the ⚠️
 // beside the chip is decorative (aria-hidden, no tooltip, no focus stop).
 //
-// S13.1: every ok panel ends with the retailer links block, built here from
-// the printing and the affiliate configuration passed in (plain links by
-// default). The block never reads the recommendation, so it is the same for
-// Buy, Fair, Wait and insufficient data (S13.1d5); message panels carry none.
+// S13.1: when a retailer is configured, every ok panel ends with the retailer
+// links block, built here from the printing and the affiliate configuration
+// passed in (no block by default). The block never reads the recommendation,
+// so it is the same for Buy, Fair, Wait and insufficient data (S13.1d5);
+// message panels carry none.
 import { AddToListAction } from "@/components/add-to-list-action";
 import { CategoryChips } from "@/components/category-chips";
 import { DisagreeControl } from "@/components/disagree-control";
@@ -386,7 +387,7 @@ export function ResultView({
 }: {
   evaluation: Evaluation;
   query?: EvaluationQuery;
-  /** S13.1: the affiliate identifiers; absent means plain retailer links. */
+  /** S13.1: the affiliate identifiers; absent means no retailer links. */
   retailers?: RetailerConfig;
 }) {
   switch (evaluation.status) {

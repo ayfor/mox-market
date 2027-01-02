@@ -1,4 +1,7 @@
-// S13.1 T4 (AC-1, AC-3), T5 (AC-3): Card Kingdom's builder.
+// S13.1 T4 (AC-1, AC-3), T5 (AC-3): Card Kingdom's builder. The retailer is
+// held (Josh's ruling mox-pr57-card-kingdom = tcg-only, 2027-01-02): no page
+// calls this builder (links.test.ts proves the hold). These tests keep it
+// correct for the day it is enabled.
 import { describe, expect, test } from "vitest";
 import { CK_HOST, ckLink, parseCkPartner } from "./card-kingdom";
 import type { RetailerCard, RetailerFinish } from "./types";
@@ -10,23 +13,25 @@ const card = (over: Partial<RetailerCard> = {}): RetailerCard => ({
   finish: "normal",
   ...over,
 });
-const PLAIN =
+const SEARCH =
   "https://www.cardkingdom.com/catalog/search?search=header&filter%5Bname%5D=Esper+Sentinel";
 
 describe("links (T4)", () => {
-  test("plain: the name search, with no partner parameter", () => {
-    expect(ckLink(card(), null)).toEqual({
+  // Ruling mox-pr57-unset-rule = omit.
+  test.each<RetailerFinish>(["normal", "foil", "etched"])(
+    "%s: with no partner name there is no link",
+    (finish) => {
+      expect(ckLink(card({ finish }), null)).toBe(null);
+    },
+  );
+
+  test("affiliate: the name search plus partner", () => {
+    const link = ckLink(card(), "moxmarket")!;
+    expect(link).toEqual({
       retailer: "ck",
       name: "Card Kingdom",
-      href: PLAIN,
-      affiliate: false,
+      href: `${SEARCH}&partner=moxmarket`,
     });
-  });
-
-  test("affiliate: the same search plus partner", () => {
-    const link = ckLink(card(), "moxmarket")!;
-    expect(link.affiliate).toBe(true);
-    expect(link.href).toBe(`${PLAIN}&partner=moxmarket`);
     const url = new URL(link.href);
     expect(url.hostname).toBe(CK_HOST);
     expect([...url.searchParams.keys()]).toEqual([
@@ -39,9 +44,8 @@ describe("links (T4)", () => {
   test.each<RetailerFinish>(["normal", "foil", "etched"])(
     "%s: the search is by name, the same for every finish",
     (finish) => {
-      expect(ckLink(card({ finish }), null)?.href).toBe(PLAIN);
       expect(ckLink(card({ finish }), "moxmarket")?.href).toBe(
-        `${PLAIN}&partner=moxmarket`,
+        `${SEARCH}&partner=moxmarket`,
       );
     },
   );
@@ -49,7 +53,7 @@ describe("links (T4)", () => {
   test("a double-faced card searches by its front face", () => {
     const link = ckLink(
       card({ name: "Delver of Secrets // Insectile Aberration" }),
-      null,
+      "moxmarket",
     )!;
     expect(new URL(link.href).searchParams.get("filter[name]")).toBe(
       "Delver of Secrets",
@@ -118,11 +122,8 @@ describe("partner parsing (T5)", () => {
     "<NAME>",
     "a/b",
     "x".repeat(65),
-  ])("%j reads as unset and gives the plain link", (raw) => {
+  ])("%j reads as unset and gives no link", (raw) => {
     expect(parseCkPartner(raw)).toBe(null);
-    const link = ckLink(card(), raw ?? null)!;
-    expect(link.affiliate).toBe(false);
-    expect(link.href).toBe(PLAIN);
-    expect(link.href).not.toContain("partner");
+    expect(ckLink(card(), raw ?? null)).toBe(null);
   });
 });

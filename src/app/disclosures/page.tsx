@@ -1,10 +1,11 @@
 // The /disclosures page (S13.1 AC-9; pack A.3 item 4): the affiliate
 // disclosure as plain, always-visible text with the programs whose
-// identifiers are configured (S13.1d8), or, with none configured, one line
-// saying so (never a commission sentence beside "no program"), and the
-// independence statement. It supplements
-// the disclosure beside the links and never replaces it. A server component:
-// no client code, no database read, no write.
+// identifiers are configured (S13.1d8), and the independence statement.
+// With none configured it shows the independence statement alone: no
+// commission sentence, and no claim about retailer links, since the site
+// then has none (S13.1d11). It supplements the disclosure beside the links
+// and never replaces it. A server component: no client code, no database
+// read, no write.
 import { RETAILER_COPY } from "@/lib/copy/retailers";
 import { readRetailerConfig } from "@/lib/retailers/config";
 import { enrolledPrograms } from "@/lib/retailers/links";
@@ -29,7 +30,7 @@ export function generateMetadata(): Metadata {
     title: RETAILER_COPY.pageHeading,
     description: configured
       ? RETAILER_COPY.disclosure
-      : RETAILER_COPY.noPrograms,
+      : RETAILER_COPY.independence,
   };
 }
 
@@ -42,7 +43,7 @@ export default function DisclosuresPage() {
           <h1 className="mm-disclosures-heading">
             {RETAILER_COPY.pageHeading}
           </h1>
-          {programs.length > 0 ? (
+          {programs.length > 0 && (
             <>
               <p className="mm-disclosures-text">{RETAILER_COPY.disclosure}</p>
               <p className="mm-disclosures-text">
@@ -54,8 +55,6 @@ export default function DisclosuresPage() {
                 ))}
               </ul>
             </>
-          ) : (
-            <p className="mm-disclosures-text">{RETAILER_COPY.noPrograms}</p>
           )}
           <p className="mm-disclosures-text">{RETAILER_COPY.independence}</p>
           <Link className="mm-disclosures-home" href="/">

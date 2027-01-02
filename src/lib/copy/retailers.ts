@@ -1,5 +1,7 @@
-// S13.1's retailer-link and affiliate-disclosure strings. Every string here
-// is a proposal awaiting Josh's ruling (plan, "New copy"). `disclosure` is
+// S13.1's retailer-link and affiliate-disclosure strings. Josh approved them
+// on 2027-01-02 (ruling mox-pr57-copy = approve-fix; plan, "New copy"), with
+// his own wording for `independence`. Changing one needs his ruling.
+// `disclosure` is
 // the first sentence of the affiliate line in docs/specs/attribution-footer.md
 // ("At affiliate launch"), verbatim; retailers.test.ts compares it with the
 // spec. `paidMarker` is the spec's per-link marker. Retailer names live with
@@ -13,7 +15,7 @@ export const RETAILER_COPY = Object.freeze({
   linkName: "{retailer}: {card} listing, opens in a new tab",
   /** Beside each affiliate-tagged link. */
   paidMarker: "Paid link",
-  /** Under the links whenever one is affiliate-tagged; first on /disclosures. */
+  /** Under the links, which are all affiliate-tagged; first on /disclosures. */
   disclosure:
     "When you buy through links on this site, Mox Market may earn a commission.",
   /** The link from the disclosure sentence to /disclosures. */
@@ -22,12 +24,9 @@ export const RETAILER_COPY = Object.freeze({
   pageHeading: "Affiliate disclosures",
   /** Before the list of configured programs. */
   programsIntro: "Affiliate programs include:",
-  /** In place of the list when no program is configured. */
-  noPrograms:
-    "Mox Market is not part of any affiliate program right now. Retailer links on this site are plain links.",
-  /** True by construction (S13.1 AC-8); keep it true or remove it. */
+  /** Josh's wording. True by construction (S13.1 AC-8); keep it true or remove it. */
   independence:
-    "Recommendations are computed from price data before any retailer link is attached. Every recommendation shows the same retailer links.",
+    "Recommendations are computed from price data before any retailer link is attached. Retailer links do not change with the recommendation.",
   /** The /disclosures page's link home. */
   home: "Back to Mox Market",
 } as const);

@@ -54,6 +54,30 @@ describe("retailer copy (T12)", () => {
     expect(SITE_FOOTER_LINES).toHaveLength(3);
   });
 
+  // Josh's ruling mox-pr57-copy = approve-fix, 2027-01-02: his wording.
+  test("the independence statement is Josh's ruled string, byte for byte", () => {
+    expect(RETAILER_COPY.independence).toBe(
+      "Recommendations are computed from price data before any retailer link is attached. Retailer links do not change with the recommendation.",
+    );
+  });
+
+  // Ruling mox-pr57-unset-rule = omit: the site never shows a plain retailer
+  // link, so no string may say it does.
+  test("no string says the site has plain links", () => {
+    for (const s of strings) expect(s, s).not.toMatch(/plain links?/i);
+    expect(Object.keys(RETAILER_COPY).sort()).toEqual([
+      "disclosure",
+      "disclosuresLink",
+      "heading",
+      "home",
+      "independence",
+      "linkName",
+      "pageHeading",
+      "paidMarker",
+      "programsIntro",
+    ]);
+  });
+
   test("the disclosures path", () => {
     expect(DISCLOSURES_PATH).toBe("/disclosures");
   });

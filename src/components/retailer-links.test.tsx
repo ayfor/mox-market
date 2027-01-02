@@ -1,10 +1,13 @@
-// S13.1 T9 (AC-6, AC-7): the retailer links block by props.
+// S13.1 T9 (AC-6, AC-7): the retailer links block by props. Every link is
+// affiliate-tagged (the unset rule is "omit", ruling mox-pr57-unset-rule),
+// so every link is sponsored, marked and disclosed.
 import { DISCLOSURES_PATH, RETAILER_COPY } from "@/lib/copy/retailers";
 import { buildRetailerLinks } from "@/lib/retailers/links";
 import {
   NO_AFFILIATES,
   type RetailerCard,
   type RetailerConfig,
+  type RetailerLink,
 } from "@/lib/retailers/types";
 import { render, screen, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -36,40 +39,45 @@ function renderLinks(config: RetailerConfig, card: RetailerCard = CARD) {
     />,
   );
 }
+// Two links, so the per-link behaviour is tested beyond today's one retailer.
+// Built by hand: the registry builds TCGplayer only.
+const TWO: RetailerLink[] = [
+  ...buildRetailerLinks(CARD, ONLY_TCGPLAYER),
+  {
+    retailer: "ck",
+    name: "Second Retailer",
+    href: "https://second.example/search?q=Esper+Sentinel&partner=mox",
+  },
+];
+const renderTwo = () =>
+  render(<RetailerLinks cardName={CARD.name} links={TWO} />);
 const retailerLinks = () =>
   within(screen.getByRole("list")).getAllByRole("link");
 
 describe("RetailerLinks (T9)", () => {
-  test("plain links: new tab, rel without sponsored, no marker, no disclosure", () => {
+  test("with no identifier there is nothing: no heading, no link, no text", () => {
     const { container } = renderLinks(NO_AFFILIATES);
-    const links = retailerLinks();
-    expect(links.map((a) => a.textContent)).toEqual([
-      "TCGplayer",
-      "Card Kingdom",
-    ]);
-    for (const a of links) {
-      expect(a).toHaveAttribute("target", "_blank");
-      expect(a).toHaveAttribute("rel", "noopener noreferrer");
-      expect(a.getAttribute("href")).toMatch(/^https:\/\//);
-    }
-    expect(screen.queryByText(RETAILER_COPY.paidMarker)).toBeNull();
-    expect(container.textContent).not.toMatch(/commission|affiliate|paid/i);
-    expect(screen.getAllByRole("link")).toHaveLength(2);
+    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByRole("heading")).toBeNull();
+    expect(screen.queryByText(RETAILER_COPY.heading)).toBeNull();
   });
 
-  test("affiliate links: rel sponsored, a visible marker each, the disclosure under them", () => {
-    const { container } = renderLinks(BOTH);
+  test("TCGplayer configured: one link, new tab, rel sponsored, a visible marker, the disclosure under it", () => {
+    const { container } = renderLinks(ONLY_TCGPLAYER);
     const links = retailerLinks();
-    for (const a of links) {
-      expect(a).toHaveAttribute("target", "_blank");
-      expect(a).toHaveAttribute("rel", "sponsored noopener noreferrer");
-    }
+    expect(links.map((a) => a.textContent)).toEqual(["TCGplayer"]);
+    expect(links[0]).toHaveAttribute("target", "_blank");
+    expect(links[0]).toHaveAttribute("rel", "sponsored noopener noreferrer");
+    expect(links[0]).toHaveAttribute(
+      "href",
+      `${BASE}?u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F240035`,
+    );
     const markers = screen.getAllByText(RETAILER_COPY.paidMarker);
-    expect(markers).toHaveLength(2);
-    for (const marker of markers) expect(marker).toBeVisible();
-    for (const item of screen.getAllByRole("listitem")) {
-      expect(within(item).getByText(RETAILER_COPY.paidMarker)).toBeVisible();
-    }
+    expect(markers).toHaveLength(1);
+    expect(markers[0]).toBeVisible();
+    expect(
+      within(screen.getByRole("listitem")).getByText(RETAILER_COPY.paidMarker),
+    ).toBeVisible();
     const disclosure = container.querySelector(".mm-retailers-disclosure")!;
     expect(disclosure).toBeVisible();
     expect(disclosure.textContent).toBe(
@@ -88,49 +96,42 @@ describe("RetailerLinks (T9)", () => {
     });
     expect(more).toHaveAttribute("href", DISCLOSURES_PATH);
     expect(more).not.toHaveAttribute("target");
+    // The retailer link and the disclosures link, nothing else.
+    expect(screen.getAllByRole("link")).toHaveLength(2);
+    expect(container.textContent).not.toMatch(/Card Kingdom/);
   });
 
-  test("mixed: only the tagged link is sponsored and marked; the disclosure still shows", () => {
-    renderLinks(ONLY_TCGPLAYER);
-    const [tcgplayer, cardKingdom] = retailerLinks();
-    expect(tcgplayer).toHaveAttribute("rel", "sponsored noopener noreferrer");
-    expect(cardKingdom).toHaveAttribute("rel", "noopener noreferrer");
-    expect(screen.getAllByText(RETAILER_COPY.paidMarker)).toHaveLength(1);
-    const [first, second] = screen.getAllByRole("listitem");
-    expect(within(first).queryByText(RETAILER_COPY.paidMarker)).not.toBeNull();
-    expect(within(second).queryByText(RETAILER_COPY.paidMarker)).toBeNull();
+  // Ruling mox-pr57-card-kingdom = tcg-only.
+  test("both identifiers handed in: still TCGplayer only", () => {
+    const { container } = renderLinks(BOTH);
+    expect(retailerLinks().map((a) => a.textContent)).toEqual(["TCGplayer"]);
+    expect(container.innerHTML).not.toMatch(/cardkingdom|Card Kingdom/i);
+    expect(container.querySelector('[data-retailer="ck"]')).toBeNull();
+  });
+
+  test("every link is sponsored and marked, and there is one disclosure, whatever the count", () => {
+    const { container } = renderTwo();
+    const links = retailerLinks();
+    expect(links).toHaveLength(2);
+    expect(container.querySelectorAll('a[rel~="sponsored"]')).toHaveLength(2);
+    expect(container.querySelectorAll(".mm-retailers-paid")).toHaveLength(2);
+    for (const item of screen.getAllByRole("listitem")) {
+      expect(within(item).getByText(RETAILER_COPY.paidMarker)).toBeVisible();
+    }
+    expect(container.querySelectorAll(".mm-retailers-disclosure")).toHaveLength(
+      1,
+    );
+    for (const a of container.querySelectorAll('a[target="_blank"]')) {
+      expect(a).toHaveAttribute("rel", "sponsored noopener noreferrer");
+    }
+    // No retailer link is ever rendered without the sponsored rel.
     expect(
-      screen.getByText(RETAILER_COPY.disclosure, { exact: false }),
-    ).toBeVisible();
+      container.querySelectorAll(".mm-retailers-link:not([rel~=sponsored])"),
+    ).toHaveLength(0);
   });
 
-  test.each([
-    ["plain", NO_AFFILIATES],
-    ["affiliate", BOTH],
-  ])(
-    "%s: every sponsored link has the marker and the disclosure, and no other link is sponsored",
-    (_label, config) => {
-      const { container } = renderLinks(config);
-      const sponsored = container.querySelectorAll('a[rel~="sponsored"]');
-      const tagged = buildRetailerLinks(CARD, config).filter(
-        (l) => l.affiliate,
-      );
-      expect(sponsored).toHaveLength(tagged.length);
-      expect(container.querySelectorAll(".mm-retailers-paid")).toHaveLength(
-        tagged.length,
-      );
-      expect(
-        container.querySelectorAll(".mm-retailers-disclosure"),
-      ).toHaveLength(tagged.length > 0 ? 1 : 0);
-      for (const a of container.querySelectorAll('a[target="_blank"]')) {
-        expect(a.getAttribute("rel")).toContain("noopener");
-        expect(a.getAttribute("rel")).toContain("noreferrer");
-      }
-    },
-  );
-
-  test("each link's accessible name starts with its visible text and names the card and the new tab", () => {
-    renderLinks(BOTH);
+  test("the link's accessible name starts with its visible text and names the card and the new tab", () => {
+    renderTwo();
     expect(
       screen.getByRole("link", {
         name: "TCGplayer: Esper Sentinel listing, opens in a new tab",
@@ -138,30 +139,28 @@ describe("RetailerLinks (T9)", () => {
     ).toHaveTextContent("TCGplayer");
     expect(
       screen.getByRole("link", {
-        name: "Card Kingdom: Esper Sentinel listing, opens in a new tab",
+        name: "Second Retailer: Esper Sentinel listing, opens in a new tab",
       }),
-    ).toHaveTextContent("Card Kingdom");
+    ).toHaveTextContent("Second Retailer");
     expect(
       screen.getByRole("heading", { name: RETAILER_COPY.heading }),
     ).toBeVisible();
   });
 
-  // Critique I2: the marker is each tagged link's accessible description.
-  test("a tagged link is described by its own Paid link marker; a plain link has no description", () => {
+  // Critique I2: the marker is each link's accessible description.
+  test("the link is described by its own Paid link marker", () => {
     const { container } = renderLinks(ONLY_TCGPLAYER);
-    const [tcgplayer, cardKingdom] = retailerLinks();
+    const [tcgplayer] = retailerLinks();
     expect(tcgplayer).toHaveAccessibleDescription(RETAILER_COPY.paidMarker);
     const marker = container.ownerDocument.getElementById(
       tcgplayer.getAttribute("aria-describedby")!,
     )!;
     expect(marker).toHaveClass("mm-retailers-paid");
     expect(marker.closest("li")).toBe(tcgplayer.closest("li"));
-    expect(cardKingdom).not.toHaveAttribute("aria-describedby");
-    expect(cardKingdom).toHaveAccessibleDescription("");
   });
 
-  test("with both tagged, each link points at its own marker and the ids are unique", () => {
-    const { container } = renderLinks(BOTH);
+  test("with two links, each points at its own marker and the ids are unique", () => {
+    const { container } = renderTwo();
     const ids = retailerLinks().map((a) => a.getAttribute("aria-describedby"));
     expect(ids.every((id) => typeof id === "string" && id !== "")).toBe(true);
     expect(new Set(ids).size).toBe(2);
@@ -170,25 +169,13 @@ describe("RetailerLinks (T9)", () => {
     }
     const all = [...container.querySelectorAll("[id]")].map((el) => el.id);
     expect(new Set(all).size).toBe(all.length);
-    // The name itself is unchanged copy.
-    expect(
-      screen.getByRole("link", {
-        name: "TCGplayer: Esper Sentinel listing, opens in a new tab",
-      }),
-    ).toBeVisible();
-  });
-
-  test("no plain link carries aria-describedby", () => {
-    const { container } = renderLinks(NO_AFFILIATES);
-    expect(container.querySelector("[aria-describedby]")).toBeNull();
-    expect(container.querySelector("[id]")).toBeNull();
   });
 
   test("a card name holding a placeholder is not substituted twice", () => {
     render(
       <RetailerLinks
         cardName="{retailer} {card}"
-        links={buildRetailerLinks(CARD, NO_AFFILIATES)}
+        links={buildRetailerLinks(CARD, ONLY_TCGPLAYER)}
       />,
     );
     expect(
@@ -220,10 +207,11 @@ describe("RetailerLinks (T9)", () => {
     );
     const none = renderLinks(BOTH, { ...CARD, name: "", tcgplayerId: null });
     expect(none.container).toBeEmptyDOMElement();
+    expect(none.container.innerHTML).not.toContain(RETAILER_COPY.heading);
   });
 
   test("nothing in the block is hidden or needs a click to show", () => {
-    const { container } = renderLinks(BOTH);
+    const { container } = renderTwo();
     for (const selector of [
       "details",
       "summary",

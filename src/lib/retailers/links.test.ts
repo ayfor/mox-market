@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { isAllowedUrl, MAX_NAME_LENGTH, searchName } from "./allowlist";
-import { CK_HOST } from "./card-kingdom";
+import { CK_HOST, ckLink } from "./card-kingdom";
 import {
   buildRetailerLinks,
   enrolledPrograms,
@@ -13,6 +13,7 @@ import {
 } from "./links";
 import { TCGPLAYER_HOST, TCGPLAYER_TRACKING_HOSTS } from "./tcgplayer";
 import {
+  ENABLED_RETAILERS,
   NO_AFFILIATES,
   RETAILER_IDS,
   type RetailerCard,
@@ -24,6 +25,10 @@ const BASE = "https://tcgplayer.pxf.io/c/1234567/7654321/21018";
 const BOTH: RetailerConfig = {
   tcgplayerLinkBase: BASE,
   ckPartner: "moxmarket",
+};
+const ONLY_TCGPLAYER: RetailerConfig = {
+  ...NO_AFFILIATES,
+  tcgplayerLinkBase: BASE,
 };
 const HOSTS = [TCGPLAYER_HOST, ...TCGPLAYER_TRACKING_HOSTS, CK_HOST];
 const card = (over: Partial<RetailerCard> = {}): RetailerCard => ({
@@ -59,47 +64,40 @@ const HOSTILE = [
 ];
 
 describe("encoding and the allowlist (T6)", () => {
-  describe.each([
-    ["plain", NO_AFFILIATES],
-    ["affiliate", BOTH],
-  ])("%s links", (_label, config) => {
-    test.each(HOSTILE)("%j stays inside its query value", (name) => {
-      const links = buildRetailerLinks(card({ name }), config);
-      expect(links.map((l) => l.retailer)).toEqual([...RETAILER_IDS]);
-      const expected = searchName(name);
-      for (const link of links) {
-        expect(isAllowedUrl(link.href, HOSTS)).toBe(true);
-        expect(link.href).not.toMatch(/[\s<>"'\\]/);
-        const url = new URL(link.href);
-        expect(url.hash).toBe("");
-        if (link.retailer === "ck") {
-          expect(url.hostname).toBe(CK_HOST);
-          expect(url.pathname).toBe("/catalog/search");
-          expect(url.searchParams.get("filter[name]")).toBe(expected);
-          expect(url.searchParams.getAll("partner")).toEqual(
-            link.affiliate ? ["moxmarket"] : [],
-          );
-          expect(url.searchParams.has("partner_args")).toBe(false);
-        } else {
-          const inner = link.affiliate
-            ? new URL(url.searchParams.get("u")!)
-            : url;
-          if (link.affiliate) {
-            expect(url.pathname).toBe("/c/1234567/7654321/21018");
-            expect([...url.searchParams.keys()]).toEqual(["u"]);
-          }
-          expect(inner.protocol).toBe("https:");
-          expect(inner.hostname).toBe(TCGPLAYER_HOST);
-          expect(inner.pathname).toBe("/search/magic/product");
-          expect(inner.searchParams.get("q")).toBe(expected);
-          expect([...inner.searchParams.keys()]).toEqual([
-            "productLineName",
-            "q",
-            "view",
-          ]);
-        }
+  test.each(HOSTILE)("%j stays inside its query value", (name) => {
+    // No identifier, no link, whatever the name (the unset rule is "omit").
+    expect(buildRetailerLinks(card({ name }), NO_AFFILIATES)).toEqual([]);
+    const links = buildRetailerLinks(card({ name }), BOTH);
+    expect(links.map((l) => l.retailer)).toEqual([...ENABLED_RETAILERS]);
+    const expected = searchName(name);
+    // The registry's links, and the held builder called directly.
+    for (const link of [...links, ckLink(card({ name }), "moxmarket")!]) {
+      expect(isAllowedUrl(link.href, HOSTS)).toBe(true);
+      expect(link.href).not.toMatch(/[\s<>"'\\]/);
+      const url = new URL(link.href);
+      expect(url.hash).toBe("");
+      if (link.retailer === "ck") {
+        expect(url.hostname).toBe(CK_HOST);
+        expect(url.pathname).toBe("/catalog/search");
+        expect(url.searchParams.get("filter[name]")).toBe(expected);
+        expect(url.searchParams.getAll("partner")).toEqual(["moxmarket"]);
+        expect(url.searchParams.has("partner_args")).toBe(false);
+      } else {
+        expect(TCGPLAYER_TRACKING_HOSTS).toContain(url.hostname);
+        expect(url.pathname).toBe("/c/1234567/7654321/21018");
+        expect([...url.searchParams.keys()]).toEqual(["u"]);
+        const inner = new URL(url.searchParams.get("u")!);
+        expect(inner.protocol).toBe("https:");
+        expect(inner.hostname).toBe(TCGPLAYER_HOST);
+        expect(inner.pathname).toBe("/search/magic/product");
+        expect(inner.searchParams.get("q")).toBe(expected);
+        expect([...inner.searchParams.keys()]).toEqual([
+          "productLineName",
+          "q",
+          "view",
+        ]);
       }
-    });
+    }
   });
 
   test("set and collector number never reach a URL", () => {
@@ -107,6 +105,7 @@ describe("encoding and the allowlist (T6)", () => {
       card({ set: "zz&x=1", collectorNumber: "9?y=2#z" }),
       BOTH,
     );
+    expect(links).toHaveLength(1);
     for (const link of links) {
       expect(decodeURIComponent(link.href)).not.toMatch(/zz&x|y=2/);
     }
@@ -148,70 +147,101 @@ describe("encoding and the allowlist (T6)", () => {
 });
 
 describe("the registry (T7)", () => {
-  test.each<RetailerFinish>(["normal", "foil", "etched"])(
-    "%s: TCGplayer then Card Kingdom, each flagged by its own identifier",
+  const FINISHES: RetailerFinish[] = ["normal", "foil", "etched"];
+
+  // Ruling mox-pr57-unset-rule = omit.
+  test.each(FINISHES)("%s: no identifier, no link", (finish) => {
+    const c = card({ finish, tcgplayerId: 240035, tcgplayerEtchedId: 227001 });
+    expect(buildRetailerLinks(c, NO_AFFILIATES)).toEqual([]);
+  });
+
+  test.each(FINISHES)(
+    "%s: TCGplayer alone once its identifier is set",
     (finish) => {
       const c = card({
         finish,
         tcgplayerId: 240035,
         tcgplayerEtchedId: 227001,
       });
-      expect(
-        buildRetailerLinks(c, NO_AFFILIATES).map((l) => [
-          l.retailer,
-          l.affiliate,
-        ]),
-      ).toEqual([
-        ["tcgplayer", false],
-        ["ck", false],
-      ]);
-      expect(
-        buildRetailerLinks(c, BOTH).map((l) => [l.retailer, l.affiliate]),
-      ).toEqual([
-        ["tcgplayer", true],
-        ["ck", true],
-      ]);
-      expect(
-        buildRetailerLinks(c, {
-          ...NO_AFFILIATES,
-          ckPartner: "mox",
-        }).map((l) => [l.retailer, l.affiliate]),
-      ).toEqual([
-        ["tcgplayer", false],
-        ["ck", true],
+      const links = buildRetailerLinks(c, ONLY_TCGPLAYER);
+      expect(links.map((l) => l.retailer)).toEqual(["tcgplayer"]);
+      expect(new URL(links[0].href).searchParams.get("u")).toBe(
+        `https://www.tcgplayer.com/product/${finish === "etched" ? 227001 : 240035}`,
+      );
+      expect(Object.keys(links[0]).sort()).toEqual([
+        "href",
+        "name",
+        "retailer",
       ]);
     },
   );
 
-  test("an unparsed identifier handed straight to the builder is still refused", () => {
-    const links = buildRetailerLinks(card({ tcgplayerId: 240035 }), {
-      tcgplayerLinkBase: "https://evil.example/c/1/2/3",
-      ckPartner: "replace-me",
+  // Ruling mox-pr57-card-kingdom = tcg-only: the second retailer is held.
+  describe("Card Kingdom is held", () => {
+    test("the enabled list is TCGplayer alone, a subset of the builders", () => {
+      expect(ENABLED_RETAILERS).toEqual(["tcgplayer"]);
+      expect(RETAILER_IDS).toEqual(["tcgplayer", "ck"]);
     });
-    expect(links.map((l) => l.affiliate)).toEqual([false, false]);
-    expect(links[0].href).toBe("https://www.tcgplayer.com/product/240035");
-    expect(links[1].href).not.toContain("partner");
+
+    test.each(FINISHES)(
+      "%s: a valid partner name handed straight to the registry builds no link",
+      (finish) => {
+        const c = card({ finish, tcgplayerId: 240035 });
+        // Its own builder would build one, so the hold is what stops it.
+        expect(ckLink(c, "moxmarket")).not.toBe(null);
+        expect(
+          buildRetailerLinks(c, { ...NO_AFFILIATES, ckPartner: "moxmarket" }),
+        ).toEqual([]);
+        const both = buildRetailerLinks(c, BOTH);
+        expect(both.map((l) => l.retailer)).toEqual(["tcgplayer"]);
+        expect(JSON.stringify(both)).not.toMatch(/cardkingdom|Card Kingdom/i);
+      },
+    );
+
+    test("its variable is not read, even when set", () => {
+      expect(parseRetailerConfig({ CARDKINGDOM_PARTNER: "moxmarket" })).toEqual(
+        NO_AFFILIATES,
+      );
+      expect(
+        parseRetailerConfig({
+          TCGPLAYER_AFFILIATE_LINK_BASE: BASE,
+          CARDKINGDOM_PARTNER: "moxmarket",
+        }),
+      ).toEqual(ONLY_TCGPLAYER);
+    });
+
+    test("it is never named as a program", () => {
+      expect(
+        enrolledPrograms({ ...NO_AFFILIATES, ckPartner: "moxmarket" }),
+      ).toEqual([]);
+      expect(enrolledPrograms(BOTH)).toEqual(["TCGplayer"]);
+    });
   });
 
-  test("parseRetailerConfig reads exactly the two variables", () => {
+  test("an unparsed identifier handed straight to the builder gives no link", () => {
+    expect(
+      buildRetailerLinks(card({ tcgplayerId: 240035 }), {
+        tcgplayerLinkBase: "https://evil.example/c/1/2/3",
+        ckPartner: "replace-me",
+      }),
+    ).toEqual([]);
+  });
+
+  test("parseRetailerConfig reads exactly the one variable", () => {
     expect(RETAILER_ENV).toEqual({
       tcgplayerLinkBase: "TCGPLAYER_AFFILIATE_LINK_BASE",
       ckPartner: "CARDKINGDOM_PARTNER",
     });
     expect(parseRetailerConfig({})).toEqual(NO_AFFILIATES);
-    expect(
-      parseRetailerConfig({
-        TCGPLAYER_AFFILIATE_LINK_BASE: "",
-        CARDKINGDOM_PARTNER: "",
-      }),
-    ).toEqual(NO_AFFILIATES);
+    expect(parseRetailerConfig({ TCGPLAYER_AFFILIATE_LINK_BASE: "" })).toEqual(
+      NO_AFFILIATES,
+    );
     expect(
       parseRetailerConfig({
         TCGPLAYER_AFFILIATE_LINK_BASE: BASE,
-        CARDKINGDOM_PARTNER: "moxmarket",
-        NEXT_PUBLIC_CARDKINGDOM_PARTNER: "other",
+        NEXT_PUBLIC_TCGPLAYER_AFFILIATE_LINK_BASE: "other",
       }),
-    ).toEqual(BOTH);
+    ).toEqual(ONLY_TCGPLAYER);
     const read: string[] = [];
     parseRetailerConfig(
       new Proxy(
@@ -224,10 +254,10 @@ describe("the registry (T7)", () => {
         },
       ),
     );
-    expect(read.sort()).toEqual(Object.values(RETAILER_ENV).sort());
+    expect(read).toEqual([RETAILER_ENV.tcgplayerLinkBase]);
   });
 
-  test("the .env.example placeholders read as unset", () => {
+  test("the .env.example placeholder reads as unset", () => {
     const example = readFileSync(
       path.resolve(__dirname, "..", "..", "..", ".env.example"),
       "utf8",
@@ -237,18 +267,14 @@ describe("the registry (T7)", () => {
       const m = /^([A-Z_]+)="?(.*?)"?$/.exec(line.trim());
       if (m) env[m[1]] = m[2];
     }
-    expect(Object.keys(env)).toEqual(
-      expect.arrayContaining(Object.values(RETAILER_ENV)),
-    );
+    expect(Object.keys(env)).toContain(RETAILER_ENV.tcgplayerLinkBase);
+    expect(Object.keys(env)).not.toContain(RETAILER_ENV.ckPartner);
     expect(parseRetailerConfig(env)).toEqual(NO_AFFILIATES);
   });
 
   test("enrolledPrograms names only the configured programs", () => {
     expect(enrolledPrograms(NO_AFFILIATES)).toEqual([]);
-    expect(enrolledPrograms(BOTH)).toEqual(["TCGplayer", "Card Kingdom"]);
-    expect(
-      enrolledPrograms({ ...NO_AFFILIATES, tcgplayerLinkBase: BASE }),
-    ).toEqual(["TCGplayer"]);
+    expect(enrolledPrograms(ONLY_TCGPLAYER)).toEqual(["TCGplayer"]);
     expect(
       enrolledPrograms({
         tcgplayerLinkBase: "https://evil.example/c/1/2/3",

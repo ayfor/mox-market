@@ -3,12 +3,13 @@
 // and the card's name. It takes no recommendation, so its output cannot vary
 // with Buy, Fair or Wait (S13.1d5).
 //
-// An affiliate-tagged link carries rel="sponsored" and a visible "Paid link"
-// marker, and the disclosure sentence sits directly under the links whenever
-// one is tagged: same screen, no click to reveal (pack A.3). The marker is
-// also the tagged link's accessible description (aria-describedby), so
-// assistive technology announces it with the link, before activation. A
-// plain link has neither. No link, no block.
+// Every link here is affiliate-tagged: a retailer with no valid identifier
+// gets no link (Josh's ruling mox-pr57-unset-rule = omit, 2027-01-02). So
+// every link carries rel="sponsored" and a visible "Paid link" marker, and
+// the disclosure sentence sits directly under the links: same screen, no
+// click to reveal (pack A.3). The marker is also the link's accessible
+// description (aria-describedby), so assistive technology announces it with
+// the link, before activation. No link, no block, and no heading.
 //
 // Nothing here imports from src/lib/recommendation (links.test.ts checks the
 // specifiers), so the name template is filled by a local formatter.
@@ -17,8 +18,7 @@ import type { RetailerId, RetailerLink } from "@/lib/retailers/types";
 import Link from "next/link";
 import "./retailer-links.css";
 
-const REL_PLAIN = "noopener noreferrer";
-const REL_AFFILIATE = "sponsored noopener noreferrer";
+const REL = "sponsored noopener noreferrer";
 
 /**
  * A link's accessible name from RETAILER_COPY.linkName. One pass, so a card
@@ -44,7 +44,6 @@ export function RetailerLinks({
   readonly cardName: string;
 }) {
   if (links.length === 0) return null;
-  const anyAffiliate = links.some((link) => link.affiliate);
   return (
     <div className="mm-retailers">
       <h2 className="mm-retailers-heading">{RETAILER_COPY.heading}</h2>
@@ -59,30 +58,24 @@ export function RetailerLinks({
               className="mm-retailers-link"
               href={link.href}
               target="_blank"
-              rel={link.affiliate ? REL_AFFILIATE : REL_PLAIN}
+              rel={REL}
               aria-label={linkName(link.name, cardName)}
-              aria-describedby={
-                link.affiliate ? markerId(link.retailer) : undefined
-              }
+              aria-describedby={markerId(link.retailer)}
             >
               {link.name}
             </a>
-            {link.affiliate && (
-              <span className="mm-retailers-paid" id={markerId(link.retailer)}>
-                {RETAILER_COPY.paidMarker}
-              </span>
-            )}
+            <span className="mm-retailers-paid" id={markerId(link.retailer)}>
+              {RETAILER_COPY.paidMarker}
+            </span>
           </li>
         ))}
       </ul>
-      {anyAffiliate && (
-        <p className="mm-retailers-disclosure">
-          {RETAILER_COPY.disclosure}{" "}
-          <Link className="mm-retailers-more" href={DISCLOSURES_PATH}>
-            {RETAILER_COPY.disclosuresLink}
-          </Link>
-        </p>
-      )}
+      <p className="mm-retailers-disclosure">
+        {RETAILER_COPY.disclosure}{" "}
+        <Link className="mm-retailers-more" href={DISCLOSURES_PATH}>
+          {RETAILER_COPY.disclosuresLink}
+        </Link>
+      </p>
     </div>
   );
 }

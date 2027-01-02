@@ -19,8 +19,10 @@ beforeEach(() => {
 });
 
 describe("/disclosures (T11)", () => {
-  test("with no program configured: the heading, the none line and the independence line, and no commission sentence", () => {
-    render(<DisclosuresPage />);
+  // Ruling mox-pr57-unset-rule = omit: with nothing configured the site has
+  // no retailer links, so the page must not say they are "plain links".
+  test("with no program configured: the heading and the independence line only; no commission sentence, no claim about links", () => {
+    const { container } = render(<DisclosuresPage />);
     expect(
       screen.getByRole("heading", {
         level: 1,
@@ -29,8 +31,15 @@ describe("/disclosures (T11)", () => {
     ).toBeVisible();
     expect(screen.queryByText(RETAILER_COPY.disclosure)).toBeNull();
     expect(screen.getByRole("main").textContent).not.toMatch(/commission/i);
-    expect(screen.getByText(RETAILER_COPY.noPrograms)).toBeVisible();
     expect(screen.getByText(RETAILER_COPY.independence)).toBeVisible();
+    expect(screen.getByRole("main").textContent).not.toMatch(
+      /plain links?|affiliate program/i,
+    );
+    expect(
+      [...container.querySelectorAll(".mm-disclosures-text")].map(
+        (p) => p.textContent,
+      ),
+    ).toEqual([RETAILER_COPY.independence]);
     expect(screen.queryByText(RETAILER_COPY.programsIntro)).toBeNull();
     expect(screen.queryByRole("list")).toBeNull();
     expect(screen.getByRole("main").textContent).not.toMatch(
@@ -49,17 +58,28 @@ describe("/disclosures (T11)", () => {
         .getAllByRole("listitem")
         .map((li) => li.textContent),
     ).toEqual(["TCGplayer"]);
-    expect(screen.queryByText(RETAILER_COPY.noPrograms)).toBeNull();
   });
 
-  test("names both programs, in link order, when both are configured", () => {
+  // Ruling mox-pr57-card-kingdom = tcg-only: never nameable as configured.
+  test("Card Kingdom is not named, even with a valid partner name in the configuration", () => {
     config.current = { tcgplayerLinkBase: BASE, ckPartner: "mox" };
-    render(<DisclosuresPage />);
+    const both = render(<DisclosuresPage />);
     expect(
       within(screen.getByRole("list"))
         .getAllByRole("listitem")
         .map((li) => li.textContent),
-    ).toEqual(["TCGplayer", "Card Kingdom"]);
+    ).toEqual(["TCGplayer"]);
+    expect(both.container.innerHTML).not.toMatch(/Card Kingdom|cardkingdom/i);
+    both.unmount();
+
+    config.current = { tcgplayerLinkBase: null, ckPartner: "mox" };
+    const alone = render(<DisclosuresPage />);
+    expect(screen.queryByRole("list")).toBeNull();
+    expect(screen.queryByText(RETAILER_COPY.disclosure)).toBeNull();
+    expect(alone.container.innerHTML).not.toMatch(/Card Kingdom|cardkingdom/i);
+    expect(JSON.stringify(generateMetadata())).not.toMatch(
+      /commission|Card Kingdom/i,
+    );
   });
 
   test("a malformed identifier names no program", () => {
@@ -68,7 +88,11 @@ describe("/disclosures (T11)", () => {
       ckPartner: "replace-me",
     };
     render(<DisclosuresPage />);
-    expect(screen.getByText(RETAILER_COPY.noPrograms)).toBeVisible();
+    expect(screen.queryByRole("list")).toBeNull();
+    expect(screen.queryByText(RETAILER_COPY.disclosure)).toBeNull();
+    expect(screen.getByRole("main").textContent).not.toMatch(
+      /commission|TCGplayer|plain links?/i,
+    );
   });
 
   test("the only link goes home; no retailer link on this page", () => {
@@ -99,11 +123,11 @@ describe("/disclosures (T11)", () => {
 
   // Critique I1: the description follows the same configuration as the
   // body, so the unconfigured page makes no commission claim anywhere.
-  test("metadata, no program configured: the none line as description, no commission claim", () => {
+  test("metadata, no program configured: the independence line as description, no commission or plain-link claim", () => {
     const meta = generateMetadata();
     expect(meta.title).toBe(RETAILER_COPY.pageHeading);
-    expect(meta.description).toBe(RETAILER_COPY.noPrograms);
-    expect(JSON.stringify(meta)).not.toMatch(/commission/i);
+    expect(meta.description).toBe(RETAILER_COPY.independence);
+    expect(JSON.stringify(meta)).not.toMatch(/commission|plain links?/i);
   });
 
   test("metadata, a program configured: the disclosure as description", () => {

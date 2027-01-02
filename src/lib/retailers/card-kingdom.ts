@@ -1,4 +1,6 @@
-// Card Kingdom links (S13.1). Format and sources:
+// Card Kingdom links (S13.1). Held: this retailer is not in ENABLED_RETAILERS
+// (Josh's ruling mox-pr57-card-kingdom = tcg-only, 2027-01-02), so no page
+// calls this builder and its variable is not read. Format and sources:
 //
 // - Search: https://www.cardkingdom.com/catalog/search?search=header&filter[name]=<name>
 // - Affiliate link: the same, plus partner=<the issued partner name>.
@@ -72,26 +74,23 @@ export function parseCkPartner(raw: string | undefined): string | null {
 }
 
 /**
- * The Card Kingdom link: affiliate-tagged when `partner` is a parsed name,
- * the plain search otherwise. Null when the name gives no search.
+ * The Card Kingdom link, affiliate-tagged. Null when `partner` is not a
+ * valid name (the unset rule is "omit", S13.1d2) or the card's name gives
+ * no search.
  */
 export function ckLink(
   card: RetailerCard,
   partner: string | null,
 ): RetailerLink | null {
+  // Re-parsed here, so a caller cannot pass an unvalidated name.
+  const tag = parseCkPartner(partner ?? undefined);
+  if (tag === null) return null;
   const name = searchName(card.name);
   if (name === null) return null;
   const url = new URL(`https://${CK_HOST}/catalog/search`);
   url.searchParams.set("search", "header");
   url.searchParams.set("filter[name]", name);
-  // Re-parsed here, so a caller cannot pass an unvalidated name.
-  const tag = parseCkPartner(partner ?? undefined);
-  if (tag !== null) url.searchParams.set("partner", tag);
+  url.searchParams.set("partner", tag);
   if (!isAllowedUrl(url.href, [CK_HOST])) return null;
-  return {
-    retailer: "ck",
-    name: CK_NAME,
-    href: url.href,
-    affiliate: tag !== null,
-  };
+  return { retailer: "ck", name: CK_NAME, href: url.href };
 }

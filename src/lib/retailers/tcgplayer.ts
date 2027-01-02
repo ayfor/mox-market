@@ -3,7 +3,7 @@
 // - Product page: https://www.tcgplayer.com/product/<tcgplayer_id>
 // - Search, when Scryfall gives no id:
 //   https://www.tcgplayer.com/search/magic/product?productLineName=magic&q=<name>&view=grid
-// - Affiliate link: <link base>?u=<the plain link, encoded>, where the link
+// - Affiliate link: <link base>?u=<the destination, encoded>, where the link
 //   base is https://<tracking host>/c/<partnerId>/<adId>/<campaignId>.
 //
 // What is and is not confirmed:
@@ -45,7 +45,7 @@ const LINK_BASE = new RegExp(
 /**
  * The configured link base, or null (S13.1d2, S13.1d3). Exact match only: no
  * trimming, no query, no trailing slash, each id a positive integer. Anything
- * else, a placeholder included, reads as unset.
+ * else, a placeholder included, reads as unset, and unset means no link.
  */
 export function parseTcgplayerLinkBase(raw: string | undefined): string | null {
   if (raw === undefined || !LINK_BASE.test(raw)) return null;
@@ -55,7 +55,10 @@ export function parseTcgplayerLinkBase(raw: string | undefined): string | null {
 const isProductId = (id: number | null | undefined): id is number =>
   typeof id === "number" && Number.isSafeInteger(id) && id > 0;
 
-/** The plain TCGplayer URL for a card, or null when none can be built. */
+/**
+ * The TCGplayer URL a tagged link lands on, or null when none can be built.
+ * Never rendered on its own (S13.1d2).
+ */
 export function tcgplayerDestination(card: RetailerCard): string | null {
   const id =
     card.finish === "etched" ? card.tcgplayerEtchedId : card.tcgplayerId;
@@ -70,8 +73,9 @@ export function tcgplayerDestination(card: RetailerCard): string | null {
 }
 
 /**
- * The TCGplayer link: affiliate-tagged when `linkBase` is a parsed base, the
- * plain destination otherwise. Null when no destination can be built.
+ * The TCGplayer link, affiliate-tagged. Null when `linkBase` is not a valid
+ * base (the unset rule is "omit": Josh's ruling mox-pr57-unset-rule,
+ * 2027-01-02) or when no destination can be built.
  */
 export function tcgplayerLink(
   card: RetailerCard,
@@ -83,21 +87,9 @@ export function tcgplayerLink(
   }
   // Re-parsed here, so a caller cannot pass an unvalidated base.
   const base = parseTcgplayerLinkBase(linkBase ?? undefined);
-  if (base === null) {
-    return {
-      retailer: "tcgplayer",
-      name: TCGPLAYER_NAME,
-      href: destination,
-      affiliate: false,
-    };
-  }
+  if (base === null) return null;
   const url = new URL(base);
   url.searchParams.set("u", destination);
   if (!isAllowedUrl(url.href, TCGPLAYER_TRACKING_HOSTS)) return null;
-  return {
-    retailer: "tcgplayer",
-    name: TCGPLAYER_NAME,
-    href: url.href,
-    affiliate: true,
-  };
+  return { retailer: "tcgplayer", name: TCGPLAYER_NAME, href: url.href };
 }

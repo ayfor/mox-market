@@ -1,4 +1,5 @@
 // S13.1 T1 (AC-1, AC-3), T2 (AC-1, AC-2), T3 (AC-3): TCGplayer's builder.
+// The unset rule is "omit" (Josh's ruling mox-pr57-unset-rule, 2027-01-02).
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
@@ -25,29 +26,41 @@ const card = (over: Partial<RetailerCard> = {}): RetailerCard => ({
 const SEARCH =
   "https://www.tcgplayer.com/search/magic/product?productLineName=magic&q=Esper+Sentinel&view=grid";
 
-describe("plain link (T1)", () => {
+describe("destination (T1)", () => {
   test.each<RetailerFinish>(["normal", "foil"])(
     "%s uses the product id",
     (finish) => {
-      expect(tcgplayerLink(card({ finish }), null)).toEqual({
-        retailer: "tcgplayer",
-        name: "TCGplayer",
-        href: "https://www.tcgplayer.com/product/240035",
-        affiliate: false,
-      });
+      expect(tcgplayerDestination(card({ finish }))).toBe(
+        "https://www.tcgplayer.com/product/240035",
+      );
     },
   );
 
   test("etched uses the etched product id", () => {
     expect(
-      tcgplayerLink(card({ finish: "etched", tcgplayerEtchedId: 227001 }), null)
-        ?.href,
+      tcgplayerDestination(
+        card({ finish: "etched", tcgplayerEtchedId: 227001 }),
+      ),
     ).toBe("https://www.tcgplayer.com/product/227001");
   });
 
   test("etched with no etched id searches by name, never the other finish's product", () => {
-    expect(tcgplayerLink(card({ finish: "etched" }), null)?.href).toBe(SEARCH);
+    expect(tcgplayerDestination(card({ finish: "etched" }))).toBe(SEARCH);
   });
+
+  // Ruling mox-pr57-unset-rule = omit: no identifier, no link, whatever the
+  // card. The destination is never rendered on its own.
+  test.each<RetailerFinish>(["normal", "foil", "etched"])(
+    "%s: with no link base there is no link",
+    (finish) => {
+      expect(
+        tcgplayerLink(card({ finish, tcgplayerEtchedId: 227001 }), null),
+      ).toBe(null);
+      expect(tcgplayerLink(card({ finish, tcgplayerId: null }), null)).toBe(
+        null,
+      );
+    },
+  );
 
   test.each([undefined, null, 0, -1, 1.5, Number.NaN, 2 ** 60])(
     "product id %s falls back to the search",
@@ -56,29 +69,32 @@ describe("plain link (T1)", () => {
     },
   );
 
-  test("no id and no usable name gives no link", () => {
-    expect(tcgplayerLink(card({ tcgplayerId: null, name: "  " }), null)).toBe(
-      null,
-    );
+  test("no id and no usable name gives no link, configured or not", () => {
+    const nameless = card({ tcgplayerId: null, name: "  " });
+    expect(tcgplayerDestination(nameless)).toBe(null);
+    expect(tcgplayerLink(nameless, null)).toBe(null);
+    expect(tcgplayerLink(nameless, BASE)).toBe(null);
   });
 
   test("a product link does not need a name", () => {
-    expect(tcgplayerLink(card({ name: "" }), null)?.href).toBe(
+    expect(tcgplayerDestination(card({ name: "" }))).toBe(
       "https://www.tcgplayer.com/product/240035",
     );
+    expect(tcgplayerLink(card({ name: "" }), BASE)).not.toBe(null);
   });
 });
 
 describe("affiliate link (T2)", () => {
   test.each(TCGPLAYER_TRACKING_HOSTS)(
-    "on %s, u holds the plain link",
+    "on %s, u holds the destination",
     (host) => {
       const base = `https://${host}/c/1234567/7654321/21018`;
       const link = tcgplayerLink(card(), base);
-      expect(link?.affiliate).toBe(true);
-      expect(link?.href).toBe(
-        `${base}?u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F240035`,
-      );
+      expect(link).toEqual({
+        retailer: "tcgplayer",
+        name: "TCGplayer",
+        href: `${base}?u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F240035`,
+      });
       const url = new URL(link!.href);
       expect(url.hostname).toBe(host);
       expect(url.pathname).toBe("/c/1234567/7654321/21018");
@@ -90,12 +106,12 @@ describe("affiliate link (T2)", () => {
   );
 
   test.each<RetailerFinish>(["normal", "foil", "etched"])(
-    "%s: the tagged link wraps that finish's plain link",
+    "%s: the tagged link wraps that finish's destination",
     (finish) => {
       const c = card({ finish, tcgplayerEtchedId: 227001 });
       const tagged = tcgplayerLink(c, BASE)!;
       expect(new URL(tagged.href).searchParams.get("u")).toBe(
-        tcgplayerLink(c, null)!.href,
+        tcgplayerDestination(c),
       );
     },
   );
@@ -153,10 +169,10 @@ describe("link base parsing (T3)", () => {
     "https://tcgplayer.pxf.io:8443/c/1/2/3",
     "https://www.tcgplayer.com/c/1/2/3",
     "javascript:alert(1)",
-  ])("%j reads as unset and gives the plain link", (raw) => {
+  ])("%j reads as unset and gives no link", (raw) => {
     expect(parseTcgplayerLinkBase(raw)).toBe(null);
-    const link = tcgplayerLink(card(), raw ?? null)!;
-    expect(link.affiliate).toBe(false);
-    expect(link.href).toBe("https://www.tcgplayer.com/product/240035");
+    // Omitted, never a plain link, never a link on the malformed base.
+    expect(tcgplayerLink(card(), raw ?? null)).toBe(null);
+    expect(tcgplayerLink(card({ tcgplayerId: null }), raw ?? null)).toBe(null);
   });
 });
