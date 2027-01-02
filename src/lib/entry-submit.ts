@@ -35,6 +35,8 @@ export type EntryCheck =
  * pins it against src/app and public.
  */
 export const RESERVED_TOP_LEVEL_SEGMENTS: readonly string[] = Object.freeze([
+  // S13.1: the affiliate disclosures page.
+  "disclosures",
   "evaluate",
   "favicon.ico",
   // S6.1 (Deviation 3): the list page.

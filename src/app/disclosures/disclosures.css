@@ -1,0 +1,61 @@
+/* ─────────────────────────────────────────────────────────
+   Mox Market V2 — the /disclosures page (S13.1). The page shell (.mm-app,
+   .mm-stage) comes from the result route's stylesheet; this file adds one
+   glass panel of plain text. Tokens only, no new design language.
+   ───────────────────────────────────────────────────────── */
+
+.mm-disclosures-page {
+  padding-top: 40px;
+}
+
+.mm-disclosures-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 32px;
+  border: 1px solid var(--glass-stroke);
+  border-radius: var(--mox-radius-xl);
+  background: var(--glass-surface);
+}
+
+.mm-disclosures-heading {
+  margin: 0;
+  font: var(--ts-h2);
+  color: var(--fg-primary);
+}
+
+.mm-disclosures-text,
+.mm-disclosures-programs {
+  margin: 0;
+  font: var(--ts-body);
+  color: var(--fg-primary);
+}
+
+.mm-disclosures-programs {
+  padding-left: 20px;
+}
+
+.mm-disclosures-home {
+  align-self: flex-start;
+  color: var(--mox-sapphire-bright);
+  text-underline-offset: 2px;
+}
+
+.mm-disclosures-home:focus-visible {
+  outline: 2px solid var(--mox-sapphire-bright);
+  outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+  .mm-disclosures-page {
+    padding-top: 20px;
+  }
+  .mm-disclosures-panel {
+    padding: 20px;
+  }
+  .mm-disclosures-home {
+    padding-block: 14px;
+  }
+}
