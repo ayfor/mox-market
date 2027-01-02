@@ -1,6 +1,6 @@
 # Mox Market — Agent Instructions
 
-Read this whole file before any work. It applies to every AI agent working in this repo. Claude Code loads it through `CLAUDE.md`. Bitey compiles it from the Notion Standards page; Notion is canonical and this file is generated. Last compiled: 2026-10-11; production state updated 2026-12-12; production reads added 2026-12-15; Cursor lane removed 2027-01-01 (Josh's ruling, 2026-12-29: Cursor agents are no longer used). The Standards page is **Approved**, and all 27 C1 rulings are decided (see "Rulings").
+Read this whole file before any work. It applies to every AI agent working in this repo. Claude Code loads it through `CLAUDE.md`. Bitey compiles it from the Notion Standards page; Notion is canonical and this file is generated. Last compiled: 2026-10-11; production state updated 2026-12-12; production reads added 2026-12-15; Cursor lane removed 2027-01-01 (Josh's ruling, 2026-12-29: Cursor agents are no longer used), and `.cursor/` deleted the same day. The Standards page is **Approved**, and all 27 C1 rulings are decided (see "Rulings").
 
 ## Roles
 
@@ -97,7 +97,7 @@ Before setting `In Review`: lint, build and tests green locally.
 - **Notion:** set only your own story's `Status`, to `In Progress`, `Testing`, `In Review` or `Blocked`, and nothing else. Pass the bare page ID (32 hex digits, dashes optional), never a URL. No other Notion write, comments included.
 - **Figma:** read-only.
 - **Other MCP servers:** use only Notion and Figma, within the limits above. Ask Bitey before relying on any other server.
-- **Harness:** never edit `.cursor/**`, `AGENTS.md`, `CLAUDE.md`, `docs/llm/WORKLOG.md`, `docs/plans/TEMPLATE.md`, `docs/plans/PR-BODY.md` or `docs/specs/**`. `.cursor/` is left from the Cursor lane, retired 2027-01-01. Its hook runs only inside Cursor, which is no longer used, and two contract tests still read files in it, so leave it alone.
+- **Harness:** never edit `AGENTS.md`, `CLAUDE.md`, `docs/llm/WORKLOG.md`, `docs/plans/TEMPLATE.md`, `docs/plans/PR-BODY.md` or `docs/specs/**`.
 - **Git:** never merge a PR, push to `main`, force-push, or delete a branch. Only Bitey and Josh merge: Josh gave Bitey ownership of merging on 2026-12-12, and implementers still never merge. A merge to `main` deploys to production (since 2026-10-30). A GitHub ruleset on `main` requires a pull request and blocks force pushes and deletion, but it cannot stop a merge: Josh and every agent act as the same account.
 - **Databases:** never run a command that changes a database, unless every database URL in your environment and in every `.env*` file points at `localhost` or `127.0.0.1`. That covers any `prisma migrate` subcommand, `prisma db push`, `prisma db execute`, `supabase db push`, `supabase db reset`, and any test setup that migrates or seeds. Check the host, not the variable name: `prisma.config.ts` loads `.env` and reads `POSTGRES_URL_NON_POOLING`, then `POSTGRES_PRISMA_URL`, then `DATABASE_URL`, and Next also loads `.env.local`. This prints hostnames only, never credentials:
   `{ env; cat .env* 2>/dev/null; } | grep -oE 'postgres(ql)?://[^[:space:]"]+' | sed -E 's#^[^@]*@##; s#[:/?].*##' | sort -u`
