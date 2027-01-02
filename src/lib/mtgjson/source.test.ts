@@ -64,7 +64,7 @@ function stubFetch(answers: Record<string, () => Response>): {
 }
 
 const ok = (body: Buffer, length: number | null = body.length) =>
-  new Response(body, {
+  new Response(new Uint8Array(body), {
     status: 200,
     headers: length === null ? {} : { "content-length": String(length) },
   });

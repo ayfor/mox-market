@@ -1532,7 +1532,10 @@ describe("production safety: missing fields render cleanly (S4.1 T6; S4.1d4)", (
           DEFAULT_CARD_CATEGORY[field as keyof typeof DEFAULT_CARD_CATEGORY],
         );
       }
-      expect(category).toStrictEqual(classify(result.printing, AS_OF));
+      const fetched = [hostile(NAMED), ...ESPER_SENTINEL_PRINTS.map(hostile)];
+      const priced = fetched.find((card) => card.id === result.printing.id);
+      if (priced === undefined) throw new Error("priced printing not fetched");
+      expect(category).toStrictEqual(classify(priced, AS_OF));
       expect(result.tiers.tier1.signals.category).toBe(category);
       expect(log).not.toHaveBeenCalled();
     },
@@ -1955,5 +1958,44 @@ describe("the named-card fallback reads the print list's prices (S7.1 T15)", () 
     expect(result.printing.id).toBe(NAMED.id);
     expect(result.recommendation.kind).toBe("insufficient_data");
     expect(log).not.toHaveBeenCalled();
+  });
+});
+
+// S0.7 T2 (AC-1, AC-2; S0.7d1): EvaluatedPrinting is the fetched Scryfall
+// object's type because result.printing is that object, never a copy or a
+// projection. Projecting it would be a runtime change (open ruling OR-1);
+// this pins the object's identity so the type and the runtime cannot drift.
+describe("result.printing is the fetched object itself (S0.7 T2, AC-2)", () => {
+  const listed = (id: string) => {
+    const found = ESPER_SENTINEL_PRINTS.find((p) => p.id === id);
+    if (found === undefined) throw new Error(`no fixture printing ${id}`);
+    return found;
+  };
+
+  test("the default path: the mh2 #12 object getAllPrintings returned", async () => {
+    const { deps } = depsWith({});
+    const result = ok(await buildEvaluation(query(7499), deps));
+    expect(result.printing).toBe(listed(MH2_12_ID));
+  });
+
+  test("an explicit printing: the mh2 #328 object from the list", async () => {
+    const { deps } = depsWith({});
+    const result = ok(
+      await buildEvaluation({ ...query(7499), printing: MH2_328_ID }, deps),
+    );
+    expect(result.printing).toBe(listed(MH2_328_ID));
+  });
+
+  test("the named-lookup fallback: the named object, still without prices", async () => {
+    const { prices: _dropped, ...stripped } = NAMED;
+    void _dropped;
+    const named = stripped as ScryfallCard;
+    const { deps } = depsWith({
+      getCardByName: async () => named,
+      getAllPrintings: async () => [],
+    });
+    const result = ok(await buildEvaluation(query(7499), deps));
+    expect(result.printing).toBe(named);
+    expect("prices" in result.printing).toBe(false);
   });
 });
