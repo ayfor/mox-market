@@ -127,7 +127,10 @@ describe("every other method → 405 (T2, AC-2)", () => {
     async (method, _label, headers) => {
       vi.stubEnv("CRON_SECRET", SECRET);
       const route = await loadRoute();
-      const res = await route[method](
+      // Next passes the request; the 405 handler ignores it.
+      const handler: (request: Request) => Response | Promise<Response> =
+        route[method];
+      const res = await handler(
         new Request(URL, {
           method,
           headers,
@@ -155,11 +158,12 @@ describe("GET fails closed (T2, AC-1)", () => {
     async (_label, secret) => {
       vi.stubEnv("CRON_SECRET", secret);
       const route = await loadRoute();
-      for (const headers of [
+      const headerSets: Record<string, string>[] = [
         {},
         { Authorization: `Bearer ${secret ?? ""}` },
         { Authorization: `Bearer ${SECRET}` },
-      ]) {
+      ];
+      for (const headers of headerSets) {
         const res = await route.GET(new Request(URL, { headers }));
         expect(res.status).toBe(500);
         expect(res.headers.get("Cache-Control")).toBe("no-store");

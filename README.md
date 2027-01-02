@@ -70,6 +70,7 @@ This starts Postgres 16 and applies every migration in `prisma/migrations/`: `00
 npm run dev        # http://localhost:3000
 npm test           # Vitest: unit (with type tests), component and integration projects
 npm run lint       # ESLint 9 flat config
+npm run typecheck  # tsc over the whole project, tests included
 npm run build      # prisma generate + next build
 npm run test:report  # writes docs/test-report.md, grouped by feature
 ```
@@ -92,8 +93,6 @@ Integration tests (`*.int.test.ts`) create and drop their own scratch database o
 ## Local startup
 
 Getting started is the one-time setup. Run this routine at the start of every session: a new shell, after a reboot, or after pulling `main`. Only step 2 depends on where your Postgres runs.
-
-In Cursor, the `/local-startup` command (`.cursor/commands/local-startup.md`) runs this routine for you: local databases only, and it asks before anything slow or that changes state.
 
 1. Use Node 22 in this shell:
 

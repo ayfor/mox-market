@@ -3,7 +3,6 @@
 // one. Every URL is checked local before any socket or Prisma command.
 import { PrismaClient } from "@/generated/prisma/client";
 import { LOG_POOL_LIMITS, runtimePoolConfig } from "@/lib/prisma-pool";
-import type { LogWriteClient } from "@/lib/recommendation-log/write";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -114,9 +113,13 @@ export function logClientFor(url: string): PrismaClient {
   });
 }
 
-/** The client as the writer's getter type. */
-export const asLogClient = (client: PrismaClient) => async () =>
-  client as unknown as LogWriteClient;
+/**
+ * The client as a getter: fits LogWriteClientGetter and DisagreeClientGetter
+ * structurally, with no cast (S0.7d3).
+ */
+export const asLogClient =
+  (client: PrismaClient) => async (): Promise<PrismaClient> =>
+    client;
 
 /** count(*) of recommendation_log. */
 export function logRowCount(url: string): Promise<number> {

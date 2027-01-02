@@ -78,7 +78,7 @@ describe("the provider's contract", () => {
   function Shown() {
     const { currency, selectable, rate } = useCurrency();
     return (
-      <output aria-label="ctx">{`${currency}|${selectable}|${rate?.rateE4 ?? "none"}`}</output>
+      <output aria-label="ctx">{`${currency}|${selectable}|${rate !== null && "rateE4" in rate ? rate.rateE4 : "none"}`}</output>
     );
   }
 
