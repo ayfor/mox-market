@@ -28,8 +28,9 @@
       max(16px, env(safe-area-inset-left));
     border-top: 1px solid var(--glass-stroke-strong);
     background: var(--bg-base);
-    backdrop-filter: blur(var(--glass-blur));
+    /* -webkit- first: Lightning CSS merges the pair; with Next's Safari 16.4 target this order ships both forms, the reverse only -webkit- (S2.13d1). */
     -webkit-backdrop-filter: blur(var(--glass-blur));
+    backdrop-filter: blur(var(--glass-blur));
   }
   .mm-price-dock-field {
     display: flex;
