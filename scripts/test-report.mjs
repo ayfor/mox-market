@@ -27,9 +27,21 @@ import { fileURLToPath } from "node:url";
 import { loadEnv } from "vite";
 
 // --- feature map (S1.1d12) ---------------------------------------------------
-// Matched in this order (first match wins); displayed as F0 to F7, then
-// Unmapped. Extended per phase.
+// Matched in this order (first match wins); displayed as F0 to F7, F12,
+// then Unmapped. Extended per phase.
 export const FEATURES = [
+  // S12.1 T29: F12's files, first, ahead of F5's src/lib/ops/ and F2's
+  // copy and printings patterns.
+  [
+    "F12 · MCP Server",
+    [
+      /src\/lib\/mcp\//,
+      /src\/app\/api\/mcp\//,
+      /printing-choices/,
+      /mcp-call-budget/,
+      /copy\/mcp/,
+    ],
+  ],
   [
     "F0 · Price History",
     [
