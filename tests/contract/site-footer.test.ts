@@ -56,6 +56,17 @@ const CODE_FILES = SRC_FILES.filter((f) => /\.[cm]?[jt]sx?$/.test(f));
 /** Fixture data that names MTGJson's other providers as JSON keys (S0.2 Deviation 2). */
 const PROVIDER_FIXTURES = ["src/lib/mtgjson/__fixtures__/build.ts"];
 
+/**
+ * S13.1 (critique M4): the one source file that must spell Card Kingdom,
+ * its link builder. Exempt from that one name only (see the test below);
+ * every other file, its siblings included, stays under the full scan.
+ */
+const RETAILER_LINK_DIR = "src/lib/retailers/";
+const RETAILER_NAME_FILES: readonly string[] = [
+  "src/lib/retailers/card-kingdom.ts",
+];
+const isRetailerLinkFile = (file: string) => RETAILER_NAME_FILES.includes(file);
+
 /** Every file whose source makes one of the old footers' false claims. */
 const falseClaimFiles = (files: { path: string; source: string }[]) =>
   files.filter((f) => FALSE_FOOTER_CLAIMS.test(f.source)).map((f) => f.path);
@@ -77,12 +88,52 @@ describe("the false per-page footers are gone (T11)", () => {
     expect(SRC_FILES.some((f) => f.startsWith("src/generated/"))).toBe(false);
   });
 
-  test.each(SRC_FILES.filter((f) => !PROVIDER_FIXTURES.includes(f)))(
-    "%s makes none of the old footers' false claims",
-    (file) => {
-      expect(read(file)).not.toMatch(FALSE_FOOTER_CLAIMS);
-    },
-  );
+  test.each(
+    SRC_FILES.filter(
+      (f) => !PROVIDER_FIXTURES.includes(f) && !isRetailerLinkFile(f),
+    ),
+  )("%s makes none of the old footers' false claims", (file) => {
+    expect(read(file)).not.toMatch(FALSE_FOOTER_CLAIMS);
+  });
+
+  // S13.1 T14: the link builders name Card Kingdom as a retailer to link to,
+  // which is not the old footers' claim that prices come from it. Only that
+  // directory may, and it still makes neither of the other two claims nor
+  // any statement about where prices come from.
+  test("one link builder, and only it, may name Card Kingdom", () => {
+    const files = SRC_FILES.filter(isRetailerLinkFile);
+    expect(files).toEqual(["src/lib/retailers/card-kingdom.ts"]);
+    expect(RETAILER_NAME_FILES).toHaveLength(1);
+    // Its siblings are scanned in full by the test above.
+    const siblings = SRC_FILES.filter(
+      (f) => f.startsWith(RETAILER_LINK_DIR) && !isRetailerLinkFile(f),
+    );
+    expect(siblings).toEqual(
+      expect.arrayContaining([
+        "src/lib/retailers/links.ts",
+        "src/lib/retailers/types.ts",
+        "src/lib/retailers/config.ts",
+        "src/lib/retailers/tcgplayer.ts",
+        "src/lib/retailers/allowlist.ts",
+      ]),
+    );
+    for (const file of siblings) {
+      expect(read(file), file).not.toMatch(FALSE_FOOTER_CLAIMS);
+    }
+    for (const file of files) {
+      expect(file.startsWith(RETAILER_LINK_DIR), file).toBe(true);
+      expect(read(file), file).not.toMatch(
+        /card\s*market|every\s+(?:4|four)\s+hours/i,
+      );
+      expect(read(file), file).not.toMatch(
+        /prices?\s+(?:from|via|by|sourced)|price\s+data/i,
+      );
+    }
+    expect(isRetailerLinkFile("src/lib/retailers/links.ts")).toBe(false);
+    expect(isRetailerLinkFile("src/lib/copy/retailers.ts")).toBe(false);
+    expect(isRetailerLinkFile("src/components/retailer-links.tsx")).toBe(false);
+    expect(isRetailerLinkFile("src/app/disclosures/page.tsx")).toBe(false);
+  });
 
   // S0.2 Deviation 2: MTGJson's fixture builder writes the provider keys
   // F0 must ignore (cardkingdom, cardmarket) as decoy data. It is test data,

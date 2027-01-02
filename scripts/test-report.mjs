@@ -27,9 +27,21 @@ import { fileURLToPath } from "node:url";
 import { loadEnv } from "vite";
 
 // --- feature map (S1.1d12) ---------------------------------------------------
-// Matched in this order (first match wins); displayed as F0 to F7, then
-// Unmapped. Extended per phase.
+// Matched in this order (first match wins); displayed as F0 to F7, F12,
+// then Unmapped. Extended per phase.
 export const FEATURES = [
+  // S12.1 T29: F12's files, first, ahead of F5's src/lib/ops/ and F2's
+  // copy and printings patterns.
+  [
+    "F12 · MCP Server",
+    [
+      /src\/lib\/mcp\//,
+      /src\/app\/api\/mcp\//,
+      /printing-choices/,
+      /mcp-call-budget/,
+      /copy\/mcp/,
+    ],
+  ],
   [
     "F0 · Price History",
     [
@@ -107,6 +119,11 @@ export const FEATURES = [
       /src\/lib\/evaluation/,
       /ui-copy/,
       /src\/app\/(layout|page)\.test/,
+      // S13.1: the retailer link builders, their copy and the disclosures
+      // page sit under F2 until affiliate links have a feature of their own.
+      /src\/lib\/retailers\//,
+      /src\/lib\/copy\/retailers/,
+      /src\/app\/disclosures\//,
       // S2.2d13: the legal copy module, the footer contract and the spec
       // reader. `legal` alone, so S1.3's reason copy can still map to F1.
       /src\/lib\/copy\/legal/,
@@ -131,6 +148,9 @@ export const FEATURES = [
       /src\/lib\/copy\/currency/,
       /src\/app\/currency-rate/,
       /prisma\/reference-rates/,
+      // S2.14d10: the site's 404 page and its copy module.
+      /src\/app\/not-found/,
+      /src\/lib\/copy\/not-found/,
     ],
   ],
   [

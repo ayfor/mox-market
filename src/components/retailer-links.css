@@ -1,0 +1,82 @@
+/* ─────────────────────────────────────────────────────────
+   Mox Market V2 — S13.1's retailer links block. The last block of the
+   recommendation panel, under the data footer. A link is a secondary
+   action: the sapphire-tinted fill and stroke Share uses, never solid ruby,
+   and the same on every recommendation (S13.1d5). The "Paid link" marker
+   and the disclosure sentence are plain, always-visible text. Tokens only.
+   ───────────────────────────────────────────────────────── */
+
+.mm-retailers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--glass-stroke);
+}
+
+.mm-retailers-heading {
+  margin: 0;
+  font: var(--ts-caption);
+  color: var(--fg-secondary);
+}
+
+.mm-retailers-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mm-retailers-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mm-retailers-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--mox-sapphire) 50%, transparent);
+  border-radius: var(--mox-radius-md);
+  background: color-mix(in srgb, var(--mox-sapphire) 20%, transparent);
+  color: var(--fg-primary);
+  font: var(--ts-body-sm);
+  text-decoration: none;
+}
+
+.mm-retailers-link:hover {
+  border-color: var(--mox-sapphire-bright);
+}
+
+.mm-retailers-link:focus-visible,
+.mm-retailers-more:focus-visible {
+  outline: 2px solid var(--mox-sapphire-bright);
+  outline-offset: 2px;
+}
+
+.mm-retailers-paid,
+.mm-retailers-disclosure {
+  margin: 0;
+  font: var(--ts-caption);
+  color: var(--fg-secondary);
+}
+
+.mm-retailers-more {
+  color: var(--fg-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Phones: the 44 px touch target the rest of the panel uses (S2.5 AC-3). */
+@media (max-width: 767px) {
+  .mm-retailers-link {
+    min-height: 44px;
+  }
+  .mm-retailers-more {
+    padding-block: 14px;
+  }
+}

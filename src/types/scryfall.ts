@@ -99,6 +99,10 @@ export interface ScryfallCard {
   // Related URIs
   related_uris?: Record<string, string>;
   purchase_uris?: Record<string, string>;
+  /** TCGplayer's product id for the normal and foil finishes (S13.1d9). */
+  tcgplayer_id?: number;
+  /** TCGplayer's product id for the etched finish, when it has its own. */
+  tcgplayer_etched_id?: number;
 
   // Misc
   /** The finishes this printing exists in (F2 §Default printing). */

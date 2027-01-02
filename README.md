@@ -53,7 +53,10 @@ cp .env.example .env
 | `POSTGRES_URL_NON_POOLING` | Prisma CLI and migrations (`prisma.config.ts`), integration tests |
 | `CRON_SECRET` | the daily sync route `/api/prices/sync-mtgjson` (S0.3), which fails closed: 500 while it is unset, blank, `replace-me`, padded, not printable ASCII or under 32 characters, 401 on a missing or wrong `Authorization: Bearer` header. Josh sets it in Vercel for **Production only** |
 | `POSTGRES_SSL_ROOT_CERT` | the app at runtime, for a remote (Supabase) host only: the root certificate, PEM, that the database's certificate must chain to (`src/lib/prisma-pool.ts`). Set in Vercel by Josh (Production step (e)); leave it out of `.env*` locally, where `localhost` uses no TLS |
+| `TCGPLAYER_AFFILIATE_LINK_BASE` | the retailer links (S13.1; `src/lib/retailers/config.ts`, server-side only): the Impact link base for TCGplayer, issued at enrollment. Empty, unset or malformed gives no retailer link at all, and the result page then has no "Retailer listings" block. Josh sets it in Vercel after enrollment and after the footer story |
 | `ALLOW_PROD_INGEST` | the MTGJson ingest script, path C only (`docs/runbooks/mtgjson-ingest.md`): set to 1 **inline** by Josh on the one production command, never stored in any `.env*` file (a copy there is ignored) |
+
+The affiliate identifier must not be set in Vercel until the footer story has merged: `docs/specs/attribution-footer.md` calls for a fourth footer line at affiliate launch, and S13.1 does not add it (Josh's ruling, 2027-01-02: the footer is a separate story, and it comes first).
 
 ### Database
 
@@ -400,6 +403,36 @@ The canonical order is the runbook's [production rollout order](docs/runbooks/mt
 4. The next day: confirm a cron `ok` run whose `rows_written` is within 10% of the dry-run's rows/day. Then the keep-awake reminder can stop.
 
 The Vercel Firewall rule that denies V1's retired snapshot route stays in place until a production deployment without that route is live (step 2), then Josh removes it; the runbook names the path.
+
+## MCP server
+
+`/api/mcp` is a read-only [Model Context Protocol](https://modelcontextprotocol.io) endpoint, so an AI assistant can ask Mox Market for a verdict the way the result page gives one. It speaks Streamable HTTP, stateless: the 2026-07-28 revision and 2025-era clients both work, over `POST` only.
+
+The kill switch comes first. `MCP_ENABLED` is unset by default, and every method on `/api/mcp` answers 404 until Josh sets `MCP_ENABLED=1` in Vercel Production. The value must be exactly `1`: `true`, `0`, an empty value or one with spaces is off. Turning it off needs no deploy beyond the env change and a redeploy.
+
+Two tools, both read-only:
+
+- `evaluate_price` takes a card name, an asking price, and optionally `currency` (`usd` or `cad`), `finish` (`normal` or `foil`) and `printing` (an id from `find_printings`). It answers the result page's verdict, confidence, reason, notices, market price, source line, disclaimer and the result page's URL.
+- `find_printings` takes a card name and lists its printings, each with the id `evaluate_price` accepts.
+
+A Streamable HTTP client is configured with the entry below. No real MCP client has been connected yet: the endpoint was proven with curl and hand-built requests, and one real client run is a check before the switch is set. Two kinds of client are refused. A browser-based client (for example the MCP Inspector in direct-connection mode) fails its CORS preflight, since `OPTIONS` answers 405 with no CORS headers. A client that sends an `Origin` other than the live site or a localhost name gets 403.
+
+```json
+{ "mox-market": { "url": "https://mox-market.vercel.app/api/mcp" } }
+```
+
+A stdio-only client goes through `mcp-remote`:
+
+```json
+{
+  "mox-market": {
+    "command": "npx",
+    "args": ["mcp-remote", "https://mox-market.vercel.app/api/mcp"]
+  }
+}
+```
+
+Limits: 30 tool calls a rolling minute per server instance (reset on a cold start, shared by every caller), a 64 KiB request body, and a 1 second cap on the Scryfall queue. The per-instance limit is a backstop, and one busy client can spend it for everyone on that instance. A per-IP Vercel Firewall rate-limit rule on `/api/mcp` is proposed but not configured; it is a merge gate, and Josh adds it before setting the switch. Nothing on this endpoint writes to the database or sets a cookie.
 
 ## Stack
 
